@@ -21,7 +21,7 @@ The repository contains 508 tracked files at the reviewed `main` snapshot. Most 
 |---|---|
 | Source integration | PR #11 self-hosted integration is merged to `main`; PR #19 documentation refresh is merged |
 | Tests and CI | PR #11 candidate CI passed before merge; latest main workflow after PR #19 is a documentation-triggered/dynamic run, not proof of a fresh full project suite |
-| Database | Root migration history is `0002`–`0019`; latest recorded Staging/disposable schema is `0019`; last recorded Production schema is `0016` |
+| Database | Source inventory on `main`: 19 root migrations, `0002`–`0020`. See the verification section for historical environment evidence. |
 | Payments | PayPing adapter and attempt lifecycle exist, but payment retry/terminal state and reconciliation gaps remain; Live must stay disabled |
 | SMS | SMS.ir Verify adapter exists; account/template/delivery is not verified; Live must stay disabled |
 | Storage | Disk and S3-compatible adapters exist; Staging bucket configuration is recorded, but complete app-level Preview PUT/GET/DELETE and Production media operation are not proven |
@@ -103,10 +103,13 @@ The table below is a concise history of the work recorded across the former Batc
 ### Current verification status
 
 - Source and Git metadata were reviewed on the exact `main` snapshot above.
-- The root migration inventory contains 18 migrations (`0002`–`0019`). The PR #11 CI evidence reports all 18 applied to disposable PostgreSQL 16. The production database was last recorded at `0016`; Staging and a disposable branch were recorded at `0019`.
+- At [`fec9e63`](https://github.com/shahoo-workspace/shahoo/commit/fec9e6342487dfe2cbf54d5bebe2bc5a39d7dc41), `main` contains 19 root migrations (`0002`–`0020`). [`0020_oil_product_links.sql`](../migrations/0020_oil_product_links.sql) adds explicit storefront product-to-encyclopedia oil mappings. Approval requires a reviewer and timestamp, and each oil can have at most one approved product mapping. The SQL inventory establishes source contents only.
+- Historical evidence: PR #11 CI reported all 18 migrations through `0019` applied to disposable PostgreSQL 16. Production was recorded at `0016`, and Staging and a disposable branch were recorded at `0019`. The isolated Oil Guide branch evidence is recorded in section 11.
 - PR #12 is still a Draft pull request. Its post-merge schema-upgrade checks from `0016` to `0019` were recorded as deferred by the owner; see [PR #12](https://github.com/shahoo-workspace/shahoo/pull/12) and [Issue #17](https://github.com/shahoo-workspace/shahoo/issues/17).
 - The current `main` latest workflow after PR #19 is not a substitute for running the full CI against this cleanup branch. CI should be observed on this PR before merge.
 - Real Production migration, actual owner VPS, authenticated Preview order/admin/media workflows, live provider calls, full-history secret scan and complete accessibility review remain unverified.
+
+- [Issue #49](https://github.com/shahoo-workspace/shahoo/issues/49) tracks the documentation update on `codex/reconcile-canonical-docs`. The audit checked the live GitHub Issue list, PR #45’s merge commit and the migration SQL. [PR #48](https://github.com/shahoo-workspace/shahoo/pull/48) supplies the handoff’s merge-status corrections. This branch builds on its patch and updates the migration inventory line. Local verification covers GitHub evidence and the documentation diff and links. Automated PR checks use disposable CI environments.
 
 ## 5. Current release blockers and tracking
 
@@ -293,7 +296,7 @@ The encyclopedia remains a reusable knowledge source for future agent-assisted p
 
 ### Implementation in PR #45
 
-- PR #45 (`feat/oil-guide-taxonomy-discovery`) introduces a data-driven discovery experience under the existing `/oil-guide` route while retaining the existing quick recommendation wizard.
+- [PR #45](https://github.com/shahoo-workspace/shahoo/pull/45) merged into `main` as `fec9e6342487dfe2cbf54d5bebe2bc5a39d7dc41` on 2026-11-28. It introduces a data-driven discovery experience under the existing `/oil-guide` route while retaining the existing quick recommendation wizard.
 - The new route architecture includes area, category, concern, search and canonical oil-profile pages. All encyclopedia reads are server-side through validated TanStack Start server functions and the separate optional reader connection.
 - The new reader accesses only explicit `public_guide_*` views and the existing `public_oil_profiles`, `public_claims`, `public_protocols`, `public_faq`, `public_oil_qa`, `public_safety_warnings` and `public_problem_oils` views. It does not read internal research/audit tables.
 
@@ -314,19 +317,20 @@ The encyclopedia remains a reusable knowledge source for future agent-assisted p
 
 ### Verification and remaining gates
 
-- PR #45 CI is running; its first failed typecheck exposed that TanStack route types must be generated before TypeScript checks. The branch now uses the Vite build as the `pretypecheck` step to regenerate the typed route tree before `tsc`.
-- Latest Vercel Staging deployment `dpl_BBvx9Qsi7p4HCi1gsfBLctpQX1Y7` reached READY for PR #45 at commit `9b31e20af170158324ad1cedb7ced19a06cba118`: https://shahoo-1hhyw2nyh-shahoo.vercel.app/oil-guide. The separate encyclopedia DB is still unimported/unconfigured, so the guide correctly renders its disabled-source state.
+The environment observations below come from the 2026-11-27 implementation notes.
+
+- During PR #45 review, the first failed CI typecheck showed that TanStack route types must be generated before TypeScript checks. The branch now uses the Vite build as the `pretypecheck` step to regenerate the typed route tree before `tsc`.
+- The 2026-11-27 notes recorded Vercel Staging deployment `dpl_BBvx9Qsi7p4HCi1gsfBLctpQX1Y7` as READY for PR #45 at commit `9b31e20af170158324ad1cedb7ced19a06cba118`: https://shahoo-1hhyw2nyh-shahoo.vercel.app/oil-guide. The separate encyclopedia database was unimported and unconfigured at that point, and the guide showed its disabled-source state.
 - The complete v3.2 package is still not imported into the isolated Neon branch. The taxonomy DDL/seed code has not yet been executed against that branch; its live PostgreSQL view creation and row-count verification remain unverified.
 - No dedicated login reader, Vercel encyclopedia connection string, enable flag, product mappings or customer-content approvals exist. No Production migration, secret change, feature activation or Production deployment has been performed.
 - The owner is currently using an iPhone and has no Windows PC or ready VPS. The guarded importer helper remains pending until a network-capable environment is available; no connection string should be pasted into chat.
 
 ### Next steps
 
-1. Complete PR #45 CI and resolve any remaining failures before merging.
-2. Deploy the final PR head to Vercel Staging and verify the new route tree and safe empty-state experience.
-3. When a network-capable environment is available, import v3.2 into the isolated Neon integration branch and verify the four taxonomy views, all source relationships, grants and zero initial customer-visible mappings.
-4. Create a dedicated read-only login role and configure only the approved Staging Preview environment after the import is verified.
-5. Review the pending taxonomy mappings with a qualified human reviewer. Do not activate public guide content until mapping approval and source publication gates both pass.
+1. Verify the merged route tree and safe empty-state experience when Staging verification is authorized.
+2. When a network-capable environment is available, import v3.2 into the isolated Neon integration branch and verify the four taxonomy views, all source relationships, grants and zero initial customer-visible mappings.
+3. Create a dedicated read-only login role and configure only the approved Staging Preview environment after the import is verified.
+4. Review the pending taxonomy mappings with a qualified human reviewer. Do not activate public guide content until mapping approval and source publication gates both pass.
 
 
 ## 12. Owner-clarified Oil Guide recommendation and redesign direction — 2026-11-27
@@ -341,15 +345,15 @@ The owner clarified that the current PR #45 visual design is not the desired fin
 - Do not invent unsupported concerns/categories, benefits, usage protocols or safety claims. Keep the roots/scalp category combined as in source data unless reviewed evidence justifies a taxonomy change.
 - Full requirements, current code paths, operational limitations, UX direction and acceptance tests are documented in [docs/OIL_GUIDE_PRODUCT_AND_DESIGN_HANDOFF.md](OIL_GUIDE_PRODUCT_AND_DESIGN_HANDOFF.md). This focused document was explicitly requested by the owner.
 
-This section supersedes any earlier implication that the final Oil Guide should remain a product-only recommender or that its customer experience should be limited to browsing the taxonomy. PR #45 remains an unmerged feature branch; no production action is authorized.
+This section supersedes any earlier implication that the final Oil Guide should remain a product-only recommender or that its customer experience should be limited to browsing the taxonomy. No production action is authorized.
 
 
 ## 13. Oil Guide guided questionnaire and 41-oil recommender — 2026-11-27
 
 ### Branch and preservation boundary
 
-- PR #45 remains open, unmerged and unchanged. The follow-up branch `feat/oil-guide-guided-recommendations` was created from the inspected PR #45 head `bc726036d3e185d02113dc10dc4e8c91ba2ed80f`, not from `main`.
-- All follow-up changes are isolated to that new branch. No merge, shared database import, Vercel secret/flag update, Production change or deployment was performed.
+- During the original review of PR #45, the follow-up branch `feat/oil-guide-guided-recommendations` was created from the inspected PR #45 head `bc726036d3e185d02113dc10dc4e8c91ba2ed80f`, not from `main`.
+- At the time of that handoff, the changes were isolated to the follow-up branch. The notes recorded no merge, shared database import, Vercel secret/flag update, Production change or deployment at that point.
 
 ### Implemented in the follow-up branch
 

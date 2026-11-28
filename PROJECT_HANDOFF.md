@@ -39,7 +39,7 @@ Historical sections below may describe the state at the date shown in their head
 - PR #45 (database-driven Oil Guide taxonomy/discovery) and PR #46 (guided 41-oil recommender) are merged to main. The current main snapshot must still be verified before assuming their code is deployed or their data integration is active.
 - PR #12 (post-merge schema/release verification) remains Draft/open; its follow-up checks were deferred by the owner.
 - Governance/agent-continuity policy update is tracked by [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47).
-- Current root migration history ends at `0019`. The last recorded Production schema is `0016`; Staging/disposable validation was recorded at `0019`.
+- The root migration inventory ends at [`0020`](migrations/0020_oil_product_links.sql), which adds the explicit product-to-oil mapping. The [master report](docs/PROJECT_MASTER_REPORT.md) records environment verification separately.
 - PayPing and SMS.ir are implemented as adapters but not verified against real merchant accounts or Sandbox. Keep Live disabled.
 - Native Windows and Docker self-hosting code is present. A real owner VPS restore/reboot/production rehearsal is still outstanding.
 - Production release is **not approved**.
