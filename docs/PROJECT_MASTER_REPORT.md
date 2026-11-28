@@ -323,7 +323,7 @@ The encyclopedia remains a reusable knowledge source for future agent-assisted p
 
 Follow the import, reader, review and activation gates in section 11 and track their status in [Issue #37](https://github.com/shahoo-workspace/shahoo/issues/37). During an authorized Staging verification, check the merged route tree and safe empty state. On the isolated import branch, verify the four taxonomy views, source relationships, grants and zero initial customer-visible mappings before any publication review.
 
-## 12. Owner-clarified Oil Guide recommendation and redesign direction — 2026-11-27
+## 13. Owner-clarified Oil Guide recommendation and redesign direction — 2026-11-27
 
 The owner clarified that the current PR #45 visual design is not the desired final UX. The implementation must be preserved as a technical baseline, while the customer-facing experience is redesigned around a guided questionnaire and a three-result ranked recommendation.
 
@@ -338,7 +338,7 @@ The owner clarified that the current PR #45 visual design is not the desired fin
 This section supersedes any earlier implication that the final Oil Guide should remain a product-only recommender or that its customer experience should be limited to browsing the taxonomy. No production action is authorized.
 
 
-## 13. Oil Guide guided questionnaire and 41-oil recommender — 2026-11-27
+## 14. Oil Guide guided questionnaire and 41-oil recommender — 2026-11-27
 
 ### Branch and preservation boundary
 
@@ -370,7 +370,7 @@ This section supersedes any earlier implication that the final Oil Guide should 
 Ranking requires a selected category and, when supplied, a selected concern. Only active concern relationships enter the candidate projection. Published snapshots require a source version, record reference and review note. Optional questions follow the selected categories and topics. Verification covers context-only rejection, active concern filtering and provenance constraints. The isolated v3.2 import and human approval of customer content remain open in #37.
 
 
-## 14. Agent governance, quota discipline and context handoff — 2026-11-28
+## 15. Agent governance, quota discipline and context handoff — 2026-11-28
 
 This policy update is tracked by [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47) and is defined operationally in [AGENTS.md](../AGENTS.md). It applies to the owner, maintainers and all AI coding agents.
 
