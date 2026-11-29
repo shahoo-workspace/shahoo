@@ -41,7 +41,6 @@ GitHub Issues are the sole live issue tracker. This file is only a compact navig
 
 ## Project documentation and governance
 
-- [#47 — Agent issue lifecycle, quota discipline and fast handoff](https://github.com/shahoo-workspace/shahoo/issues/47)
 - [#49 — Reconcile canonical documentation with PR #45 merge and migration 0020](https://github.com/shahoo-workspace/shahoo/issues/49)
 
 ## Rules
