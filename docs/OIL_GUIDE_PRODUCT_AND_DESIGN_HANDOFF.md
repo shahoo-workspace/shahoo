@@ -277,7 +277,7 @@ The next agent should verify these facts against the live GitHub/Neon/Vercel sta
 
 ## 11. Guided recommender implementation — 2026-11-27
 
-The implementation is being continued on `feat/oil-guide-guided-recommendations`, created from the inspected PR #45 head `bc726036d3e185d02113dc10dc4e8c91ba2ed80f`. PR #45 remains open and unchanged.
+The follow-up implementation began on `feat/oil-guide-guided-recommendations` from the then-current PR #45 head `bc726036d3e185d02113dc10dc4e8c91ba2ed80f`. [PR #45](https://github.com/shahoo-workspace/shahoo/pull/45) subsequently merged into `main` at `fec9e6342487dfe2cbf54d5bebe2bc5a39d7dc41`.
 
 ### Customer experience
 

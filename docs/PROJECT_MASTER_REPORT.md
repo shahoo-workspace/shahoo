@@ -1,7 +1,7 @@
 # SHAHOO — Project Master Report
 
-**Report date:** 2026-11-27  
-**Repository snapshot reviewed:** `main` at `f6d2183e9dd54d33c49463300234a813efe2e599`  
+**Original report date:** 2026-11-27\
+**Original repository snapshot:** `main` at `f6d2183e9dd54d33c49463300234a813efe2e599`\
 **Repository:** `shahoo-workspace/shahoo` (public)  
 **Purpose:** Single current engineering, implementation, verification and release-status reference for maintainers and AI agents.
 
@@ -20,8 +20,8 @@ The repository contains 508 tracked files at the reviewed `main` snapshot. Most 
 | Area | Current state |
 |---|---|
 | Source integration | PR #11 self-hosted integration is merged to `main`; PR #19 documentation refresh is merged |
-| Tests and CI | PR #11 candidate CI passed before merge; latest main workflow after PR #19 is a documentation-triggered/dynamic run, not proof of a fresh full project suite |
-| Database | Root migration history is `0002`–`0019`; latest recorded Staging/disposable schema is `0019`; last recorded Production schema is `0016` |
+| Tests and CI | See the verification section for dated CI evidence and the linked PR checks. |
+| Database | Source inventory on `main`: 19 root migrations, `0002`–`0020`. See the verification section for historical environment evidence. |
 | Payments | PayPing adapter and attempt lifecycle exist, but payment retry/terminal state and reconciliation gaps remain; Live must stay disabled |
 | SMS | SMS.ir Verify adapter exists; account/template/delivery is not verified; Live must stay disabled |
 | Storage | Disk and S3-compatible adapters exist; Staging bucket configuration is recorded, but complete app-level Preview PUT/GET/DELETE and Production media operation are not proven |
@@ -102,11 +102,14 @@ The table below is a concise history of the work recorded across the former Batc
 
 ### Current verification status
 
-- Source and Git metadata were reviewed on the exact `main` snapshot above.
-- The root migration inventory contains 18 migrations (`0002`–`0019`). The PR #11 CI evidence reports all 18 applied to disposable PostgreSQL 16. The production database was last recorded at `0016`; Staging and a disposable branch were recorded at `0019`.
-- PR #12 is still a Draft pull request. Its post-merge schema-upgrade checks from `0016` to `0019` were recorded as deferred by the owner; see [PR #12](https://github.com/shahoo-workspace/shahoo/pull/12) and [Issue #17](https://github.com/shahoo-workspace/shahoo/issues/17).
-- The current `main` latest workflow after PR #19 is not a substitute for running the full CI against this cleanup branch. CI should be observed on this PR before merge.
+- At [`fec9e63`](https://github.com/shahoo-workspace/shahoo/commit/fec9e6342487dfe2cbf54d5bebe2bc5a39d7dc41), `main` contains 19 root migrations (`0002`–`0020`). [`0020_oil_product_links.sql`](../migrations/0020_oil_product_links.sql) adds explicit storefront product-to-encyclopedia oil mappings. Approval requires a reviewer and timestamp, and each oil can have at most one approved product mapping. The SQL inventory establishes source contents only.
+- The 2026-11-27 report records that [PR #11](https://github.com/shahoo-workspace/shahoo/pull/11) CI applied the 18 migrations through `0019` to disposable PostgreSQL 16. That report and [Issue #13](https://github.com/shahoo-workspace/shahoo/issues/13) record Production at `0016` and Staging and a disposable branch at `0019`. Those observations document the earlier upgrade evidence. Section 11 records the separate isolated Oil Guide branch evidence.
+- PR #12 is open and ready for review on head `a6ca0a3abbbd7528a7464ed06b858d9e8b6f84fb`. Its migration-upgrade and PostgreSQL checks are pending CI after the owner authorized this final review; see [PR #12](https://github.com/shahoo-workspace/shahoo/pull/12) and [Issue #17](https://github.com/shahoo-workspace/shahoo/issues/17).
+- The 2026-11-27 report recorded a documentation-triggered workflow after PR #19. For checks on the documentation reconciliation, see [PR #50](https://github.com/shahoo-workspace/shahoo/pull/50).
+- On 2026-11-30, [PR #53](https://github.com/shahoo-workspace/shahoo/pull/53) merged as `0c52bbac043af8f235f526d443a2d6e1e210465c`. Windows CI now downloads official Caddy v2.11.9 and verifies its pinned SHA-512 before running the Windows host recovery test. CI run [#295](https://github.com/shahoo-workspace/shahoo/actions/runs/46307724166) passed all eight executable jobs; the optional Manus harness was skipped. [Issue #52](https://github.com/shahoo-workspace/shahoo/issues/52) records the workflow hardening; no Production operation or deployment occurred.
 - Real Production migration, actual owner VPS, authenticated Preview order/admin/media workflows, live provider calls, full-history secret scan and complete accessibility review remain unverified.
+
+- [Issue #49](https://github.com/shahoo-workspace/shahoo/issues/49) tracks the canonical documentation reconciliation on [PR #50](https://github.com/shahoo-workspace/shahoo/pull/50). PR #48 merged first; PR #50 was then rebased onto `main` and its current diff contains only the five affected canonical Markdown documents. The review checked the live Issue index, PR #45 merge evidence, migration SQL, cross-references and relative links.
 
 ## 5. Current release blockers and tracking
 
@@ -272,28 +275,27 @@ The encyclopedia remains a reusable knowledge source for future agent-assisted p
 - The v3.2 bundle still has version drift: `schema_v32.sql` header and `DATABASE_SCHEMA.md` / `DATA_DICTIONARY.md` identify v3.1. `Table_Decisions.json` also contains legacy `row_count/location` keys alongside the v3.2 `rows_v3/location_v31` shape. The dedicated importer corrects the generated header and normalizes those legacy keys without modifying the original archive or dropping the data.
 - The importer namespaces the 47 SQL tables and 7 views into `oil_encyclopedia`, scopes the read role's grants/revokes/default privileges to that schema, imports only the 44 active JSON tables, and skips the consolidated export and validation report. It is separate from the normal storefront migration runner.
 
-### Staging / branch state
+### Staging and branch observations — 2026-11-27
 
 - Created isolated Neon branch `oil-encyclopedia-v32-integration` (`br-raspy-river-b9kyn1t1`) from Staging after aggregate checks found no customer or order rows in the source Staging branch.
 - Applied and verified migration #0020 (`oil_product_links`) on that isolated branch only. The table and indexes exist; mapping row count is **0**. The `pg_trgm` extension and NOLOGIN group role `shahoo_oil_encyclopedia_reader` were also created/verified there; no encyclopedia tables or views have been imported yet.
 - The full v3.2 encyclopedia schema and data have **not** yet been imported into this branch. The dedicated importer has not yet been run against Neon. The reader group is NOLOGIN, non-superuser and non-BYPASSRLS; no dedicated LOGIN reader credential exists.
 - The final PR CI run for head `57f371bdf041c6ed4f8e72f59a16eb786531919b` passed all eight executable jobs (project tests, PostgreSQL integration/migrations, quality, Docker/Compose, migration inventory, security, Windows build/recovery, payment/SMS mocks); the private Manus harness was skipped by design. The package validator still reports SQL execution as `NOT_RUN`.
-- Issue #37 remains open for the outstanding import and staging verification. No Vercel encyclopedia environment variables were added. Recent Vercel deployment history contained no deployment for merge commit `b51be73505b4e43c1e61b0a877d153d3de483b61`; no manual deployment was triggered. Production and shared Staging configuration remain unchanged.
+- The 2026-11-27 record reports no Vercel encyclopedia environment variables or manual deployment during this work. The Vercel history checked at that time contained no deployment for merge commit `b51be73505b4e43c1e61b0a877d153d3de483b61`. It records no changes to Production or shared Staging configuration.
 
 ### Next gates
 
-1. PR #42 is merged and its CI passed; no further PR review is pending for that implementation.
-2. Run the guarded importer against the isolated Neon integration branch only; verify 47 tables, 7 views, row counts, foreign keys, view definitions, role privileges and zero approved-view rows.
-3. Create a separate login role as a member of `shahoo_oil_encyclopedia_reader`; verify it cannot write or access unrelated schemas. Add `OIL_ENCYCLOPEDIA_DATABASE_URL` only to a specifically approved Staging Preview environment; keep the feature flag off until tests pass.
-4. Test the existing recommendation path for missing source, no mapping, ambiguous mapping, unapproved records, safety warnings and synthetic approved fixtures. Existing scoring must remain unchanged.
-5. Confirm actual sellable product identities and create explicit, reviewed product mappings; no name-only inference. Obtain qualified content/safety signoff before any record can pass the public views. Only then consider enabling the feature in Staging.
-6. Production import, migration, environment changes and feature activation require separate explicit owner approval and the normal Production migration/backup gates.
+1. Run the guarded importer against the isolated Neon integration branch only; verify 47 tables, 7 views, row counts, foreign keys, view definitions, role privileges and zero approved-view rows.
+2. Create a separate login role as a member of `shahoo_oil_encyclopedia_reader`; verify it cannot write or access unrelated schemas. Add `OIL_ENCYCLOPEDIA_DATABASE_URL` only to a specifically approved Staging Preview environment; keep the feature flag off until tests pass.
+3. Test the existing recommendation path for missing source, no mapping, ambiguous mapping, unapproved records, safety warnings and synthetic approved fixtures. Existing scoring must remain unchanged.
+4. Confirm actual sellable product identities and create explicit, reviewed product mappings; no name-only inference. Obtain qualified content/safety signoff before any record can pass the public views. Only then consider enabling the feature in Staging.
+5. Production import, migration, environment changes and feature activation require separate explicit owner approval and the normal Production migration/backup gates.
 
 ## 12. Oil Guide database-driven taxonomy and discovery — 2026-11-27
 
 ### Implementation in PR #45
 
-- PR #45 (`feat/oil-guide-taxonomy-discovery`) introduces a data-driven discovery experience under the existing `/oil-guide` route while retaining the existing quick recommendation wizard.
+- [PR #45](https://github.com/shahoo-workspace/shahoo/pull/45) merged into `main` as `fec9e6342487dfe2cbf54d5bebe2bc5a39d7dc41` on 2026-11-28. It introduces a data-driven discovery experience under the existing `/oil-guide` route while retaining the existing quick recommendation wizard.
 - The new route architecture includes area, category, concern, search and canonical oil-profile pages. All encyclopedia reads are server-side through validated TanStack Start server functions and the separate optional reader connection.
 - The new reader accesses only explicit `public_guide_*` views and the existing `public_oil_profiles`, `public_claims`, `public_protocols`, `public_faq`, `public_oil_qa`, `public_safety_warnings` and `public_problem_oils` views. It does not read internal research/audit tables.
 
@@ -312,24 +314,17 @@ The encyclopedia remains a reusable knowledge source for future agent-assisted p
 - Public area/category metadata may be listed with an approved oil count of zero. Concern pages and oil cards appear only when at least one valid public mapping exists. Profile sections are omitted unless their respective approved public view returns data.
 - If the reader is disabled or unavailable, the UI shows an explicit status message and never falls back to unverified storefront metadata or hardcoded oil profiles.
 
-### Verification and remaining gates
+### Historical verification — 2026-11-27
 
-- PR #45 CI is running; its first failed typecheck exposed that TanStack route types must be generated before TypeScript checks. The branch now uses the Vite build as the `pretypecheck` step to regenerate the typed route tree before `tsc`.
-- Latest Vercel Staging deployment `dpl_BBvx9Qsi7p4HCi1gsfBLctpQX1Y7` reached READY for PR #45 at commit `9b31e20af170158324ad1cedb7ced19a06cba118`: https://shahoo-1hhyw2nyh-shahoo.vercel.app/oil-guide. The separate encyclopedia DB is still unimported/unconfigured, so the guide correctly renders its disabled-source state.
-- The complete v3.2 package is still not imported into the isolated Neon branch. The taxonomy DDL/seed code has not yet been executed against that branch; its live PostgreSQL view creation and row-count verification remain unverified.
-- No dedicated login reader, Vercel encyclopedia connection string, enable flag, product mappings or customer-content approvals exist. No Production migration, secret change, feature activation or Production deployment has been performed.
-- The owner is currently using an iPhone and has no Windows PC or ready VPS. The guarded importer helper remains pending until a network-capable environment is available; no connection string should be pasted into chat.
+- A failed PR #45 typecheck during review showed that TanStack route types had to be generated first. The fix ran the Vite build as `pretypecheck` before `tsc`.
+- The implementation notes recorded Staging deployment `dpl_BBvx9Qsi7p4HCi1gsfBLctpQX1Y7` as READY at pre-merge commit `9b31e20af170158324ad1cedb7ced19a06cba118`. The separate encyclopedia database was unimported and unconfigured at that point, and the guide showed its disabled-source state.
+- At that checkpoint, the taxonomy SQL had not been run on the isolated branch. The notes recorded no dedicated reader login, Vercel encyclopedia configuration, product mappings, customer-content approvals, feature activation or Production changes.
 
-### Next steps
+### Next steps after the merge
 
-1. Complete PR #45 CI and resolve any remaining failures before merging.
-2. Deploy the final PR head to Vercel Staging and verify the new route tree and safe empty-state experience.
-3. When a network-capable environment is available, import v3.2 into the isolated Neon integration branch and verify the four taxonomy views, all source relationships, grants and zero initial customer-visible mappings.
-4. Create a dedicated read-only login role and configure only the approved Staging Preview environment after the import is verified.
-5. Review the pending taxonomy mappings with a qualified human reviewer. Do not activate public guide content until mapping approval and source publication gates both pass.
+Follow the import, reader, review and activation gates in section 11 and track their status in [Issue #37](https://github.com/shahoo-workspace/shahoo/issues/37). During an authorized Staging verification, check the merged route tree and safe empty state. On the isolated import branch, verify the four taxonomy views, source relationships, grants and zero initial customer-visible mappings before any publication review.
 
-
-## 12. Owner-clarified Oil Guide recommendation and redesign direction — 2026-11-27
+## 13. Owner-clarified Oil Guide recommendation and redesign direction — 2026-11-27
 
 The owner clarified that the current PR #45 visual design is not the desired final UX. The implementation must be preserved as a technical baseline, while the customer-facing experience is redesigned around a guided questionnaire and a three-result ranked recommendation.
 
@@ -341,15 +336,15 @@ The owner clarified that the current PR #45 visual design is not the desired fin
 - Do not invent unsupported concerns/categories, benefits, usage protocols or safety claims. Keep the roots/scalp category combined as in source data unless reviewed evidence justifies a taxonomy change.
 - Full requirements, current code paths, operational limitations, UX direction and acceptance tests are documented in [docs/OIL_GUIDE_PRODUCT_AND_DESIGN_HANDOFF.md](OIL_GUIDE_PRODUCT_AND_DESIGN_HANDOFF.md). This focused document was explicitly requested by the owner.
 
-This section supersedes any earlier implication that the final Oil Guide should remain a product-only recommender or that its customer experience should be limited to browsing the taxonomy. PR #45 remains an unmerged feature branch; no production action is authorized.
+This section supersedes any earlier implication that the final Oil Guide should remain a product-only recommender or that its customer experience should be limited to browsing the taxonomy. No production action is authorized.
 
 
-## 13. Oil Guide guided questionnaire and 41-oil recommender — 2026-11-27
+## 14. Oil Guide guided questionnaire and 41-oil recommender — 2026-11-27
 
 ### Branch and preservation boundary
 
-- PR #45 remains open, unmerged and unchanged. The follow-up branch `feat/oil-guide-guided-recommendations` was created from the inspected PR #45 head `bc726036d3e185d02113dc10dc4e8c91ba2ed80f`, not from `main`.
-- All follow-up changes are isolated to that new branch. No merge, shared database import, Vercel secret/flag update, Production change or deployment was performed.
+- During the original review of PR #45, the follow-up branch `feat/oil-guide-guided-recommendations` was created from the inspected PR #45 head `bc726036d3e185d02113dc10dc4e8c91ba2ed80f`, not from `main`.
+- At the time of that handoff, the changes were isolated to the follow-up branch. The notes recorded no merge, shared database import, Vercel secret/flag update, Production change or deployment at that point.
 
 ### Implemented in the follow-up branch
 
@@ -366,17 +361,17 @@ This section supersedes any earlier implication that the final Oil Guide should 
 - `scripts/oil-guide-taxonomy.test.mjs`: review/publication gates and the canonical-oil-rooted recommendation view, including the absence of storefront/inventory joins.
 - CI run #280 on follow-up head `78dbc447ac5350241138e18276a888bba281c9f9` completed successfully. Project tests: 147 passed, 0 failed. Quality/build, PostgreSQL integration and migrations, migration inventory, security checks, Windows native build/recovery, self-host Docker/Compose validation, and payment/SMS mocks all passed. The optional Manus private platform harness was skipped by the workflow. This is CI verification only; it is not a database import or deployment.
 
-### Data and release limitations
+### Data and release observations — 2026-11-27
 
-- The v3.2 source still has no final-approved full oil profiles or public problem-oil mappings. The recommendation-specific snapshot rows and concern/mapping approvals are pending/hidden; no source approval is bypassed or fabricated.
-- The full source import and SQL execution against the isolated Neon branch remain outstanding. The customer questionnaire remains closed and shows an insufficient-approved-data readiness notice until at least three oils and their source-backed relationships pass the separate recommendation, safety and display reviews.
-- PR #45's Staging preview, disabled source state and all existing production/release boundaries remain untouched.
+- At that checkpoint, the v3.2 source had no final-approved full oil profiles or public problem-oil mappings. The recommendation-specific snapshots and concern/mapping approvals were pending or hidden.
+- The follow-up notes recorded that the full source import and SQL execution against the isolated Neon branch were still pending. The questionnaire was designed to show the insufficient-approved-data notice until at least three oils and their source-backed relationships pass the separate recommendation, safety and display reviews.
+- The 2026-11-27 follow-up notes recorded no changes to PR #45’s Staging preview, its disabled-source state or the existing Production release boundaries.
 
 ### Oil Guide acceptance follow-up — PR #46
 Ranking requires a selected category and, when supplied, a selected concern. Only active concern relationships enter the candidate projection. Published snapshots require a source version, record reference and review note. Optional questions follow the selected categories and topics. Verification covers context-only rejection, active concern filtering and provenance constraints. The isolated v3.2 import and human approval of customer content remain open in #37.
 
 
-## 14. Agent governance, quota discipline and context handoff — 2026-11-28
+## 15. Agent governance, quota discipline and context handoff — 2026-11-28
 
 This policy update is tracked by [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47) and is defined operationally in [AGENTS.md](../AGENTS.md). It applies to the owner, maintainers and all AI coding agents.
 

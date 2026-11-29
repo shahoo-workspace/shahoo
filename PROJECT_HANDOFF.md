@@ -39,7 +39,7 @@ Historical sections below may describe the state at the date shown in their head
 - PR #45 (database-driven Oil Guide taxonomy/discovery) and PR #46 (guided 41-oil recommender) are merged to main. The current main snapshot must still be verified before assuming their code is deployed or their data integration is active.
 - PR #12 (post-merge schema/release verification) remains Draft/open; its follow-up checks were deferred by the owner.
 - Governance/agent-continuity policy update is tracked by [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47).
-- Current root migration history ends at `0019`. The last recorded Production schema is `0016`; Staging/disposable validation was recorded at `0019`.
+- The root migration inventory ends at [`0020`](migrations/0020_oil_product_links.sql), which adds the explicit product-to-oil mapping. The [master report](docs/PROJECT_MASTER_REPORT.md) records environment verification separately.
 - PayPing and SMS.ir are implemented as adapters but not verified against real merchant accounts or Sandbox. Keep Live disabled.
 - Native Windows and Docker self-hosting code is present. A real owner VPS restore/reboot/production rehearsal is still outstanding.
 - Production release is **not approved**.
@@ -98,7 +98,7 @@ The previous Batch reports and point-in-time handoffs are retained under [docs/a
 - Storefront mapping/availability is looked up only after ranking and cannot affect candidate eligibility, score or rank.
 - New focused tests cover the 41-oil pool with only three mapped shop products, unlisted recommendations, safety, missing data, deduplication and deterministic scoring. CI run #280 on the latest code/documentation head passed: 147 project tests, quality/build, PostgreSQL integration/migrations, migration inventory, security, Windows native build/recovery, Docker/Compose and payment/SMS mocks. The optional Manus private platform harness was skipped.
 - The v3.2 import and all recommendation/concern/mapping approvals remain outstanding. The customer questionnaire must remain closed and show the insufficient-approved-data readiness notice until at least three candidates are legitimately recommendation-eligible, safety-cleared and display-approved. No Neon import, Vercel configuration, Staging activation, merge or Production action was performed.
-- Detailed implementation and review-gate notes are in [Oil Guide Product & Design Handoff](docs/OIL_GUIDE_PRODUCT_AND_DESIGN_HANDOFF.md) and section 13 of [Project Master Report](docs/PROJECT_MASTER_REPORT.md).
+- Detailed implementation and review-gate notes are in [Oil Guide Product & Design Handoff](docs/OIL_GUIDE_PRODUCT_AND_DESIGN_HANDOFF.md) and section 14 of [Project Master Report](docs/PROJECT_MASTER_REPORT.md).
 
 
 ## Agent governance update — 2026-11-28

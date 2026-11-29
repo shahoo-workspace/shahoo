@@ -1,6 +1,6 @@
 # SHAHOO — Current issue index
 
-**Last reconciled:** 2026-11-27
+**Last reconciled:** 2026-11-30
 
 GitHub Issues are the sole live issue tracker. This file is only a compact navigation index; do not copy full descriptions, status discussions or test results here. Update the GitHub Issue and [Project Master Report](docs/PROJECT_MASTER_REPORT.md) when the release posture or verified evidence materially changes.
 
@@ -31,13 +31,20 @@ GitHub Issues are the sole live issue tracker. This file is only a compact navig
 - [#30 — OTP hardening and SMS-pumping controls](https://github.com/shahoo-workspace/shahoo/issues/30)
 - [#31 — Guest stock-hold abuse review](https://github.com/shahoo-workspace/shahoo/issues/31)
 - [#32 — Lower-priority hardening review](https://github.com/shahoo-workspace/shahoo/issues/32)
-- [#33 — Historical Preview OAuth credential rotation and full-history scan](https://github.com/shahoo-workspace/shahoo/issues/33)
 - [#35 — DDoS, bot-abuse, WAF/edge protection and bounded Staging verification](https://github.com/shahoo-workspace/shahoo/issues/35)
 - [#36 — Repository licensing, third-party notices and asset-rights evidence](https://github.com/shahoo-workspace/shahoo/issues/36)
 
 ## Product knowledge integration
 
 - [#37 — Connect Oil Encyclopedia v3.2 only to the oil recommendation engine](https://github.com/shahoo-workspace/shahoo/issues/37)
+
+## Project documentation and governance
+
+- [#49 — Reconcile canonical documentation with PR #45 merge and migration 0020](https://github.com/shahoo-workspace/shahoo/issues/49)
+
+## CI and engineering reliability
+
+- [#52 — Make Windows CI Caddy provisioning verifiable and resilient](https://github.com/shahoo-workspace/shahoo/issues/52)
 
 ## Rules
 
