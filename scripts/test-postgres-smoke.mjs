@@ -25,6 +25,7 @@ try {
 if (
   !["postgres:", "postgresql:"].includes(target.protocol) ||
   !["127.0.0.1", "localhost", "[::1]"].includes(target.hostname) ||
+  target.port !== "5432" ||
   target.pathname !== "/shahoo_test" ||
   target.search
 ) {
