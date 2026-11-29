@@ -7,8 +7,6 @@ import { spawnSync } from "node:child_process";
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const platformMode = process.argv.includes("--platform");
 const platformScriptTests = new Set([
-  "scripts/brand-check.test.mjs",
-  "scripts/grok-pwa-plugin.test.mjs",
   "scripts/with-app-env.test.mjs",
   "scripts/write-atomic.test.mjs",
 ]);

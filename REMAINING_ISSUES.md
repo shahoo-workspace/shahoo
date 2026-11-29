@@ -10,7 +10,6 @@ GitHub Issues are the sole live issue tracker. This file is only a compact navig
 - [#14 — Preview guest checkout and Staging shipping method](https://github.com/shahoo-workspace/shahoo/issues/14)
 - [#15 — Authenticated Preview admin and media lifecycle](https://github.com/shahoo-workspace/shahoo/issues/15)
 - [#16 — Target VPS recovery/reboot rehearsal](https://github.com/shahoo-workspace/shahoo/issues/16)
-- [#17 — Review/execute PR #12 schema and PostgreSQL checks](https://github.com/shahoo-workspace/shahoo/issues/17)
 - [#18 — Provider account, templates, Sandbox and activation decision](https://github.com/shahoo-workspace/shahoo/issues/18)
 
 ## Payment and provider correctness
@@ -37,14 +36,6 @@ GitHub Issues are the sole live issue tracker. This file is only a compact navig
 ## Product knowledge integration
 
 - [#37 — Connect Oil Encyclopedia v3.2 only to the oil recommendation engine](https://github.com/shahoo-workspace/shahoo/issues/37)
-
-## Project documentation and governance
-
-- [#49 — Reconcile canonical documentation with PR #45 merge and migration 0020](https://github.com/shahoo-workspace/shahoo/issues/49)
-
-## CI and engineering reliability
-
-- [#52 — Make Windows CI Caddy provisioning verifiable and resilient](https://github.com/shahoo-workspace/shahoo/issues/52)
 
 ## Rules
 
