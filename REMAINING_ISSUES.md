@@ -42,6 +42,10 @@ GitHub Issues are the sole live issue tracker. This file is only a compact navig
 
 - [#49 — Reconcile canonical documentation with PR #45 merge and migration 0020](https://github.com/shahoo-workspace/shahoo/issues/49)
 
+## CI and engineering reliability
+
+- [#52 — Make Windows CI Caddy provisioning verifiable and resilient](https://github.com/shahoo-workspace/shahoo/issues/52)
+
 ## Rules
 
 - Search before creating a new Issue to avoid duplicates.
