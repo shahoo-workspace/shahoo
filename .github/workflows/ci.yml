@@ -22,7 +22,39 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci
-      - run: choco install nssm caddy -y --no-progress
+      - run: choco install nssm -y --no-progress
+      - name: Verify NSSM installation
+        shell: pwsh
+        run: |
+          if (-not (Get-Command nssm.exe -ErrorAction SilentlyContinue)) {
+            throw "NSSM is required by the Windows host test but was not found."
+          }
+      - name: Download and verify Caddy
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $version = '2.11.9'
+          $archiveName = "caddy_${version}_windows_amd64.zip"
+          $installDir = Join-Path $env:RUNNER_TEMP 'caddy'
+          $archivePath = Join-Path $env:RUNNER_TEMP $archiveName
+          $releaseUrl = "https://github.com/caddyserver/caddy/releases/download/v$version/$archiveName"
+          # SHA-512 published in the official Caddy release checksums asset.
+          $expectedSha512 = '98753d5d42650383d00619ac70917a217141f9e92314185bf6c1b8b439cfcfdf8393da0ebb4675c8cb3b23d29a19aabe99dc5aca64fa1bfc3a1ba22509b06871'
+          New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+          Invoke-WebRequest -Uri $releaseUrl -OutFile $archivePath
+          $actualSha512 = (Get-FileHash -Path $archivePath -Algorithm SHA512).Hash.ToLowerInvariant()
+          if ($actualSha512 -ne $expectedSha512) {
+            throw "Caddy v$version archive SHA-512 verification failed."
+          }
+          Expand-Archive -Path $archivePath -DestinationPath $installDir -Force
+          $caddyPath = Join-Path $installDir 'caddy.exe'
+          if (-not (Test-Path -LiteralPath $caddyPath)) {
+            throw "Verified Caddy archive did not contain caddy.exe."
+          }
+          & $caddyPath version
+          if ($LASTEXITCODE -ne 0) { throw "Caddy executable validation failed." }
+          Add-Content -Path $env:GITHUB_PATH -Value $installDir
       - run: npm run build:windows
       - shell: powershell
         run: ./scripts/windows/test-host.ps1
