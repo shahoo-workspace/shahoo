@@ -117,6 +117,8 @@ jobs:
       - run: npm run db:migrate
       - name: Verify real PostgreSQL integration
         run: node scripts/test-postgres-smoke.mjs
+      - name: Verify idle PostgreSQL pool recovery
+        run: node --experimental-transform-types --import ./scripts/ts-alias-register.mjs scripts/test-postgres-pool-recovery.mjs
       - name: Verify multi-connection contention and backup/restore
         run: node --experimental-transform-types --import ./scripts/ts-alias-register.mjs scripts/test-postgres-concurrency-backup.mjs
 

@@ -247,6 +247,10 @@ fi
 
 Stopping the named `--rm` container discards its tmpfs databases; no `dropdb` against an unspecified server is needed. If setup or an intermediate step failed, explicitly perform the same reviewed cleanup, including any stopped container and private files. Preserve no actual secrets. Reassess the release gate only after the real PostgreSQL app harness, backup/restore, browser/accessibility, private platform and selected-host checks have evidence and the owner approves the next action.
 
+## Idle pool errors and recovery
+
+The application installs a `pg.Pool` error listener for asynchronous errors from idle clients. The listener logs only a bounded error name and safe code; it does not log raw driver messages or connection settings. node-postgres removes a failed idle client from the pool, and a later query may establish a replacement connection. A query that itself fails still rejects to its caller; the idle-client listener does not retry or convert query failures into success. The local event-listener test verifies that the idle error is consumed and sensitive message text is not logged. CI also runs `scripts/test-postgres-pool-recovery.mjs` against its disposable loopback `shahoo_test` database: it terminates the test backend, verifies the pool error event, then confirms a later query succeeds through a new backend. The script refuses to run outside GitHub Actions or against a non-loopback/non-`shahoo_test` target. This verifies recovery after backend termination, not a full database-server restart, network partition, Production connection, or owner-VPS behavior; those remain unverified.
+
 
 ---
 
