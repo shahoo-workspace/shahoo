@@ -247,6 +247,10 @@ fi
 
 Stopping the named `--rm` container discards its tmpfs databases; no `dropdb` against an unspecified server is needed. If setup or an intermediate step failed, explicitly perform the same reviewed cleanup, including any stopped container and private files. Preserve no actual secrets. Reassess the release gate only after the real PostgreSQL app harness, backup/restore, browser/accessibility, private platform and selected-host checks have evidence and the owner approves the next action.
 
+## Idle pool errors and recovery
+
+The application installs a `pg.Pool` error listener for asynchronous errors from idle clients. The listener logs only a bounded error name and safe code; it does not log raw driver messages or connection settings. node-postgres removes a failed idle client from the pool, and a later query may establish a replacement connection. A query that itself fails still rejects to its caller; the idle-client listener does not retry or convert query failures into success. The local event-listener test verifies that the idle error is consumed and sensitive message text is not logged. It does not simulate a network partition or prove reconnection against a real PostgreSQL server; that remains part of the disposable PostgreSQL/VPS verification.
+
 
 ---
 

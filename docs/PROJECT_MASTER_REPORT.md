@@ -131,7 +131,7 @@ GitHub Issues are the source of truth for status, assignment, conversation and a
 | [#26](https://github.com/shahoo-workspace/shahoo/issues/26) | Make Windows worker task duration/heartbeat behavior explicit and test it |
 | [#27](https://github.com/shahoo-workspace/shahoo/issues/27) | Versioned Windows release directories, upgrade and rollback runbook |
 | [#28](https://github.com/shahoo-workspace/shahoo/issues/28) | Safe restore via snapshot, scratch restore and validated swap |
-| [#29](https://github.com/shahoo-workspace/shahoo/issues/29) | Handle asynchronous idle-client `pg.Pool` errors safely |
+| [#29](https://github.com/shahoo-workspace/shahoo/issues/29) | Add a sanitized idle-client `pg.Pool` error listener and local regression tests; real PostgreSQL reconnect/recovery evidence remains pending |
 | [#30](https://github.com/shahoo-workspace/shahoo/issues/30) | OTP brute-force and SMS-pumping policy hardening |
 | [#31](https://github.com/shahoo-workspace/shahoo/issues/31) | Review 24-hour guest stock holds and resistance to reservation abuse |
 | [#32](https://github.com/shahoo-workspace/shahoo/issues/32) | Re-check lower-priority password hash, S3, storage migration, DB constraints, IIS headers and alerting items |
