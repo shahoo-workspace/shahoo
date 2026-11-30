@@ -1,6 +1,6 @@
 # SHAHOO — Current issue index
 
-**Last reconciled:** 2026-11-30
+**Last reconciled:** 2026-11-30 (after PR #54 merge and Issue #29 closure)
 
 GitHub Issues are the sole live issue tracker. This file is only a compact navigation index; do not copy full descriptions, status discussions or test results here. Update the GitHub Issue and [Project Master Report](docs/PROJECT_MASTER_REPORT.md) when the release posture or verified evidence materially changes.
 
@@ -26,7 +26,6 @@ GitHub Issues are the sole live issue tracker. This file is only a compact navig
 - [#26 — Windows worker task schedule and heartbeat](https://github.com/shahoo-workspace/shahoo/issues/26)
 - [#27 — Windows release, upgrade and rollback runbook](https://github.com/shahoo-workspace/shahoo/issues/27)
 - [#28 — Safe database restore with snapshot/scratch restore](https://github.com/shahoo-workspace/shahoo/issues/28)
-- [#29 — PostgreSQL Pool idle-client error handling](https://github.com/shahoo-workspace/shahoo/issues/29)
 - [#30 — OTP hardening and SMS-pumping controls](https://github.com/shahoo-workspace/shahoo/issues/30)
 - [#31 — Guest stock-hold abuse review](https://github.com/shahoo-workspace/shahoo/issues/31)
 - [#32 — Lower-priority hardening review](https://github.com/shahoo-workspace/shahoo/issues/32)
