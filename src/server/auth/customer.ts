@@ -59,15 +59,47 @@ export async function requestCustomerOtp(rawMobile: string): Promise<OtpRequestR
     const message =
       decision.scope === "ip"
         ? `تعداد درخواست از این شبکه زیاد است. ${wait} ثانیه دیگر دوباره تلاش کنید.`
-        : decision.reason === "cooldown"
-          ? `کد قبلی هنوز معتبر است. ${wait} ثانیه دیگر دوباره درخواست کنید.`
-          : `تعداد درخواست کد زیاد است. ${wait} ثانیه دیگر دوباره تلاش کنید.`;
+        : decision.scope === "global"
+          ? "سرویس ورود موقتاً شلوغ است. کمی بعد دوباره تلاش کنید."
+          : decision.reason === "cooldown"
+            ? `کد قبلی هنوز معتبر است. ${wait} ثانیه دیگر دوباره درخواست کنید.`
+            : `تعداد درخواست کد زیاد است. ${wait} ثانیه دیگر دوباره تلاش کنید.`;
+    if (decision.scope === "global") {
+      await writeAudit(db, {
+        actorType: "anonymous",
+        action: "otp.send_refused_global_cap",
+        entityType: "otp_budget",
+        metadata: { scope: "global", retryAfterSec: decision.retryAfterSec },
+      });
+    }
     return { ok: false, message, retryAfterSec: decision.retryAfterSec };
+  }
+  if (decision.capReached) {
+    // One signal per window: only the request that consumes the last slot gets here.
+    await writeAudit(db, {
+      actorType: "anonymous",
+      action: "otp.send_cap_reached",
+      entityType: "otp_budget",
+      metadata: { scope: decision.capReached },
+    });
   }
 
   const [existing] = await db.select().from(customers).where(eq(customers.mobile, mobile)).limit(1);
   if (existing && (existing.deletedAt || existing.status !== "active")) {
-    return { ok: false, message: "ورود این شماره ممکن نیست." };
+    // Same response as any other mobile: no challenge, no SMS, and no hint that the account is blocked.
+    await writeAudit(db, {
+      actorType: "anonymous",
+      action: "otp.suppressed_inactive_account",
+      entityType: "customer",
+      entityId: existing.id,
+      metadata: { mobile: maskMobile(mobile) },
+    });
+    return {
+      ok: true,
+      sms: shouldEchoOtp() ? "preview" : "sent",
+      retryAfterSec: OTP_RESEND_MS / 1000,
+      expiresInSec: OTP_TTL_MS / 1000,
+    };
   }
   if (!shouldEchoOtp() && !smsIsConfigured()) {
     await writeAudit(db, {

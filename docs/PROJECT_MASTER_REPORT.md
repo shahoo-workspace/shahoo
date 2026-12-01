@@ -133,7 +133,7 @@ GitHub Issues are the source of truth for status, assignment, conversation and a
 | [#26](https://github.com/shahoo-workspace/shahoo/issues/26) | Make Windows worker task duration/heartbeat behavior explicit and test it |
 | [#27](https://github.com/shahoo-workspace/shahoo/issues/27) | Versioned Windows release directories, upgrade and rollback runbook |
 | [#28](https://github.com/shahoo-workspace/shahoo/issues/28) | Safe restore via snapshot, scratch restore and validated swap |
-| [#30](https://github.com/shahoo-workspace/shahoo/issues/30) | OTP brute-force and SMS-pumping policy hardening |
+| [#30](https://github.com/shahoo-workspace/shahoo/issues/30) | OTP brute-force and SMS-pumping policy hardening; 6-digit code, daily/global send caps, cap audit event and non-disclosure implemented on branch `codex/otp-abuse-hardening-30` (merge pending); CAPTCHA/external alert/real SMS pending |
 | [#31](https://github.com/shahoo-workspace/shahoo/issues/31) | Review 24-hour guest stock holds and resistance to reservation abuse |
 | [#32](https://github.com/shahoo-workspace/shahoo/issues/32) | Re-check lower-priority password hash, S3, storage migration, DB constraints, IIS headers and alerting items |
 | [#33](https://github.com/shahoo-workspace/shahoo/issues/33) | Revoke/rotate historical Preview OAuth credential, inspect usage and run a full-history secret scan |
@@ -406,3 +406,28 @@ This policy update is tracked by [Issue #47](https://github.com/shahoo-workspace
 ### Scope and verification of this update
 
 This is a documentation/governance change only. It does not alter application code, CI workflows, deployment configuration, environment variables, database state, provider credentials or Production. No deployment or manual workflow run is part of this change. Acceptance is verified by reviewing consistency across AGENTS.md, PROJECT_HANDOFF.md and this section; runtime/build tests are not applicable to the documentation-only change.
+
+
+## 16. OTP and SMS-abuse hardening — Issue #30 — 2026-12-01
+
+**Status: implemented on branch `codex/otp-abuse-hardening-30`; not merged at the time of writing. Issue #30 stays open.**
+
+Source baseline: `main` at `e964d6b907847ca959c872fe36d05f1b5e5d3246`. Before this change, the cross-challenge verification budget (12 per mobile, 60 per IP, 30 minutes) and the send limits (5 per mobile per 15 minutes, 20 per IP per 30 minutes) already existed; the changes below are the new work.
+
+| Acceptance criterion | Status | Evidence |
+|---|---|---|
+| Length/guess-rate policy and threat model | Safe local fix applied; verified locally | `OTP_LENGTH=6`; threat model in `docs/SECURITY_HARDENING.md` §4; unit tests in `src/server/auth/auth.test.ts` |
+| Verification limit independent of challenge | Already implemented; boundary tests added | `reserveOtpVerifyAttempt`; scope isolation and window-reset test in `customer-otp.test.ts` |
+| Anti-SMS-pumping (challenge/CAPTCHA, cost cap, alert) | Partly implemented: daily cap, global hourly cap, `otp.send_cap_reached` audit event. CAPTCHA/risk challenge and external alert delivery: owner approval required | `reserveOtpSend` in `src/server/auth/otp-limit.ts`; global-cap test |
+| Resend, old challenge, multi-device, concurrent attempts | Simulated verification only | Existing tests plus new concurrent-send test. PGlite is a single connection, so real PostgreSQL contention is not proven by these tests |
+| No account-existence disclosure | Safe local fix applied; verified locally | Blocked/deleted/unknown response-shape test. A small timing difference remains because no SMS is sent for blocked accounts |
+
+**Behavior changes.** The login code is 6 digits; 5-digit codes in flight at deployment time are rejected. A new global send ceiling can refuse all code requests for the remainder of an hour (`OTP_GLOBAL_HOURLY_MAX`); a coordinated attacker can therefore deny new logins temporarily, which was accepted as the cost-control trade-off. The global bucket row is a deliberate serialization point.
+
+**Evidence (local, 2026-12-01; Node 22, PGlite, no SMS provider, no network provider calls):**
+- `node --experimental-strip-types --test src/server/auth/auth.test.ts src/server/sms/payping-providers.test.ts` — EXECUTED — PASS (23 tests).
+- `node --experimental-transform-types --import ./scripts/ts-alias-register.mjs --test src/server/auth/customer-otp.test.ts` — EXECUTED — PASS (12 tests).
+- `npm run typecheck` — EXECUTED — PASS. `npm run lint` — EXECUTED — PASS (0 errors, 11 existing warnings, none in changed files).
+- Full project suite and CI on the pull-request head: see the pull request and Issue #30.
+
+**Not verified:** real SMS delivery and the SMS.ir template with 6-digit codes (#18); CAPTCHA/risk challenge; external alerting; real PostgreSQL concurrency for the new send buckets; any Production or Staging behavior.

@@ -66,7 +66,7 @@ export function kavenegarProvider(apiKey: string, sender: string): SmsProvider {
 
 export function smsIrProvider(apiKey: string, templateId: number): SmsProvider {
   const sendOtp = async (mobile: string, code: string): Promise<void> => {
-    if (!/^09\d{9}$/.test(mobile) || !/^\d{5}$/.test(code)) throw new Error("sms_invalid_input");
+    if (!/^09\d{9}$/.test(mobile) || !/^\d{6}$/.test(code)) throw new Error("sms_invalid_input");
     if (!apiKey || !Number.isSafeInteger(templateId) || templateId < 1) throw new Error("sms_unconfigured");
     let response: Response;
     try {

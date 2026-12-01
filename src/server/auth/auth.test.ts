@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { hashSecret, hashSessionToken, isSecretHash, newSessionToken, shouldEchoOtp, smsIsConfigured, verifySecret } from "./crypto.ts";
+import { hashSecret, hashSessionToken, isSecretHash, newOtpCode, newSessionToken, shouldEchoOtp, smsIsConfigured, verifySecret } from "./crypto.ts";
 import { maskIdentifier, maskMobile, normalizeIranMobile, normalizeOtpCode } from "./mobile.ts";
-import { decideOtpSend, OTP_MAX_IN_WINDOW, OTP_RESEND_MS, OTP_WINDOW_MS } from "./policy.ts";
+import { decideOtpSend, OTP_GLOBAL_HOURLY_MAX_DEFAULT, OTP_LENGTH, OTP_MAX_IN_WINDOW, OTP_RESEND_MS, OTP_WINDOW_MS, otpGlobalHourlyMax } from "./policy.ts";
 
 describe("iran mobile", () => {
   it("accepts local, country, and persian digits", () => {
@@ -19,9 +19,34 @@ describe("iran mobile", () => {
     assert.equal(normalizeIranMobile("hello"), null);
   });
 
-  it("normalizes a five-digit code", () => {
-    assert.equal(normalizeOtpCode("۱۲۳۴۵"), "12345");
-    assert.equal(normalizeOtpCode("1234"), null);
+  it("normalizes a six-digit code and rejects other lengths", () => {
+    assert.equal(OTP_LENGTH, 6);
+    assert.equal(normalizeOtpCode("۱۲۳۴۵۶"), "123456");
+    assert.equal(normalizeOtpCode("٠١٢٣٤٥"), "012345");
+    assert.equal(normalizeOtpCode("12345"), null, "the former five-digit length is no longer accepted");
+    assert.equal(normalizeOtpCode("1234567"), null);
+    assert.equal(normalizeOtpCode(""), null);
+  });
+
+  it("generates only six-digit codes, including leading zeros", () => {
+    const codes = Array.from({ length: 3000 }, () => newOtpCode());
+    assert.ok(codes.every((code) => /^\d{6}$/.test(code)));
+    assert.ok(codes.some((code) => code.startsWith("0")), "leading zeros must be preserved");
+  });
+
+  it("bounds a blind guess by the verification budget (12 per mobile per 30 minutes)", () => {
+    const perWindow = 12 / 10 ** OTP_LENGTH;
+    const perDay = perWindow * 48;
+    assert.ok(perWindow < 2e-5);
+    assert.ok(perDay < 1e-3);
+  });
+
+  it("reads the global send ceiling safely from the environment", () => {
+    assert.equal(otpGlobalHourlyMax({} as NodeJS.ProcessEnv), OTP_GLOBAL_HOURLY_MAX_DEFAULT);
+    assert.equal(otpGlobalHourlyMax({ OTP_GLOBAL_HOURLY_MAX: "50" } as NodeJS.ProcessEnv), 50);
+    for (const bad of ["0", "-5", "abc", "1.5", "100001", " "]) {
+      assert.equal(otpGlobalHourlyMax({ OTP_GLOBAL_HOURLY_MAX: bad } as NodeJS.ProcessEnv), OTP_GLOBAL_HOURLY_MAX_DEFAULT, bad);
+    }
   });
 });
 

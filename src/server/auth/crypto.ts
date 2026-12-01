@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
 import { otpEchoAllowed } from "../env/runtime.ts";
 import { resolveSmsProvider } from "../sms/providers.ts";
+import { OTP_LENGTH } from "./policy.ts";
 
 /** Keep in sync with scripts/hash-admin-password.mjs */
 export const SCRYPT_OPTIONS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 } as const;
@@ -29,7 +30,7 @@ export function verifySecret(secret: string, stored: string): boolean {
 }
 
 export function newOtpCode(): string {
-  return String(randomInt(0, 100_000)).padStart(5, "0");
+  return String(randomInt(0, 10 ** OTP_LENGTH)).padStart(OTP_LENGTH, "0");
 }
 
 export function newSessionToken(): string {

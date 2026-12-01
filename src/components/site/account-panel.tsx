@@ -59,7 +59,7 @@ function SignIn() {
   async function verifyCode(event: FormEvent) {
     event.preventDefault();
     setError("");
-    if (code.trim().length < 5) {
+    if (code.trim().length < 6) {
       setError("کد پنج‌رقمی را وارد کنید.");
       return;
     }

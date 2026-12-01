@@ -106,3 +106,10 @@ The previous Batch reports and point-in-time handoffs are retained under [docs/a
 - Material technical problems and substantial tasks must be tracked in GitHub Issues before implementation (after duplicate search), with evidence, scope, acceptance criteria, risks and verification expectations. Update the Issue with the resolving PR/commit and executed checks; close only after merge and acceptance verification.
 - Agents must prefer local/sandbox work, batch coherent changes and avoid unnecessary deployments, repeated pushes, redundant PRs and manual workflow runs. Hosted Preview is reserved for checks that genuinely require hosted runtime. Required gates must never be bypassed to save quota.
 - New agents must use the fast-start path above and targeted file inspection, not full-repository reading. These rules are defined in [AGENTS.md](AGENTS.md) and tracked in [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47).
+
+
+## OTP abuse hardening — 2026-12-01
+
+- Issue #30 work is on branch `codex/otp-abuse-hardening-30` (6-digit OTP, per-mobile daily and global hourly send caps, one cap audit event per window, non-disclosing response for blocked accounts). Merge status: see the pull request; the Issue stays open.
+- Still open for #30: CAPTCHA/risk challenge and external alert delivery (owner decision), real SMS/template verification with 6-digit codes (#18), real-PostgreSQL concurrency evidence.
+- Details and evidence: section 16 of [docs/PROJECT_MASTER_REPORT.md](docs/PROJECT_MASTER_REPORT.md) and §4 of [docs/SECURITY_HARDENING.md](docs/SECURITY_HARDENING.md).

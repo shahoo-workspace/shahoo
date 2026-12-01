@@ -1,3 +1,11 @@
+## 2026-12-01 — OTP abuse hardening (Issue #30)
+
+- Login codes are now 6 digits. Codes issued before the deployment (5 digits, 2-minute lifetime) are rejected; users request a new code.
+- Added a per-mobile daily send cap (10/24 h) and a global hourly send ceiling (`OTP_GLOBAL_HOURLY_MAX`, default 300), enforced in the existing transactional bucket table.
+- Reaching a cap writes one `otp.send_cap_reached` audit event per window.
+- Code requests for blocked or deleted accounts return the same response as any other mobile and send no SMS.
+- Verified with focused local tests only (PGlite, no SMS sent). Real SMS delivery, CAPTCHA and external alerting remain open in #18 and #30.
+
 ## 2026-11-25 — Self-hosted integration and repository documentation
 
 - Merged the audited self-hosted candidate, including server and worker support, Linux and Windows recovery, CMS and order changes, into `main` at `c282747`. [PR #11](https://github.com/shahoo-workspace/shahoo/pull/11)
