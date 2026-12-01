@@ -35,3 +35,14 @@ Final verification: the new deployment reached `READY` with the pinned SHA and t
 The Vercel connector exposes general Preview and branch-specific `DATABASE_URL` metadata, but returns `decrypted=false`. Its Git integration and trigger settings are absent from the returned project fields. No conclusion that a main merge is deployment-free follows from these limited fields. Existing connection values were preserved. Establish the exact deployed database identity before synthetic application writes.
 
 No Production migration, deployment, secret rotation, DNS or owner-host operation was performed. Hosted guest checkout and authenticated administrator/media acceptance remain open. Local synthetic checkout evidence is tracked separately in PR #60.
+
+
+### Preview database identity verified — 2026-12-01
+
+The earlier connection-identity limitation above was resolved for a newly created Preview using the general Preview environment and Git ref `main`.
+
+Both Preview database variables are Vercel type `sensitive`. Metadata and direct variable reads returned `decrypted=false`. A deployment-scoped build-command override therefore checked the environment value in place. It emitted only `STAGING_TARGET_MATCH true`, matching the exact Neon Staging endpoint (direct or pooled hostname), optional port 5432, and database `shahoo`. No connection value was printed or changed, and the check itself made no database connection.
+
+Diagnostic deployment: `dpl_Arrna6B1CyBwr59n1zd1jQ8ghznW`, source `e964d6b907847ca959c872fe36d05f1b5e5d3246`, Vercel API target `staging` (Preview). It reached READY. Its build event is the evidence for the loaded target. This verifies the newly built general Preview environment; it does not retroactively inspect previous deployment snapshots or the override for `feat/self-hosted-infra-remediation`.
+
+The connector rejected the initial longer build command before deployment creation because its build-command field permits at most 256 characters. The shorter boolean check created one diagnostic deployment. The existing healthy Preview remains available.

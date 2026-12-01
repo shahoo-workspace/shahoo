@@ -36,7 +36,7 @@ Historical sections below may describe the state at the date shown in their head
 
 ## Latest Preview/Staging operation — 2026-12-01
 
-[Issue #61](https://github.com/shahoo-workspace/shahoo/issues/61) tracks the owner-authorized refresh. Staging now records 19 root migrations through 0020 and zero product mappings. Preview deployment `dpl_9y1aKpBGQkk5sA4eAqifTysKMPQR` was requested at main `e964d6b`. It reached READY; authenticated root and readiness requests returned HTTP 200, with database connected. See the [release verification guide](docs/RELEASE_VERIFICATION.md) before hosted acceptance. The exact Preview database target remains unverified because the connector does not decrypt the environment value. Production approval remains separate.
+[Issue #61](https://github.com/shahoo-workspace/shahoo/issues/61) tracks the owner-authorized refresh. Staging now records 19 root migrations through 0020 and zero product mappings. Preview deployment `dpl_9y1aKpBGQkk5sA4eAqifTysKMPQR` was requested at main `e964d6b`. It reached READY; authenticated root and readiness requests returned HTTP 200, with database connected. See the [release verification guide](docs/RELEASE_VERIFICATION.md) before hosted acceptance. A subsequent deployment-scoped boolean check in Preview `dpl_Arrna6B1CyBwr59n1zd1jQ8ghznW` verified that the general Preview database value matches the Staging endpoint and database `shahoo`. Prior deployment snapshots and branch-specific overrides were not checked by that assertion. Production approval remains separate.
 
 ## Current state
 
