@@ -31,7 +31,14 @@ A dedicated synthetic administrator was created with only content.write and orde
 The form automation initially timed out on a province selector; a database read verified zero matching orders before retry. The corrected flow registered exactly one order. Test state files and access links are kept outside the repository and removed after use. This evidence addresses hosted #14 acceptance; related test changes remain pending review in PR #60. Issue closure still requires the repository's merge and acceptance lifecycle.
 
 
-For #15, the corrected source Preview still returned a generic HTTP 400 on browser-side synthetic upload; zero matching media records were found. A separate read-only adapter probe returned HTTP 403 for a nonexistent synthetic key. The full upload/read/delete and direct-object acceptance criteria remain unverified. See [the media guide](MEDIA_STORAGE.md). Existing storage credentials were preserved as instructed.
+For #15, the corrected source Preview still returned a generic HTTP 400 on browser-side synthetic upload; zero matching media records were found. A separate read-only adapter probe returned HTTP 403 for a nonexistent synthetic key. Those criteria were unverified at that checkpoint and were subsequently executed successfully after the approved Staging credential repair. See [the media guide](MEDIA_STORAGE.md). Existing storage credentials were preserved as instructed.
 
 
-A subsequent safe provider-code probe identified `InvalidAccessKeyId` for the configured Staging S3 access-key identifier. No key was printed or changed. Staging-only credential replacement awaits owner confirmation. The synthetic administrator is disabled and its sessions and temporary local credentials have been cleaned up.
+A subsequent safe provider-code probe identified `InvalidAccessKeyId` for the configured Staging S3 access-key identifier. No key was printed or changed. Staging-only credential replacement was subsequently approved and completed; see the successful lifecycle below. The synthetic administrator is disabled and its sessions and temporary local credentials have been cleaned up.
+
+
+### Completed Staging media checkpoint
+
+With the owner-approved independent Staging credential, deployment `dpl_7gfCqhdcZ8V4cMCSgucUghdzDUFt` reached READY at source `7770aaf`. Panel upload succeeded, application read returned HTTP 200/595 bytes, existing-object unsigned access returned 403, panel retirement removed the active storage object and fresh application read returned 404. Upload denial returned 401 for anonymous access and 403 for an authenticated account without permissions. Both synthetic accounts were disabled and sessions revoked; the retired media record remains for audit. The existing media cache can retain an earlier public image response for up to 3,600 seconds. Credential renewal is due before 2027-03-01 00:00 UTC.
+
+Hosted #14 and #15 verification now has executed evidence. Related PRs remain subject to merge and acceptance governance; no Issue was closed during this checkpoint. See [the media guide](MEDIA_STORAGE.md) for exact scope and cleanup.

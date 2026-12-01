@@ -36,7 +36,11 @@ Historical sections below may describe the state at the date shown in their head
 
 ## Latest hosted verification — 2026-12-01
 
-Hosted guest checkout in #14 produced exactly one synthetic unpaid order, then application cancellation released its inventory hold. The shipping fixture was deactivated. See [release verification](docs/RELEASE_VERIFICATION.md). #15 has authenticated Staging content access evidence; media upload completion remains pending. Branch `codex/issue15-s3-signature-order` fixes independently reproduced PUT signature ordering. The synthetic administrator is now disabled, its password hash cleared and sessions revoked. The corrected Preview still rejects upload with generic HTTP 400; the read-only storage probe returned 403. The read-only provider-code probe identified InvalidAccessKeyId. Replacing only the Staging media credential is awaiting owner confirmation because credential changes were deferred. Preserve existing secrets until that decision. After repair, rerun upload/read/delete and direct-object denial before closing #15. Owner priority is existing-Issue remediation, applicable tests and canonical evidence; the explicit AGENTS.md clarification is in PR #63.
+#14 produced exactly one synthetic unpaid order, then application cancellation released its inventory hold. The shipping fixture was deactivated. See [release verification](docs/RELEASE_VERIFICATION.md).
+
+#15's hosted upload/read/retire, private-object denial and anonymous/unprivileged upload rejection passed on deployment `dpl_7gfCqhdcZ8V4cMCSgucUghdzDUFt`, application source `7770aaf`. The owner approved an independent Staging read/write credential after the previous key returned InvalidAccessKeyId. It is installed only in the existing branch-specific Preview variables and expires **2027-03-01 00:00 UTC**. Both synthetic accounts are disabled and their sessions revoked. See the [media guide](docs/MEDIA_STORAGE.md) for credential scope, cleanup and cache behavior. Keep #15 open pending PR #64 merge and final acceptance verification.
+
+Continue existing-Issue remediation, applicable tests and canonical evidence. The explicit AGENTS.md priority clarification is in PR #63.
 
 ## Current state
 
