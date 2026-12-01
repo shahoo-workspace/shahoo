@@ -15,6 +15,10 @@ The codebase is worth continuing. The work to date has been incremental and has 
 
 The repository contains 508 tracked files at the reviewed `main` snapshot. Most application files, migrations, tests, scripts and brand assets are functional project material. The main maintainability problem is the number of parallel historical batch reports, project-state snapshots, and handoff documents at the repository root. Those documents frequently preserve old “current” statuses that were later superseded. This cleanup makes this file the sole current progress/evidence summary and moves old reports into clearly marked archives without discarding their historical record.
 
+### Preview/Staging refresh — 2026-12-01
+
+[Issue #61](https://github.com/shahoo-workspace/shahoo/issues/61), branch `codex/issue61-preview-staging-refresh` from `e964d6b`: existing migration 0020 was applied atomically only to the verified Neon Staging branch. Follow-up SQL verified 19 root migration records, the mapping table and its three indexes, and zero mapping rows. One Preview deployment reached READY at the exact current main SHA; authenticated root and readiness checks returned HTTP 200 with database connected. See the [release verification checkpoint](RELEASE_VERIFICATION.md) for deployment identity, connection limitations and final checks. This evidence does not establish Production schema, provider readiness or end-to-end hosted acceptance.
+
 ### Current snapshot
 
 | Area | Current state |
