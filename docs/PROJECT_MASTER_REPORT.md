@@ -15,6 +15,10 @@ The codebase is worth continuing. The work to date has been incremental and has 
 
 The repository contains 508 tracked files at the reviewed `main` snapshot. Most application files, migrations, tests, scripts and brand assets are functional project material. The main maintainability problem is the number of parallel historical batch reports, project-state snapshots, and handoff documents at the repository root. Those documents frequently preserve old “current” statuses that were later superseded. This cleanup makes this file the sole current progress/evidence summary and moves old reports into clearly marked archives without discarding their historical record.
 
+### Backlog execution priority — 2026-12-01
+
+Owner clarification, tracked under existing [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47), branch `codex/issue47-existing-issue-priority`: AGENTS.md now explicitly prioritizes fixing existing Issues, executing applicable available checks and maintaining canonical evidence. New records support distinct verified findings after duplicate checks. Partially satisfied acceptance remains open. This documentation change was checked with `git diff --check` and relative Markdown target verification. No application behavior or operational approval boundary changed.
+
 ### Current snapshot
 
 | Area | Current state |

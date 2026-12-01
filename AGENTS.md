@@ -85,6 +85,11 @@ Never claim a test passed unless it ran on the identified source snapshot. Do no
 
 ### 8.1 Issue lifecycle is mandatory for material work
 
+- During backlog remediation, prioritize resolving existing Issues, executing all applicable available checks, and maintaining the canonical evidence and handoff. Creating tracking records is supporting work and does not complete remediation.
+- Use an existing matching Issue first. Register a new Issue only for a distinct, evidence-backed problem after searching open and closed Issues for duplicates. Recording a new finding must not replace continuing authorized fixes and tests on the existing backlog.
+- Before ending a checkpoint, state which acceptance criteria are verified, which safe local work remains, and which work is blocked by a specific external dependency or approval boundary. Keep partially satisfied Issues open. Do not equate a new Issue, proposed fix, simulation or open PR with completed acceptance.
+
+
 - Before changing code for a material bug, security/privacy/reliability/performance problem, architectural concern, technical debt item, operational blocker or substantial feature, search open and recently closed Issues for duplicates. If no suitable Issue exists, create one **before implementation**.
 - A material Issue must state the observed problem/context, evidence or reproduction path, impact, in-scope and out-of-scope work, acceptance criteria, dependencies/risks and the verification expected. Link related source files, PRs and other Issues where useful.
 - Keep the durable technical explanation in the relevant existing source documentation/runbook and, where needed, in a focused code comment explaining a non-obvious invariant. The Issue is the canonical work tracker; code/docs preserve the technical knowledge. Do not create a parallel report or duplicate issue register.
