@@ -65,6 +65,13 @@ try {
     $issues += "Application readiness endpoint is unavailable."
 }
 
+$heartbeat = Get-Item -LiteralPath (Join-Path $LogDir "worker-heartbeat") -ErrorAction SilentlyContinue
+if (-not $heartbeat) {
+    $issues += "Expired-hold worker has no successful heartbeat."
+} elseif (([DateTime]::UtcNow - $heartbeat.LastWriteTimeUtc).TotalMinutes -gt 14) {
+    $issues += "Expired-hold worker heartbeat is stale."
+}
+
 $service = Get-Service -Name "ShahooStore" -ErrorAction SilentlyContinue
 if ($service -and $service.Status -ne "Running") {
     $issues += "ShahooStore Windows service is not running ($($service.Status))."
