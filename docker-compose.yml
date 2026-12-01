@@ -44,6 +44,8 @@ services:
       MIGRATION_DB_ROLE: ${MIGRATION_DB_USER:-shahoo_migrator}
       SHAHOO_ALLOW_PRODUCTION_MIGRATE: ${SHAHOO_ALLOW_PRODUCTION_MIGRATE:-0}
     command: [node, scripts/migrate.mjs]
+    networks:
+      - shahoo_internal
 
   app:
     build:
