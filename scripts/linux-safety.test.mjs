@@ -20,6 +20,8 @@ case "$*" in
   *"printenv POSTGRES_DB") echo shahoo_db; exit 0 ;;
   *"printenv POSTGRES_USER") echo shahoo_admin; exit 0 ;;
   *"printenv APP_DB_USER") echo shahoo_app; exit 0 ;;
+  *"printenv MIGRATION_DB_USER") echo shahoo_migrator; exit 0 ;;
+  *"psql"*"-v migration_owner="*) echo "\${DOCKER_ROLE_READY:-t}"; exit 0 ;;
   *"stop app worker") exit "\${DOCKER_STOP_EXIT:-0}" ;;
   *"dropdb"*) exit "\${DOCKER_DROPDB_EXIT:-0}" ;;
   *"exec -T app sh -c"*) exit "\${DOCKER_MEDIA_EXEC_EXIT:-0}" ;;
@@ -130,4 +132,14 @@ test("Linux database restore leaves services stopped after database replacement 
   assert.equal(result.status, 1);
   assert.match(result.stderr, /remain stopped/);
   assert.doesNotMatch(awaitRead(f.log), /start app worker/);
+});
+
+
+test("database restore rejects an unavailable migration owner before stopping or dropping", (t) => {
+  const f = fixture();
+  t.after(() => rmSync(f.dir, { recursive: true, force: true }));
+  const result = run(linux("restore-db.sh"), [f.dump], { ...f.env, DOCKER_ROLE_READY: "f" }, "RESTORE\n");
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /migration owner before restore/);
+  assert.doesNotMatch(awaitRead(f.log), /stop app worker|dropdb/);
 });
