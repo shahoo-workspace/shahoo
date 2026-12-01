@@ -72,7 +72,7 @@ Executed hosted checks with synthetic data:
 
 The initial post-retirement browser fetch reused a cached 200 response. The existing public media response has a 3,600-second cache lifetime. The fresh request verified origin denial; previously cached public image copies can remain until cache expiry. No permanent-erasure claim is made.
 
-These hosted #15 criteria have executed evidence. Keep #15 open until PR #64 and the related merge/acceptance lifecycle are verified. No Production credential, service or data was used.
+These hosted #15 criteria have executed evidence. #15 was closed after PR #64 merged and acceptance verification completed. No Production credential, service or data was used.
 
 ## S3 request deadline — 2026-12-01
 

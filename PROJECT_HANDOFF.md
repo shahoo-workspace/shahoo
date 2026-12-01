@@ -34,13 +34,19 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Merge checkpoint — 2026-12-01
+
+PRs #56, #57, #59, #60, #62, #63 and #64 are merged. Verified application baseline: main `3efefa00bd523822020f280983b45260702b1c08`. Issues #14, #15, #58 and #61 are closed with acceptance evidence. The [live index](REMAINING_ISSUES.md) contains 18 open Issues, including owner-excluded #36. #26 and #27 remain open for target-host criteria.
+
+Post-merge focused checks passed 11 checkout, 10 media and two worker tests. Automatic main CI was still running when recorded; no workflow was manually dispatched or rerun. No Vercel deployment record for the integrated main SHA was returned by the query. No Production migration or manual Production deployment was performed. Continue #25's runtime/migration-role separation, followed by #30 and #31.
+
 ## Latest hosted verification — 2026-12-01
 
 #14 produced exactly one synthetic unpaid order, then application cancellation released its inventory hold. The shipping fixture was deactivated. See [release verification](docs/RELEASE_VERIFICATION.md).
 
-#15's hosted upload/read/retire, private-object denial and anonymous/unprivileged upload rejection passed on deployment `dpl_7gfCqhdcZ8V4cMCSgucUghdzDUFt`, application source `7770aaf`. The owner approved an independent Staging read/write credential after the previous key returned InvalidAccessKeyId. It is installed only in the existing branch-specific Preview variables and expires **2027-03-01 00:00 UTC**. Both synthetic accounts are disabled and their sessions revoked. See the [media guide](docs/MEDIA_STORAGE.md) for credential scope, cleanup and cache behavior. Keep #15 open pending PR #64 merge and final acceptance verification.
+#15's hosted upload/read/retire, private-object denial and anonymous/unprivileged upload rejection passed on deployment `dpl_7gfCqhdcZ8V4cMCSgucUghdzDUFt`, application source `7770aaf`. The owner approved an independent Staging read/write credential after the previous key returned InvalidAccessKeyId. It is installed only in the existing branch-specific Preview variables and expires **2027-03-01 00:00 UTC**. Both synthetic accounts are disabled and their sessions revoked. See the [media guide](docs/MEDIA_STORAGE.md) for credential scope, cleanup and cache behavior. #14 and #15 are closed after merge and acceptance verification.
 
-Continue existing-Issue remediation, applicable tests and canonical evidence. The explicit AGENTS.md priority clarification is in PR #63.
+Continue existing-Issue remediation, applicable tests and canonical evidence. The explicit AGENTS.md priority clarification is merged in PR #63.
 
 ## Owner priority — 2026-12-01
 
@@ -49,12 +55,12 @@ Continue resolving existing Issues, running applicable available tests and updat
 ## Current state
 
 - PR #45 (database-driven Oil Guide taxonomy/discovery) and PR #46 (guided 41-oil recommender) are merged to main. The current main snapshot must still be verified before assuming their code is deployed or their data integration is active.
-- PR #12 (post-merge schema/release verification) remains Draft/open; its follow-up checks were deferred by the owner.
+- PR #12 merged on 2026-11-29; its verification task #17 is closed.
 - Governance/agent-continuity policy update is tracked by [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47).
 - The root migration inventory ends at [`0020`](migrations/0020_oil_product_links.sql), which adds the explicit product-to-oil mapping. The [master report](docs/PROJECT_MASTER_REPORT.md) records environment verification separately.
 - PayPing and SMS.ir are implemented as adapters but not verified against real merchant accounts or Sandbox. Keep Live disabled.
 - Native Windows and Docker self-hosting code is present. A real owner VPS restore/reboot/production rehearsal is still outstanding.
-- Production release is **not approved**.
+- The owner authorized the seven reviewed merges and their possible automatic Production deployments. Production schema, target-host and provider activation gates remain tracked in #13, #16 and #18.
 
 ## Newly tracked work
 

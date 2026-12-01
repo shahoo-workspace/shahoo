@@ -1,14 +1,12 @@
 # SHAHOO — Current issue index
 
-**Last reconciled:** 2026-11-30 (after PR #54 merge and Issue #29 closure)
+**Last reconciled:** 2026-12-01 (after the seven reviewed merges and closures of #14, #15, #58 and #61)
 
 GitHub Issues are the sole live issue tracker. This file is only a compact navigation index; do not copy full descriptions, status discussions or test results here. Update the GitHub Issue and [Project Master Report](docs/PROJECT_MASTER_REPORT.md) when the release posture or verified evidence materially changes.
 
 ## Release and environment verification
 
 - [#13 — Production schema backup and upgrade 0016 → 0019](https://github.com/shahoo-workspace/shahoo/issues/13)
-- [#14 — Preview guest checkout and Staging shipping method](https://github.com/shahoo-workspace/shahoo/issues/14)
-- [#15 — Authenticated Preview admin and media lifecycle](https://github.com/shahoo-workspace/shahoo/issues/15)
 - [#16 — Target VPS recovery/reboot rehearsal](https://github.com/shahoo-workspace/shahoo/issues/16)
 - [#18 — Provider account, templates, Sandbox and activation decision](https://github.com/shahoo-workspace/shahoo/issues/18)
 
