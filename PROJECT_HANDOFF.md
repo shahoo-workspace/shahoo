@@ -38,7 +38,7 @@ Historical sections below may describe the state at the date shown in their head
 
 PRs #56, #57, #59, #60, #62, #63 and #64 are merged. Verified application baseline: main `3efefa00bd523822020f280983b45260702b1c08`. Issues #14, #15, #58 and #61 are closed with acceptance evidence. The [live index](REMAINING_ISSUES.md) contains 18 open Issues, including owner-excluded #36. #26 and #27 remain open for target-host criteria.
 
-Post-merge focused checks passed 11 checkout, 10 media and two worker tests. Automatic main CI was still running when recorded; no workflow was manually dispatched or rerun. No Vercel deployment record for the integrated main SHA was returned by the query. No Production migration or manual Production deployment was performed. Continue #25's runtime/migration-role separation, followed by #30 and #31.
+Post-merge focused checks passed 11 checkout, 10 media and two worker tests. Final main CI passed all eight executable jobs; the optional Manus harness was skipped. No workflow was manually dispatched or rerun. No Vercel deployment record for the integrated main SHA was returned by the query. No Production migration or manual Production deployment was performed. Continue #25's runtime/migration-role separation, followed by #30 and #31.
 
 ## Latest hosted verification — 2026-12-01
 

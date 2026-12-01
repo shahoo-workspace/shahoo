@@ -86,4 +86,4 @@ PGlite evidence does not establish multi-connection PostgreSQL concurrency, host
 
 ### Post-merge acceptance checkpoint
 
-PRs #56, #57, #59, #60, #62, #63 and #64 merged. On integrated main `3efefa00bd523822020f280983b45260702b1c08`, 11 checkout, 10 media and two worker tests passed. Fresh bounded Staging reads reconfirmed cleanup. Issues #14, #15, #58 and #61 closed with linked evidence. Windows/VPS criteria in #16/#26/#27 remain open. No Production migration or manual Production deployment occurred. Automatic final main CI remained in progress at the recorded checkpoint.
+PRs #56, #57, #59, #60, #62, #63 and #64 merged. On integrated main `3efefa00bd523822020f280983b45260702b1c08`, 11 checkout, 10 media and two worker tests passed. Fresh bounded Staging reads reconfirmed cleanup. Issues #14, #15, #58 and #61 closed with linked evidence. Windows/VPS criteria in #16/#26/#27 remain open. No Production migration or manual Production deployment occurred. Final main CI [46687343063](https://github.com/shahoo-workspace/shahoo/actions/runs/46687343063) passed eight executable jobs; the optional Manus harness was skipped.
