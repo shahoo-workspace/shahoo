@@ -19,7 +19,7 @@ The repository contains 508 tracked files at the reviewed `main` snapshot. Most 
 
 Hosted #14 verification on main `e964d6b` registered one synthetic unpaid order, reopened its receipt, then cancelled it through the application. Staging follow-up confirmed released stock and cleared hold. See [release verification](RELEASE_VERIFICATION.md) for deployment, synthetic cleanup and exact observations.
 
-For #15, authenticated Staging content access succeeded using an isolated test administrator. The initial hosted media upload timed out without a visible asset. A separate local regression reproduced incorrect S3 PUT canonical-header ordering. Branch `codex/issue15-s3-signature-order` places content-type before host and verifies the expected signature independently. Seven adapter tests, focused TypeScript and ESLint passed. See [media verification](MEDIA_STORAGE.md); hosted lifecycle completion remains pending. No new Issue was created for these existing-Issue fixes.
+For #15, authenticated Staging content access succeeded using an isolated test administrator. The initial hosted media upload timed out without a visible asset. A separate local regression reproduced incorrect S3 PUT canonical-header ordering. Branch `codex/issue15-s3-signature-order` places content-type before host and verifies the expected signature independently. Seven adapter tests, focused TypeScript and ESLint passed. See [media verification](MEDIA_STORAGE.md); corrected-build hosted upload returned generic HTTP 400 and no matching media row; a read-only adapter probe returned 403 for a nonexistent key. Existing storage credential metadata shows read/write scopes and no revocation, but the actual secret pairing remains unverified. A further read-only probe extracted only the provider code InvalidAccessKeyId. Owner confirmation for Staging-only media credential replacement is pending; existing secrets were preserved. Hosted lifecycle completion remains pending. No new Issue was created for these existing-Issue fixes.
 
 ### Current snapshot
 
@@ -258,7 +258,7 @@ The repository's existing files remain the documentation system of record. Do no
 - No Production database import/migration, live provider activation, DNS/firewall/WAF change, destructive test, credential rotation, or public Git-history rewrite is authorized by this roadmap alone.
 - The oil encyclopedia is a reusable future knowledge source for agents and content workflows. Its only current runtime integration scope is the existing oil recommendation system; public encyclopedia pages, broad CMS/product integration, automatic content generation and manufacturing/formulation are out of scope. See [#37](https://github.com/shahoo-workspace/shahoo/issues/37).
 
- 
+
 ## 11. Oil Encyclopedia v3.2 recommendation integration preparation — 2026-11-27
 
 ### Owner-approved scope
@@ -412,3 +412,17 @@ This policy update is tracked by [Issue #47](https://github.com/shahoo-workspace
 ### Scope and verification of this update
 
 This is a documentation/governance change only. It does not alter application code, CI workflows, deployment configuration, environment variables, database state, provider credentials or Production. No deployment or manual workflow run is part of this change. Acceptance is verified by reviewing consistency across AGENTS.md, PROJECT_HANDOFF.md and this section; runtime/build tests are not applicable to the documentation-only change.
+
+
+### Local verification of S3 signing correction
+
+On application source `549e108eff7d0080e7afea1573de902170fcfbc3`, Linux / Node 24.22.3:
+
+- `node --experimental-strip-types --test --test-name-pattern="canonical alphabetically" src/server/media/disk.test.ts` failed before the correction, reproducing the PUT signature discrepancy.
+- `node --experimental-strip-types --test src/server/media/disk.test.ts` passed all seven tests after correction.
+- `npm run typecheck` passed, including its Vite/Nitro pretypecheck build.
+- `npm run lint` passed with zero errors and eleven existing warnings.
+- `env -u DATABASE_URL -u RESTORE_DATABASE_URL NODE_ENV=test npm run test:project` passed 160 script, 244 application and 148 integration tests, 552 total with zero failures. npm's completion record reported exit 0. The outer shell's later result-printing command had a quotation error after the test runner finished; the suite was not repeated for that logging error.
+- `git diff --check` passed. Newly added relative documentation links resolve. A full-file link scan still sees the pre-existing release-guide TEST_REPORT link; its canonical-link correction is already in PR #62 and is not duplicated here.
+
+No Windows host, Production operation, real payment/SMS/shipping provider call or global configuration change was performed. PostgreSQL/PGlite and provider-mock evidence retain their existing environment boundaries.
