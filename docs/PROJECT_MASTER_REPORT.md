@@ -43,6 +43,16 @@ Owner authorization covers synthetic Preview/Staging testing. Live Neon metadata
 
 Branch `codex/issue14-guest-shipping-fixture`, based on `e964d6b`, adds isolated application tests for [#14](https://github.com/shahoo-workspace/shahoo/issues/14) and existing quota boundaries in [#31](https://github.com/shahoo-workspace/shahoo/issues/31). The nine-test checkout suite and two additional focused quota tests passed. TypeScript and focused ESLint passed. Hosted checkout, administrator/media verification, PostgreSQL concurrency and target-VPS operations remain outstanding. No Production operation occurred.
 
+### Merge and acceptance checkpoint — 2026-12-01
+
+The owner explicitly approved merging PRs #56, #57, #59, #60, #62, #63 and #64, including possible automatic Production deployment. All seven are merged; integrated application baseline is `3efefa00bd523822020f280983b45260702b1c08`. Original reviewed PR heads had successful executable checks. GitHub reported main unprotected with no active branch rules. Later documentation-conflict resolutions were checked locally and merged without bypass flags; automatic workflows were left to run normally.
+
+Issues #14, #15, #58 and #61 were closed after their acceptance evidence and merged source were verified. A fresh Staging read reconfirmed 19 migrations, cancelled/unpaid/released synthetic checkout, retired synthetic media and two disabled test accounts. On integrated main, 11 checkout, 10 media and two worker tests passed. Final main CI [46687343063](https://github.com/shahoo-workspace/shahoo/actions/runs/46687343063) passed all eight executable jobs; the optional Manus harness was skipped. A Vercel query returned no deployment record for the integrated SHA. No Production database operation, manual Production deployment or provider activation occurred.
+
+A text-conflict helper temporarily truncated the master report during PR #59 integration. The full baseline and all topic additions were restored in PR #60 before the remaining merges. Final review retained every original numbered section heading; the integrated report had 461 lines versus the 408-line starting report. The helper was replaced with a line-based resolver and a minimum-length guard. No application source was deleted by that documentation error.
+
+#26 and #27 remain open for target-host acceptance. #29 and #33 remain closed; #36 remains excluded by owner instruction. The refreshed [Issue index](../REMAINING_ISSUES.md) matches all 18 live open Issues. Next scoped work is #25, then #30/#31.
+
 ### Current snapshot
 
 | Area | Current state |
@@ -458,4 +468,4 @@ The owner approved an independent credential on `shahoo-staging/staging`, limite
 
 Executed Chromium/Playwright checks passed: panel JPEG upload, application read HTTP 200/595 bytes, existing private-object unsigned GET 403, panel retirement, zero matching active objects in a prefix-limited Neon lookup and fresh application read 404. Anonymous and authenticated-but-unprivileged upload attempts returned 401 and 403 respectively. Two synthetic administrators were disabled, password hashes cleared, sessions revoked and private local credentials/browser state removed. The retired media audit row remains. The existing public media cache can retain earlier responses for 3,600 seconds.
 
-No application code changed in this credential/hosted-verification checkpoint. The prior 552-test local run and typecheck/build/lint evidence remain tied to the application source identified above. Documentation whitespace and newly added relative links were checked. #15 remains open pending PR #64 merge and final acceptance. See [media verification](MEDIA_STORAGE.md) and [release verification](RELEASE_VERIFICATION.md). No Production operation occurred.
+No application code changed in this credential/hosted-verification checkpoint. The prior 552-test local run and typecheck/build/lint evidence remain tied to the application source identified above. Documentation whitespace and newly added relative links were checked. #15 was subsequently closed after PR #64 merge and acceptance verification. See [media verification](MEDIA_STORAGE.md) and [release verification](RELEASE_VERIFICATION.md). No Production operation occurred.
