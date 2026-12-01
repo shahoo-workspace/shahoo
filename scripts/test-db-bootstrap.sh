@@ -10,7 +10,7 @@ fixture_dir="$(mktemp -d)"
 chmod 755 "$fixture_dir"
 install -m 644 scripts/init-db.sql "$fixture_dir/10-shahoo-init.sql"
 cleanup() {
-  docker_local rm -f "$name" >/dev/null 2>&1 || true
+  docker_local rm -fv "$name" >/dev/null 2>&1 || true
   rm -rf -- "$fixture_dir"
 }
 trap cleanup EXIT
