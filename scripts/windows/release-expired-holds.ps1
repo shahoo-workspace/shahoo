@@ -6,4 +6,8 @@ if (-not $config.DATABASE_URL) { throw "Configure DATABASE_URL before starting t
 $env:DATABASE_URL = $config.DATABASE_URL
 $env:NODE_ENV = "production"
 & node.exe --experimental-transform-types --import ./scripts/ts-alias-register.mjs scripts/release-expired-holds.mjs
-exit $LASTEXITCODE
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$logDir = Join-Path (Get-Location) "logs"
+New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+[System.IO.File]::WriteAllText((Join-Path $logDir "worker-heartbeat"), [DateTime]::UtcNow.ToString("o"))
+exit 0

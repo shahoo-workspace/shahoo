@@ -15,6 +15,10 @@ The codebase is worth continuing. The work to date has been incremental and has 
 
 The repository contains 508 tracked files at the reviewed `main` snapshot. Most application files, migrations, tests, scripts and brand assets are functional project material. The main maintainability problem is the number of parallel historical batch reports, project-state snapshots, and handoff documents at the repository root. Those documents frequently preserve old “current” statuses that were later superseded. This cleanup makes this file the sole current progress/evidence summary and moves old reports into clearly marked archives without discarding their historical record.
 
+### Windows worker verification — 2026-12-01
+
+[Issue #26](https://github.com/shahoo-workspace/shahoo/issues/26), branch `codex/issue26-worker-schedule` from `e964d6b`: the registration script now gives the five-minute trigger the same 3,650-day repetition period as the monitor. A successful worker run refreshes a file in the logs directory. The monitor flags a missing or stale file. `node --test scripts/windows-worker.test.mjs` passed two source-level checks on Linux. The Windows runner test now inspects the registered task and successful heartbeat. Reboot, missed starts, overlap, timeout and alert behavior still require Windows evidence. See [the Windows guide](WINDOWS_SERVER_DEPLOYMENT.md) and [the target-host rehearsal](https://github.com/shahoo-workspace/shahoo/issues/16).
+
 ### Current snapshot
 
 | Area | Current state |
