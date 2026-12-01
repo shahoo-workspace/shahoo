@@ -38,6 +38,10 @@ Historical sections below may describe the state at the date shown in their head
 
 [Issue #61](https://github.com/shahoo-workspace/shahoo/issues/61) tracks the owner-authorized refresh. Staging now records 19 root migrations through 0020 and zero product mappings. Preview deployment `dpl_9y1aKpBGQkk5sA4eAqifTysKMPQR` was requested at main `e964d6b`. It reached READY; authenticated root and readiness requests returned HTTP 200, with database connected. See the [release verification guide](docs/RELEASE_VERIFICATION.md) before hosted acceptance. A subsequent deployment-scoped boolean check in Preview `dpl_Arrna6B1CyBwr59n1zd1jQ8ghznW` verified that the general Preview database value matches the Staging endpoint and database `shahoo`. Prior deployment snapshots and branch-specific overrides were not checked by that assertion. Production approval remains separate.
 
+## Preview/Staging continuation — 2026-12-01
+
+The owner authorized Preview/Staging verification and isolated simulations. Continue [#14](https://github.com/shahoo-workspace/shahoo/issues/14) using the [release verification checkpoint](docs/RELEASE_VERIFICATION.md). Staging has zero active shipping methods; the connector has not established the deployed Preview database target. Confirm that target before synthetic writes. Production remains outside this authorization. Proposed changes are in PRs #56, #57 and #59; confirm their live state before adopting them.
+
 ## Current state
 
 - PR #45 (database-driven Oil Guide taxonomy/discovery) and PR #46 (guided 41-oil recommender) are merged to main. The current main snapshot must still be verified before assuming their code is deployed or their data integration is active.

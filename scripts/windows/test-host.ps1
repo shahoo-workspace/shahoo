@@ -37,6 +37,14 @@ try {
     if ($LASTEXITCODE) { throw "Migration failed" }
     & "$PSScriptRoot\install-service.ps1"
     & "$PSScriptRoot\setup-server.ps1" -ConfigureFirewall:$false
+    $workerTask = Get-ScheduledTask -TaskName "SHAHOO_Release_Expired_Holds"
+    $repeat = $workerTask.Triggers[0].Repetition
+    if ([Xml.XmlConvert]::ToTimeSpan($repeat.Interval).TotalMinutes -ne 5 -or
+        [Xml.XmlConvert]::ToTimeSpan($repeat.Duration).TotalDays -ne 3650 -or
+        [Xml.XmlConvert]::ToTimeSpan($workerTask.Settings.ExecutionTimeLimit).TotalMinutes -ne 4 -or
+        $workerTask.Settings.MultipleInstances -ne "IgnoreNew" -or -not $workerTask.Settings.StartWhenAvailable) {
+        throw "Unexpected registered worker schedule or execution policy"
+    }
     # The hosted image includes IIS. Reserve HTTP/S for the proxy under test.
     if (Get-Service W3SVC -ErrorAction SilentlyContinue) { Stop-Service W3SVC -Force }
     & "$PSScriptRoot\install-caddy-service.ps1" -ServiceName "ShahooCaddy"
@@ -51,8 +59,12 @@ try {
     Assert-Ready
     Restart-Service ShahooStore
     Assert-Ready
+    $workerStart = [DateTime]::UtcNow
     & "$PSScriptRoot\release-expired-holds.ps1"
     if ($LASTEXITCODE) { throw "Worker failed" }
+    if ((Get-Item "logs/worker-heartbeat" -ErrorAction Stop).LastWriteTimeUtc -lt $workerStart) {
+        throw "Worker did not refresh its heartbeat"
+    }
     & "$PSScriptRoot\backup-media.ps1" -BackupDir $backup
     $empty = Get-ChildItem "$backup\*.zip" | Select-Object -First 1
     Set-Content -Encoding ascii "$media\sample.txt" "original"

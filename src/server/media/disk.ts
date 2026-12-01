@@ -145,13 +145,13 @@ export class S3ObjectStorage implements ObjectStorage {
 
   async put(name: string, bytes: Uint8Array) {
     const request = this.signedRequest("PUT", name, bytes);
-    const response = await fetch(request.url, { method: "PUT", headers: request.headers, body: request.body });
+    const response = await fetch(request.url, { method: "PUT", headers: request.headers, body: request.body, signal: AbortSignal.timeout(30_000) });
     if (!response.ok) throw new Error(`s3_put_failed_${response.status}`);
   }
 
   async read(name: string) {
     const request = this.signedRequest("GET", name);
-    const response = await fetch(request.url, { method: "GET", headers: request.headers });
+    const response = await fetch(request.url, { method: "GET", headers: request.headers, signal: AbortSignal.timeout(30_000) });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`s3_get_failed_${response.status}`);
     return new Uint8Array(await response.arrayBuffer());
@@ -159,7 +159,7 @@ export class S3ObjectStorage implements ObjectStorage {
 
   async remove(name: string) {
     const request = this.signedRequest("DELETE", name);
-    const response = await fetch(request.url, { method: "DELETE", headers: request.headers });
+    const response = await fetch(request.url, { method: "DELETE", headers: request.headers, signal: AbortSignal.timeout(30_000) });
     if (!response.ok && response.status !== 404) throw new Error(`s3_delete_failed_${response.status}`);
   }
 }

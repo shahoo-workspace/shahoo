@@ -46,3 +46,16 @@ Both Preview database variables are Vercel type `sensitive`. Metadata and direct
 Diagnostic deployment: `dpl_Arrna6B1CyBwr59n1zd1jQ8ghznW`, source `e964d6b907847ca959c872fe36d05f1b5e5d3246`, Vercel API target `staging` (Preview). It reached READY. Its build event is the evidence for the loaded target. This verifies the newly built general Preview environment; it does not retroactively inspect previous deployment snapshots or the override for `feat/self-hosted-infra-remediation`.
 
 The connector rejected the initial longer build command before deployment creation because its build-command field permits at most 256 characters. The shorter boolean check created one diagnostic deployment. The existing healthy Preview remains available.
+
+## Preview/Staging verification checkpoint — 2026-12-01
+
+Owner authorization now covers Preview/Staging inspection and synthetic testing. Production operations still require separate approval.
+
+- Verified Neon project `shahoo-staging` (`morning-voice-81212343`), branch `staging` (`br-young-heart-b96c797x`), database `shahoo`. A bounded read-only query found 18 applied root migrations, ending at `0019_shipping_address_snapshots.sql`, and zero active shipping methods. This observation applies only to that branch.
+- Vercel's latest listed Preview deployment was `dpl_8GipmBrMfjM4cpVxsqqoLANBjkEs`, READY, source `fec9e6342487dfe2cbf54d5bebe2bc5a39d7dc41`. Its source predates the current main baseline.
+- Vercel exposes both general Preview database configuration and a branch-specific override for `feat/self-hosted-infra-remediation`. The connector returned variable metadata without a connection value. The actual Preview-to-Neon target therefore remains unverified. Confirm the deployment's database hostname against the Staging endpoint before writes or authenticated tests. Never paste connection strings into evidence.
+- Using Vercel's authenticated deployment fetch, `/api/health?type=ready` returned HTTP 200 with `status=ok` and `db=connected`. Direct unauthenticated access redirects to Vercel login. Health alone does not identify the database target.
+- The checkout safety suite now uses the real `commitCheckout` function with an isolated PGlite database and synthetic shipping. It checks guest totals, unpaid state, idempotent replay, stock reservation and fail-closed behavior when shipping is inactive. This fixture requires no hosted database, real payment or carrier request.
+- [Issue #14](https://github.com/shahoo-workspace/shahoo/issues/14) remains open for hosted catalog/cart/checkout evidence and a deployment-linked synthetic receipt. [Issue #15](https://github.com/shahoo-workspace/shahoo/issues/15) still requires an authorized test administrator session and a verified Staging media target.
+
+PGlite evidence does not establish multi-connection PostgreSQL concurrency, hosted session behavior or target-host recovery.

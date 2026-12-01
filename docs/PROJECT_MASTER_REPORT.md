@@ -19,6 +19,20 @@ The repository contains 508 tracked files at the reviewed `main` snapshot. Most 
 
 [Issue #61](https://github.com/shahoo-workspace/shahoo/issues/61), branch `codex/issue61-preview-staging-refresh` from `e964d6b`: existing migration 0020 was applied atomically only to the verified Neon Staging branch. Follow-up SQL verified 19 root migration records, the mapping table and its three indexes, and zero mapping rows. One Preview deployment reached READY at the exact current main SHA; authenticated root and readiness checks returned HTTP 200 with database connected. See the [release verification checkpoint](RELEASE_VERIFICATION.md) for deployment identity, connection limitations and final checks. A subsequent boolean build assertion in Preview `dpl_Arrna6B1CyBwr59n1zd1jQ8ghznW` returned `STAGING_TARGET_MATCH true`, verifying the general Preview value against the exact Neon Staging endpoint and database. Sensitive values were neither printed nor changed. This evidence does not establish Production schema, provider readiness or end-to-end hosted acceptance.
 
+### Windows worker verification — 2026-12-01
+
+[Issue #26](https://github.com/shahoo-workspace/shahoo/issues/26), branch `codex/issue26-worker-schedule` from `e964d6b`: the registration script now gives the five-minute trigger the same 3,650-day repetition period as the monitor. A successful worker run refreshes a file in the logs directory. The monitor flags a missing or stale file. `node --test scripts/windows-worker.test.mjs` passed two source-level checks on Linux. The Windows runner test now inspects the registered task and successful heartbeat. Reboot, missed starts, overlap, timeout and alert behavior still require Windows evidence. See [the Windows guide](WINDOWS_SERVER_DEPLOYMENT.md) and [the target-host rehearsal](https://github.com/shahoo-workspace/shahoo/issues/16).
+
+### S3 transport deadline — 2026-12-01
+
+Branch `codex/s3-request-deadline` from `e964d6b`, [Issue #58](https://github.com/shahoo-workspace/shahoo/issues/58), related to [#32](https://github.com/shahoo-workspace/shahoo/issues/32): PUT/GET/DELETE now use a 30-second deadline, including GET body consumption. Nine media adapter tests passed with synthetic fetch responses and cancellation. Focused ESLint and `tsc --noEmit` passed. No provider request, storage migration or deployment was performed. See [the media guide](MEDIA_STORAGE.md). Issue #32's other criteria remain open.
+
+### Preview/Staging continuation — 2026-12-01
+
+Owner authorization covers synthetic Preview/Staging testing. Live Neon metadata and bounded SQL verified the Staging project/branch and 18 applied root migrations through 0019, with zero active shipping methods. Vercel authenticated fetch verified Preview readiness at deployment `dpl_8GipmBrMfjM4cpVxsqqoLANBjkEs`. The connector did not expose a connection value, so the deployed database target remains unverified before writes. See [the release checkpoint](RELEASE_VERIFICATION.md).
+
+Branch `codex/issue14-guest-shipping-fixture`, based on `e964d6b`, adds isolated application tests for [#14](https://github.com/shahoo-workspace/shahoo/issues/14) and existing quota boundaries in [#31](https://github.com/shahoo-workspace/shahoo/issues/31). The nine-test checkout suite and two additional focused quota tests passed. TypeScript and focused ESLint passed. Hosted checkout, administrator/media verification, PostgreSQL concurrency and target-VPS operations remain outstanding. No Production operation occurred.
+
 ### Current snapshot
 
 | Area | Current state |
@@ -118,6 +132,8 @@ The table below is a concise history of the work recorded across the former Batc
 - [Issue #49](https://github.com/shahoo-workspace/shahoo/issues/49) reconciliation merged in PR #50 as `5131698926fcc96c2cadcbdca23ab0fd08dbf83e`; its five-file diff and CI run #299 passed. Issue #49 was closed after acceptance verification. At that earlier update, the issue index reflected 21 open Issues.
 
 ## 5. Current release blockers and tracking
+
+2026-12-01 — [Issue #27](https://github.com/shahoo-workspace/shahoo/issues/27), branch `codex/issue27-windows-release-runbook` from `e964d6b`: the [Windows deployment guide](WINDOWS_SERVER_DEPLOYMENT.md) now defines release and rollback rehearsal steps. Static review traced NSSM settings, task paths and the restore runbook. No host upgrade or rollback was performed. Target-host evidence remains open in [#16](https://github.com/shahoo-workspace/shahoo/issues/16).
 
 GitHub Issues are the source of truth for status, assignment, conversation and acceptance evidence. The links below point to the current open work. Avoid creating a second copy of an Issue in this report; update the GitHub Issue instead.
 
@@ -256,7 +272,7 @@ The repository's existing files remain the documentation system of record. Do no
 - No Production database import/migration, live provider activation, DNS/firewall/WAF change, destructive test, credential rotation, or public Git-history rewrite is authorized by this roadmap alone.
 - The oil encyclopedia is a reusable future knowledge source for agents and content workflows. Its only current runtime integration scope is the existing oil recommendation system; public encyclopedia pages, broad CMS/product integration, automatic content generation and manufacturing/formulation are out of scope. See [#37](https://github.com/shahoo-workspace/shahoo/issues/37).
 
- 
+
 ## 11. Oil Encyclopedia v3.2 recommendation integration preparation — 2026-11-27
 
 ### Owner-approved scope
