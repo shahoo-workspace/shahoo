@@ -115,6 +115,8 @@ The table below is a concise history of the work recorded across the former Batc
 
 ## 5. Current release blockers and tracking
 
+2026-12-01 — [Issue #27](https://github.com/shahoo-workspace/shahoo/issues/27), branch `codex/issue27-windows-release-runbook` from `e964d6b`: the [Windows deployment guide](WINDOWS_SERVER_DEPLOYMENT.md) now defines release and rollback rehearsal steps. Static review traced NSSM settings, task paths and the restore runbook. No host upgrade or rollback was performed. Target-host evidence remains open in [#16](https://github.com/shahoo-workspace/shahoo/issues/16).
+
 GitHub Issues are the source of truth for status, assignment, conversation and acceptance evidence. The links below point to the current open work. Avoid creating a second copy of an Issue in this report; update the GitHub Issue instead.
 
 | Issue | Current work |
