@@ -36,3 +36,8 @@ For Vercel, set the variables in the Preview environment first and redeploy the 
 - Database insert failure triggers object cleanup.
 - A database backup without the matching object bucket backup is not a complete media backup.
 - The adapter does not create buckets, manage CORS, lifecycle rules, CDN domains, or credentials. Provision these with the storage provider.
+
+
+## S3 request deadline — 2026-12-01
+
+The existing S3 adapter bounds each PUT, GET and DELETE with a 30-second abort signal. The GET deadline also applies while reading the response body. An aborted write or deletion has an uncertain remote outcome and is not automatically retried. Callers must preserve their existing compensation and error handling. Synthetic transport tests cover stalled requests, body cancellation, 404 handling and non-success responses. Live endpoint behavior remains unverified. Tracked in [Issue #58](https://github.com/shahoo-workspace/shahoo/issues/58), discovered during [#32](https://github.com/shahoo-workspace/shahoo/issues/32).
