@@ -18,3 +18,14 @@
 | مدیریت و رسانه در Preview | با حساب آزمایشی مجاز وارد شوید. یک تصویر ساختگی را بارگذاری و از مسیر برنامه دریافت کنید. حذف همان فایل و رد دسترسی مستقیم ناشناس به باکت را بررسی کنید. |
 | بازیابی روی میزبان هدف | نسخهٔ سیستم و Node، شناسهٔ پشتیبان، زمان بازیابی و شواهد سلامت برنامه، worker و دسترسی به رسانه را ثبت کنید. |
 | مهاجرت Production | مسیر جداگانهٔ عملیاتی بعد از تأیید مالک. قبل از تغییر، مقصد، پشتیبان قابل‌بازیابی، زمان توقف احتمالی و راه بازگشت را مستند کنید. پس از تغییر، نام مهاجرت‌های ثبت‌شده و صحت سرویس را تأیید کنید. [راهنمای انتشار](PRODUCTION.md) |
+
+
+## Hosted guest acceptance — 2026-12-01
+
+Using verified Preview `dpl_Arrna6B1CyBwr59n1zd1jQ8ghznW` on main `e964d6b`, Chromium/Playwright exercised the public catalog, product selection, add-to-cart, cart-to-checkout navigation, a synthetic recipient, and manual unpaid ordering. Staging fixture `ship-synthetic-issue14` charged 25,000 IRR and made no carrier request.
+
+Receipt `SH-20261201-RW6Q` reopened in the original guest session. A bounded Staging query found exactly one matching synthetic order, initially `awaiting_payment / unpaid`, shipping 25,000 IRR and total 19,925,000 IRR. A synthetic administrator then cancelled that same order through the application with the guest receipt capability. Follow-up SQL verified `cancelled / unpaid`, stock state `released` and a cleared hold. The order remains as synthetic audit evidence. The shipping fixture was deactivated.
+
+A dedicated synthetic administrator was created with only content.write and orders.write. Anonymous access required login; the test account signed in and opened content. Without orders.read or the guest receipt capability it could not read the order receipt. The first test session was revoked, account disabled and its synthetic password hash cleared after cleanup. Subsequent media testing temporarily reuses that same isolated account; it must again be disabled and its sessions revoked when testing ends. Existing owner accounts and credentials are untouched.
+
+The form automation initially timed out on a province selector; a database read verified zero matching orders before retry. The corrected flow registered exactly one order. Test state files and access links are kept outside the repository and removed after use. This evidence addresses hosted #14 acceptance; related test changes remain pending review in PR #60. Issue closure still requires the repository's merge and acceptance lifecycle.

@@ -34,6 +34,10 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Latest hosted verification — 2026-12-01
+
+Hosted guest checkout in #14 produced exactly one synthetic unpaid order, then application cancellation released its inventory hold. The shipping fixture was deactivated. See [release verification](docs/RELEASE_VERIFICATION.md). #15 has authenticated Staging content access evidence; media upload completion remains pending. Branch `codex/issue15-s3-signature-order` fixes independently reproduced PUT signature ordering. Keep the synthetic administrator disabled and sessions revoked after media tests. Owner priority is existing-Issue remediation, applicable tests and canonical evidence; the explicit AGENTS.md clarification is in PR #63.
+
 ## Current state
 
 - PR #45 (database-driven Oil Guide taxonomy/discovery) and PR #46 (guided 41-oil recommender) are merged to main. The current main snapshot must still be verified before assuming their code is deployed or their data integration is active.

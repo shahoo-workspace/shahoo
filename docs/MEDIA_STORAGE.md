@@ -36,3 +36,10 @@ For Vercel, set the variables in the Preview environment first and redeploy the 
 - Database insert failure triggers object cleanup.
 - A database backup without the matching object bucket backup is not a complete media backup.
 - The adapter does not create buckets, manage CORS, lifecycle rules, CDN domains, or credentials. Provision these with the storage provider.
+
+
+## S3 signing verification — 2026-12-01
+
+[Issue #15](https://github.com/shahoo-workspace/shahoo/issues/15), related to [#32](https://github.com/shahoo-workspace/shahoo/issues/32): PUT signing now orders canonical headers and signed-header names alphabetically, placing content-type before host. A regression test independently derives the expected SigV4 signature from synthetic credentials and request headers. It failed before the change and passed afterward. GET and DELETE retain their existing canonical order. This change adds no provider credentials or automatic retries.
+
+The general Preview environment has no configured durable upload adapter. The existing branch override for `feat/self-hosted-infra-remediation` specifies the verified Neon Staging endpoint and private `shahoo-media` bucket. Deployment `dpl_DjgVJVRh3eY6wphT1GodgZAiudWy` built main `e964d6b` using that override, reached READY, and its database-target assertion returned true. A synthetic administrator could sign in and open the content desk. The initial hosted upload did not produce a visible asset within the test timeout. That observation alone does not identify the provider error; the signing defect was reproduced independently. Final upload/read/retire evidence must be recorded before closing #15.

@@ -113,12 +113,12 @@ export class S3ObjectStorage implements ObjectStorage {
     const dateStamp = amzDate.slice(0, 8);
     const contentType = method === "PUT" ? "application/octet-stream" : "";
     const canonicalHeaders =
-      `host:${url.host}\n` +
       (contentType ? `content-type:${contentType}\n` : "") +
+      `host:${url.host}\n` +
       `x-amz-content-sha256:${payloadHash}\n` +
       `x-amz-date:${amzDate}\n`;
     const signedHeaders = contentType
-      ? "host;content-type;x-amz-content-sha256;x-amz-date"
+      ? "content-type;host;x-amz-content-sha256;x-amz-date"
       : "host;x-amz-content-sha256;x-amz-date";
     const canonicalRequest = [method, url.pathname, "", canonicalHeaders, signedHeaders, payloadHash].join("\n");
     const scope = `${dateStamp}/${region}/s3/aws4_request`;

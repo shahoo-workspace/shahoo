@@ -1,3 +1,4 @@
+import { createHash, createHmac } from "node:crypto";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { LocalDiskStorage, S3ObjectStorage, objectNameForStorageKey, openStorage } from "./disk.ts";
@@ -83,4 +84,33 @@ test("S3 adapter accepts Neon Object Storage AWS-standard environment variables"
   } as NodeJS.ProcessEnv);
   assert.ok(storage instanceof S3ObjectStorage);
   assert.equal(storage.storageKey("med-12345678-abcd.jpg"), "s3:med-12345678-abcd.jpg");
+});
+
+test("S3 PUT signature uses canonical alphabetically ordered headers", async (t) => {
+  t.mock.method(globalThis, "fetch", async (input: URL | RequestInfo, init: RequestInit) => {
+    const url = new URL(String(input));
+    const headers = new Headers(init.headers);
+    const date = headers.get("x-amz-date")!;
+    const day = date.slice(0, 8);
+    const names = ["content-type", "host", "x-amz-content-sha256", "x-amz-date"];
+    const canonicalHeaders = names.map(name =>
+      name + ":" + (name === "host" ? url.host : headers.get(name)) + "\n",
+    ).join("");
+    const signedHeaders = names.join(";");
+    const canonical = ["PUT", url.pathname, "", canonicalHeaders, signedHeaders,
+      headers.get("x-amz-content-sha256")].join("\n");
+    const scope = day + "/" + config.region + "/s3/aws4_request";
+    const stringToSign = ["AWS4-HMAC-SHA256", date, scope,
+      createHash("sha256").update(canonical).digest("hex")].join("\n");
+    let signingKey: string | Buffer = "AWS4" + config.secretAccessKey;
+    for (const component of [day, config.region, "s3", "aws4_request"]) {
+      signingKey = createHmac("sha256", signingKey).update(component).digest();
+    }
+    const signature = createHmac("sha256", signingKey).update(stringToSign).digest("hex");
+    assert.equal(headers.get("authorization"),
+      "AWS4-HMAC-SHA256 Credential=" + config.accessKeyId + "/" + scope +
+      ", SignedHeaders=" + signedHeaders + ", Signature=" + signature);
+    return new Response(null, { status: 200 });
+  });
+  await new S3ObjectStorage(config).put("med-12345678-abcd.jpg", new Uint8Array([1, 2, 3]));
 });

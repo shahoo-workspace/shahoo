@@ -15,6 +15,12 @@ The codebase is worth continuing. The work to date has been incremental and has 
 
 The repository contains 508 tracked files at the reviewed `main` snapshot. Most application files, migrations, tests, scripts and brand assets are functional project material. The main maintainability problem is the number of parallel historical batch reports, project-state snapshots, and handoff documents at the repository root. Those documents frequently preserve old “current” statuses that were later superseded. This cleanup makes this file the sole current progress/evidence summary and moves old reports into clearly marked archives without discarding their historical record.
 
+### Hosted checkout and S3 signing — 2026-12-01
+
+Hosted #14 verification on main `e964d6b` registered one synthetic unpaid order, reopened its receipt, then cancelled it through the application. Staging follow-up confirmed released stock and cleared hold. See [release verification](RELEASE_VERIFICATION.md) for deployment, synthetic cleanup and exact observations.
+
+For #15, authenticated Staging content access succeeded using an isolated test administrator. The initial hosted media upload timed out without a visible asset. A separate local regression reproduced incorrect S3 PUT canonical-header ordering. Branch `codex/issue15-s3-signature-order` places content-type before host and verifies the expected signature independently. Seven adapter tests, focused TypeScript and ESLint passed. See [media verification](MEDIA_STORAGE.md); hosted lifecycle completion remains pending. No new Issue was created for these existing-Issue fixes.
+
 ### Current snapshot
 
 | Area | Current state |
