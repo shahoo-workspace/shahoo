@@ -87,3 +87,8 @@
 - نبود `LICENSE` یا `NOTICE` در ریشه به‌تنهایی اثبات نقض کپی‌رایت نیست؛ مالک باید نوع انتشار و مجوز را تعیین کند.
 - مجوز dependencyها، فونت‌ها، تصاویر، آیکون‌ها، محتوای علمی و دارایی‌های Grok/platform-preview/PWA باید بر اساس نسخه و منبع دقیق بررسی شوند.
 - پیگیری و مدارک در [Issue #36](https://github.com/shahoo-workspace/shahoo/issues/36) نگهداری می‌شود. تا تصمیم مالک/بازبین حقوقی، مجوز یا حق استفاده‌ای را حدس نزنید.
+
+
+### Guest checkout quota verification — 2026-12-01
+
+[Issue #31](https://github.com/shahoo-workspace/shahoo/issues/31) remains open. The existing checkout limiter has a 15-minute window, 20 accepted reservations per IP and three per cart. A missing IP uses a cart-derived fallback. These are checkout-admission counters, separate from the lifetime of an inventory hold. The checkout safety tests now exercise rotating carts against one IP, rotating IPs against one cart, missing-IP fallback and the window reset. Isolated PGlite evidence cannot establish PostgreSQL multi-writer contention or resistance to attackers rotating both IP and cart. Guest hold lifetime and any login requirement remain owner policy decisions.

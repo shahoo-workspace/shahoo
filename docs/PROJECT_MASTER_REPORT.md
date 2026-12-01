@@ -15,6 +15,12 @@ The codebase is worth continuing. The work to date has been incremental and has 
 
 The repository contains 508 tracked files at the reviewed `main` snapshot. Most application files, migrations, tests, scripts and brand assets are functional project material. The main maintainability problem is the number of parallel historical batch reports, project-state snapshots, and handoff documents at the repository root. Those documents frequently preserve old “current” statuses that were later superseded. This cleanup makes this file the sole current progress/evidence summary and moves old reports into clearly marked archives without discarding their historical record.
 
+### Preview/Staging continuation — 2026-12-01
+
+Owner authorization covers synthetic Preview/Staging testing. Live Neon metadata and bounded SQL verified the Staging project/branch and 18 applied root migrations through 0019, with zero active shipping methods. Vercel authenticated fetch verified Preview readiness at deployment `dpl_8GipmBrMfjM4cpVxsqqoLANBjkEs`. The connector did not expose a connection value, so the deployed database target remains unverified before writes. See [the release checkpoint](RELEASE_VERIFICATION.md).
+
+Branch `codex/issue14-guest-shipping-fixture`, based on `e964d6b`, adds isolated application tests for [#14](https://github.com/shahoo-workspace/shahoo/issues/14) and existing quota boundaries in [#31](https://github.com/shahoo-workspace/shahoo/issues/31). The nine-test checkout suite and two additional focused quota tests passed. TypeScript and focused ESLint passed. Hosted checkout, administrator/media verification, PostgreSQL concurrency and target-VPS operations remain outstanding. No Production operation occurred.
+
 ### Current snapshot
 
 | Area | Current state |
