@@ -38,6 +38,42 @@ For Vercel, set the variables in the Preview environment first and redeploy the 
 - The adapter does not create buckets, manage CORS, lifecycle rules, CDN domains, or credentials. Provision these with the storage provider.
 
 
+## S3 signing verification — 2026-12-01
+
+[Issue #15](https://github.com/shahoo-workspace/shahoo/issues/15), related to [#32](https://github.com/shahoo-workspace/shahoo/issues/32): PUT signing now orders canonical headers and signed-header names alphabetically, placing content-type before host. A regression test independently derives the expected SigV4 signature from synthetic credentials and request headers. It failed before the change and passed afterward. GET and DELETE retain their existing canonical order. This change adds no provider credentials or automatic retries.
+
+The general Preview environment has no configured durable upload adapter. The existing branch override for `feat/self-hosted-infra-remediation` specifies the verified Neon Staging endpoint and private `shahoo-media` bucket. Deployment `dpl_DjgVJVRh3eY6wphT1GodgZAiudWy` built main `e964d6b` using that override, reached READY, and its database-target assertion returned true. A synthetic administrator could sign in and open the content desk. The initial hosted upload did not produce a visible asset within the test timeout. That observation alone does not identify the provider error; the signing defect was reproduced independently. Final upload/read/retire evidence must be recorded before closing #15.
+
+
+### Historical corrected-build result before credential replacement
+
+Preview `dpl_AKg6Bj33ouhi7tJvVpt3dJebxeez` built corrected source `549e108eff7d0080e7afea1573de902170fcfbc3` with the existing Staging branch override, reached READY and emitted `STAGING_TARGET_MATCH true`. Browser-side POST to `/api/media-upload` with a synthetic JPEG returned HTTP 400 and the application's generic storage-failure message. A bounded database read found zero assets with the synthetic marker. Upload/read/retire acceptance was incomplete at that checkpoint; the later owner-approved repair below completed the hosted lifecycle.
+
+A read-only adapter probe in deployment `dpl_Ff1LQUxLNkzQhmSCJxzKNaT76Jy5` returned `s3_get_failed_403` for a deliberately nonexistent synthetic object name. The probe printed no provider body or credential. This observation alone does not distinguish an invalid key, a signing/authorization policy or missing-object access semantics. Neon metadata listed the named Preview storage credential with read/write scopes, no revocation and expiry in 2027; the API does not expose its secret for comparison with the sensitive Vercel value. Existing credential values were preserved.
+
+The synthetic test administrator was disabled again, its sessions revoked and its synthetic password hash cleared after testing. Private access links, credentials and browser state files were removed. The synthetic order and inactive shipping fixture remain as audit evidence; existing customer and owner records were not modified.
+
+
+The subsequent read-only probe `dpl_Ch12yJFvs4tjAx7gesKy3vzqD6PJ` extracted only the provider's error-code name and reported `InvalidAccessKeyId`. This establishes that the configured Preview storage access-key identifier was not recognized by the Staging storage service. No credential value or provider body was logged. Owner confirmation was requested because credential changes had previously been deferred. The owner subsequently approved an independent Staging credential; the completed operation is recorded below. #15 remains open pending merge and acceptance verification.
+
+
+### Staging credential repair and hosted lifecycle — 2026-12-01
+
+The owner explicitly approved creating a separate Staging credential. A named credential `SHAHOO Preview Staging media 2026-12-01` was issued on `shahoo-staging/staging` with only storage:read and storage:write. It expires on **2027-03-01 at 00:00 UTC**. Neon branch credentials also cover their descendant branches. The secret was transferred directly into Vercel's existing sensitive Preview variables, scoped to `feat/self-hosted-infra-remediation`; no general Preview, Production or database variable was changed. The secret and access-key value were not printed or committed. Renew or replace the credential before expiry. Existing deployments retain their prior environment snapshots; the new credential was verified in the new deployment below.
+
+Deployment `dpl_7gfCqhdcZ8V4cMCSgucUghdzDUFt` built source `7770aaf9068299b1faec9848ab2f673d3cf73936` with that existing branch override and reached READY.
+
+Executed hosted checks with synthetic data:
+- A content-authorized test administrator uploaded an 8×8 synthetic JPEG through the media panel. The asset became visible and application read returned HTTP 200 with 595 bytes.
+- A prefix-limited Neon lookup found exactly the matching object in private `shahoo-media`. Direct unsigned GET of that existing synthetic object returned HTTP 403.
+- The panel's retirement action marked the database asset retired. A subsequent prefix-limited lookup found zero matching active objects. A fresh, cache-bypassing application read returned HTTP 404.
+- Anonymous upload returned HTTP 401. A separately authenticated synthetic account with no permissions received HTTP 403 on upload.
+- Both synthetic administrators were disabled, their synthetic password hashes cleared and sessions revoked. Private local credentials and browser-state files were removed. The retired database record remains as audit evidence.
+
+The initial post-retirement browser fetch reused a cached 200 response. The existing public media response has a 3,600-second cache lifetime. The fresh request verified origin denial; previously cached public image copies can remain until cache expiry. No permanent-erasure claim is made.
+
+These hosted #15 criteria have executed evidence. Keep #15 open until PR #64 and the related merge/acceptance lifecycle are verified. No Production credential, service or data was used.
+
 ## S3 request deadline — 2026-12-01
 
 The existing S3 adapter bounds each PUT, GET and DELETE with a 30-second abort signal. The GET deadline also applies while reading the response body. An aborted write or deletion has an uncertain remote outcome and is not automatically retried. Callers must preserve their existing compensation and error handling. Synthetic transport tests cover stalled requests, body cancellation, 404 handling and non-success responses. Live endpoint behavior remains unverified. Tracked in [Issue #58](https://github.com/shahoo-workspace/shahoo/issues/58), discovered during [#32](https://github.com/shahoo-workspace/shahoo/issues/32).

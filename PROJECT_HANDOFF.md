@@ -34,17 +34,17 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Latest hosted verification — 2026-12-01
+
+#14 produced exactly one synthetic unpaid order, then application cancellation released its inventory hold. The shipping fixture was deactivated. See [release verification](docs/RELEASE_VERIFICATION.md).
+
+#15's hosted upload/read/retire, private-object denial and anonymous/unprivileged upload rejection passed on deployment `dpl_7gfCqhdcZ8V4cMCSgucUghdzDUFt`, application source `7770aaf`. The owner approved an independent Staging read/write credential after the previous key returned InvalidAccessKeyId. It is installed only in the existing branch-specific Preview variables and expires **2027-03-01 00:00 UTC**. Both synthetic accounts are disabled and their sessions revoked. See the [media guide](docs/MEDIA_STORAGE.md) for credential scope, cleanup and cache behavior. Keep #15 open pending PR #64 merge and final acceptance verification.
+
+Continue existing-Issue remediation, applicable tests and canonical evidence. The explicit AGENTS.md priority clarification is in PR #63.
+
 ## Owner priority — 2026-12-01
 
 Continue resolving existing Issues, running applicable available tests and updating canonical evidence. New Issues are supporting records for distinct verified findings after duplicate checks. They do not replace implementation or acceptance verification. Preserve the external and Production approval boundaries. This clarification extends the governance tracked in [#47](https://github.com/shahoo-workspace/shahoo/issues/47).
-
-## Latest Preview/Staging operation — 2026-12-01
-
-[Issue #61](https://github.com/shahoo-workspace/shahoo/issues/61) tracks the owner-authorized refresh. Staging now records 19 root migrations through 0020 and zero product mappings. Preview deployment `dpl_9y1aKpBGQkk5sA4eAqifTysKMPQR` was requested at main `e964d6b`. It reached READY; authenticated root and readiness requests returned HTTP 200, with database connected. See the [release verification guide](docs/RELEASE_VERIFICATION.md) before hosted acceptance. A subsequent deployment-scoped boolean check in Preview `dpl_Arrna6B1CyBwr59n1zd1jQ8ghznW` verified that the general Preview database value matches the Staging endpoint and database `shahoo`. Prior deployment snapshots and branch-specific overrides were not checked by that assertion. Production approval remains separate.
-
-## Preview/Staging continuation — 2026-12-01
-
-The owner authorized Preview/Staging verification and isolated simulations. Continue [#14](https://github.com/shahoo-workspace/shahoo/issues/14) using the [release verification checkpoint](docs/RELEASE_VERIFICATION.md). Staging has zero active shipping methods; the connector has not established the deployed Preview database target. Confirm that target before synthetic writes. Production remains outside this authorization. Proposed changes are in PRs #56, #57 and #59; confirm their live state before adopting them.
 
 ## Current state
 

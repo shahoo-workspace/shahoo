@@ -15,6 +15,12 @@ The codebase is worth continuing. The work to date has been incremental and has 
 
 The repository contains 508 tracked files at the reviewed `main` snapshot. Most application files, migrations, tests, scripts and brand assets are functional project material. The main maintainability problem is the number of parallel historical batch reports, project-state snapshots, and handoff documents at the repository root. Those documents frequently preserve old “current” statuses that were later superseded. This cleanup makes this file the sole current progress/evidence summary and moves old reports into clearly marked archives without discarding their historical record.
 
+### Hosted checkout and S3 signing — 2026-12-01
+
+Hosted #14 verification on main `e964d6b` registered one synthetic unpaid order, reopened its receipt, then cancelled it through the application. Staging follow-up confirmed released stock and cleared hold. See [release verification](RELEASE_VERIFICATION.md) for deployment, synthetic cleanup and exact observations.
+
+For #15, authenticated Staging content access succeeded using an isolated test administrator. The initial hosted media upload timed out without a visible asset. A separate local regression reproduced incorrect S3 PUT canonical-header ordering. Branch `codex/issue15-s3-signature-order` places content-type before host and verifies the expected signature independently. Seven adapter tests, focused TypeScript and ESLint passed. See [media verification](MEDIA_STORAGE.md); corrected-build hosted upload returned generic HTTP 400 and no matching media row; a read-only adapter probe returned 403 for a nonexistent key. Existing storage credential metadata shows read/write scopes and no revocation, but the actual secret pairing remains unverified. A further read-only probe extracted only the provider code InvalidAccessKeyId. Owner confirmation was subsequently granted for an independent Staging credential. The successful hosted lifecycle is recorded in the later checkpoint below; Production credentials were preserved. No new Issue was created for these existing-Issue fixes.
+
 ### Backlog execution priority — 2026-12-01
 
 Owner clarification, tracked under existing [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47), branch `codex/issue47-existing-issue-priority`: AGENTS.md now explicitly prioritizes fixing existing Issues, executing applicable available checks and maintaining canonical evidence. New records support distinct verified findings after duplicate checks. Partially satisfied acceptance remains open. This documentation change was checked with `git diff --check` and relative Markdown target verification. No application behavior or operational approval boundary changed.
@@ -430,3 +436,26 @@ This policy update is tracked by [Issue #47](https://github.com/shahoo-workspace
 ### Scope and verification of this update
 
 This is a documentation/governance change only. It does not alter application code, CI workflows, deployment configuration, environment variables, database state, provider credentials or Production. No deployment or manual workflow run is part of this change. Acceptance is verified by reviewing consistency across AGENTS.md, PROJECT_HANDOFF.md and this section; runtime/build tests are not applicable to the documentation-only change.
+
+
+### Local verification of S3 signing correction
+
+On application source `549e108eff7d0080e7afea1573de902170fcfbc3`, Linux / Node 24.22.3:
+
+- `node --experimental-strip-types --test --test-name-pattern="canonical alphabetically" src/server/media/disk.test.ts` failed before the correction, reproducing the PUT signature discrepancy.
+- `node --experimental-strip-types --test src/server/media/disk.test.ts` passed all seven tests after correction.
+- `npm run typecheck` passed, including its Vite/Nitro pretypecheck build.
+- `npm run lint` passed with zero errors and eleven existing warnings.
+- `env -u DATABASE_URL -u RESTORE_DATABASE_URL NODE_ENV=test npm run test:project` passed 160 script, 244 application and 148 integration tests, 552 total with zero failures. npm's completion record reported exit 0. The outer shell's later result-printing command had a quotation error after the test runner finished; the suite was not repeated for that logging error.
+- `git diff --check` passed. Newly added relative documentation links resolve. A full-file link scan still sees the pre-existing release-guide TEST_REPORT link; its canonical-link correction is already in PR #62 and is not duplicated here.
+
+No Windows host, Production operation, real payment/SMS/shipping provider call or global configuration change was performed. PostgreSQL/PGlite and provider-mock evidence retain their existing environment boundaries.
+
+
+### Staging media acceptance after credential repair — 2026-12-01
+
+The owner approved an independent credential on `shahoo-staging/staging`, limited to storage:read/storage:write and expiring 2027-03-01 00:00 UTC. Only the existing branch-specific sensitive Preview S3 credential variables were updated. Deployment `dpl_7gfCqhdcZ8V4cMCSgucUghdzDUFt` reached READY at application source `7770aaf`.
+
+Executed Chromium/Playwright checks passed: panel JPEG upload, application read HTTP 200/595 bytes, existing private-object unsigned GET 403, panel retirement, zero matching active objects in a prefix-limited Neon lookup and fresh application read 404. Anonymous and authenticated-but-unprivileged upload attempts returned 401 and 403 respectively. Two synthetic administrators were disabled, password hashes cleared, sessions revoked and private local credentials/browser state removed. The retired media audit row remains. The existing public media cache can retain earlier responses for 3,600 seconds.
+
+No application code changed in this credential/hosted-verification checkpoint. The prior 552-test local run and typecheck/build/lint evidence remain tied to the application source identified above. Documentation whitespace and newly added relative links were checked. #15 remains open pending PR #64 merge and final acceptance. See [media verification](MEDIA_STORAGE.md) and [release verification](RELEASE_VERIFICATION.md). No Production operation occurred.
