@@ -34,6 +34,10 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Preview/Staging continuation — 2026-12-01
+
+The owner authorized Preview/Staging verification and isolated simulations. Continue [#14](https://github.com/shahoo-workspace/shahoo/issues/14) using the [release verification checkpoint](docs/RELEASE_VERIFICATION.md). Staging has zero active shipping methods; the connector has not established the deployed Preview database target. Confirm that target before synthetic writes. Production remains outside this authorization. Proposed changes are in PRs #56, #57 and #59; confirm their live state before adopting them.
+
 ## Current state
 
 - PR #45 (database-driven Oil Guide taxonomy/discovery) and PR #46 (guided 41-oil recommender) are merged to main. The current main snapshot must still be verified before assuming their code is deployed or their data integration is active.
