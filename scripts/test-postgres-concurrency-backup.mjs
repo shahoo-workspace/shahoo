@@ -20,6 +20,8 @@ import { releaseExpiredHolds } from "../src/server/commerce/holds.ts";
 import { captureVerifiedPayment } from "../src/server/payments/service.ts";
 import { moveOrderStatus } from "../src/server/commerce/fulfillment.ts";
 
+import { reserveOtpSend, OTP_SEND_BURST_MAX } from "../src/server/auth/otp-limit.ts";
+
 const execFileAsync = promisify(execFile);
 const rawUrl = process.env.DATABASE_URL?.trim();
 if (!rawUrl) throw new Error("DATABASE_URL is required");
@@ -222,6 +224,15 @@ async function main() {
         cancelled.status_audits !== 1 || cancelled.status_notices !== 1) {
       throw new Error('Concurrent order cancellation left inconsistent state: ' + JSON.stringify(cancelled));
     }
+    const otpNow = Date.now();
+    await appPool.query("INSERT INTO otp_request_buckets(scope,subject_hash,window_started_at,hits) VALUES ('otp_send_day','all',$1,0),('otp_send_burst','all',$1,$2)", [new Date(otpNow), OTP_SEND_BURST_MAX - 1]);
+    const sendRace = await Promise.all(Array.from({ length: 4 }, (_, i) => reserveOtpSend(appDb, { mobileHash: `ci-otp-mobile-${i}`, ipHash: `ci-otp-ip-${i}`, now: otpNow })));
+    if (sendRace.filter((x) => x.ok).length !== 1) throw new Error('Concurrent OTP reservations exceeded the shared budget');
+    const otpCounters = await appPool.query("SELECT scope,hits FROM otp_request_buckets WHERE subject_hash='all' ORDER BY scope");
+    if (otpCounters.rows.find((x) => x.scope === 'otp_send_day')?.hits !== 1 || otpCounters.rows.find((x) => x.scope === 'otp_send_burst')?.hits !== OTP_SEND_BURST_MAX) throw new Error('OTP refusal consumed budget or exceeded the ceiling');
+    const otpAlerts = await appPool.query("SELECT count(*)::int AS count FROM audit_logs WHERE action='otp.send_budget_alert'");
+    if (otpAlerts.rows[0].count !== 1) throw new Error('Concurrent OTP cap alert was lost or duplicated');
+    console.log('[postgres-otp-budget] PASS — independent connections and rotating identities admitted one final reservation; refused requests consumed no budget and one redacted cap alert was recorded');
     console.log('[postgres-app-order-transition] PASS — concurrent cancellation requests committed one transition, one stock release, one event, one audit and one notice');
     console.log('[postgres-app-payment-capture] PASS — two concurrent verified captures for an expired order recovered stock and committed one payment, one stock decrement, one paid event and one audit');
     console.log('[postgres-app-hold-release] PASS — two concurrent workers released one expired unpaid order exactly once; reserved stock, order event and audit stayed consistent');

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { hashSecret, hashSessionToken, isSecretHash, newSessionToken, shouldEchoOtp, smsIsConfigured, verifySecret } from "./crypto.ts";
+import { hashSecret, hashSessionToken, isSecretHash, newOtpCode, newSessionToken, shouldEchoOtp, smsIsConfigured, verifySecret } from "./crypto.ts";
 import { maskIdentifier, maskMobile, normalizeIranMobile, normalizeOtpCode } from "./mobile.ts";
 import { decideOtpSend, OTP_MAX_IN_WINDOW, OTP_RESEND_MS, OTP_WINDOW_MS } from "./policy.ts";
 
@@ -19,10 +19,16 @@ describe("iran mobile", () => {
     assert.equal(normalizeIranMobile("hello"), null);
   });
 
-  it("normalizes a five-digit code", () => {
-    assert.equal(normalizeOtpCode("۱۲۳۴۵"), "12345");
-    assert.equal(normalizeOtpCode("1234"), null);
+  it("normalizes six-digit codes and rejects the previous length", () => {
+    assert.equal(normalizeOtpCode("۱۲۳۴۵۶"), "123456");
+    assert.equal(normalizeOtpCode("12345"), null);
+    assert.equal(normalizeOtpCode("1234567"), null);
+    assert.equal(normalizeOtpCode("٠١٢٣٤٥"), "012345");
   });
+});
+
+it("generates a six-digit OTP with leading-zero support", () => {
+  for (let i = 0; i < 50; i += 1) assert.match(newOtpCode(), /^\d{6}$/);
 });
 
 describe("otp policy", () => {

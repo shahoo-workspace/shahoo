@@ -62,6 +62,10 @@ Continue resolving existing Issues, running applicable available tests and updat
 - Native Windows and Docker self-hosting code is present. A real owner VPS restore/reboot/production rehearsal is still outstanding.
 - The owner authorized the seven reviewed merges and their possible automatic Production deployments. Production schema, target-host and provider activation gates remain tracked in #13, #16 and #18.
 
+## OTP remediation checkpoint — 2026-12-01
+
+Branch `codex/issue30-otp-abuse-controls` (main `70d37ff`) implements #30's six-digit policy, atomic shared send-attempt ceilings, redacted budget audit signals and public request-acknowledgement parity. Focused OTP, typecheck/build/lint, real PostgreSQL multi-connection/restore and loopback Chromium sign-in checks passed; all 567 project tests passed; publication status is in [the master checkpoint](docs/PROJECT_MASTER_REPORT.md#otp-abuse-controls-checkpoint--2026-12-01). Owner pricing/capacity decisions, actual alert delivery and provider/template verification remain external. SMS stays disabled. #25 passed all eight executable CI jobs and awaits the owner merge/deployment decision in [PR #66](https://github.com/shahoo-workspace/shahoo/pull/66); preserve both branches' documentation when integrating. Local #31 probes confirmed simultaneous IP/cart rotation and two guests exhausting two units until fixture expiry; the owner decision on guest duration/login/remaining-stock protection is pending. Do not treat this reproduced limitation as fixed.
+
 ## Newly tracked work
 
 - [#35](https://github.com/shahoo-workspace/shahoo/issues/35): DDoS/WAF/bot protection and bounded Staging verification.
