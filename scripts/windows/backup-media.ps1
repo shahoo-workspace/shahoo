@@ -10,23 +10,10 @@ if ($RetentionDays -lt 1) { throw "RetentionDays must be at least 1." }
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
 $envPath = Join-Path $ProjectRoot $EnvFile
-$mediaPath = Join-Path $ProjectRoot "storage\media"
+. (Join-Path $ScriptDir "runtime-env.ps1")
+$runtime = Read-ShahooRuntimeEnv $envPath
+$mediaPath = Get-ShahooLocalMediaPath $runtime
 
-if ($env:STORAGE_PROVIDER -eq "s3") {
-    throw "Local media operation is disabled for STORAGE_PROVIDER=s3; use object-storage backup/restore."
-}
-if (Test-Path $envPath) {
-    foreach ($raw in Get-Content $envPath) {
-        $line = $raw.Trim()
-        if ($line -match '^STORAGE_PROVIDER\s*=\s*[\"\'']?s3[\"\'']?\s*$') {
-            throw "Local media operation is disabled for STORAGE_PROVIDER=s3 in the env file."
-        }
-        if ($line -match '^STORAGE_LOCAL_DIR=(.*)$') {
-            $candidate = $matches[1].Trim().Trim('"').Trim("'")
-            if ($candidate) { $mediaPath = $candidate }
-        }
-    }
-}
 if (-not (Test-Path $mediaPath)) { throw "Media directory not found: $mediaPath" }
 
 Add-Type -AssemblyName System.IO.Compression

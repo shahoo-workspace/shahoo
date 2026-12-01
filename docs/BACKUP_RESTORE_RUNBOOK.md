@@ -57,6 +57,8 @@ powershell -File scripts\windows\restore-db.ps1
 powershell -File scripts\windows\restore-media.ps1
 ```
 
+Native DB backup, restore and bootstrap default to `.env.admin`. Configure both explicit URLs for one destination with distinct runtime/admin roles, then run `scripts/windows/protect-admin-env.ps1`. The readers reject missing/unprotected or mixed-target configuration before database work. The web/worker and media tools retain `.env`, using the separate Windows runtime template and absolute media directory. Host-monitor credentials belong in a separate protected `.env.monitor`, with no DB credentials; they are excluded from the Node service environment. SYSTEM identities can still read that file; #23 remains a separate release blocker.
+
 `restore-db.ps1` recreates the selected database after explicit confirmation; it requires a role allowed to drop/create the database and SET ROLE to the reviewed NOLOGIN migration owner. Supply the administrator-only configuration with `-EnvFile .env.admin`, including both administrator `RESTORE_DATABASE_URL` and runtime `DATABASE_URL` for the same destination and `MIGRATION_DB_USER`. The script derives runtime grant credentials from the latter URL without passing administrator credentials to the service. `restore-media.ps1` preserves the previous media directory under a `.pre-restore-*` name, rejects absolute/traversal paths and accepts a valid empty archive. If a restore fails after replacement begins, the app service remains stopped for manual inspection. Both restore commands require an explicit confirmation unless the operator deliberately supplies `-Force`.
 
 ## 5. Scheduling

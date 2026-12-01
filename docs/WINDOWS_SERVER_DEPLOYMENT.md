@@ -18,17 +18,28 @@ Do not expose PostgreSQL port 5432 to the public internet. Allow inbound 80/443 
 Copy the complete project to a stable directory such as `C:\shahoo`. Open an elevated PowerShell window in that directory:
 
 ```powershell
-Copy-Item .env.production.example .env
+Copy-Item .env.windows.example .env
+Copy-Item .env.windows.admin.example .env.admin
+Copy-Item .env.windows.monitor.example .env.monitor
 notepad .env
+notepad .env.admin
+powershell -File scripts\windows\protect-admin-env.ps1 -EnvFile .env.admin
+powershell -File scripts\windows\protect-admin-env.ps1 -EnvFile .env.monitor
 ```
 
 Set at minimum:
 - `DATABASE_URL` to the intended PostgreSQL 16 database using the non-superuser application role.
 - Keep `RESTORE_DATABASE_URL`, `APP_DB_USER`, `APP_DB_PASSWORD` and `MIGRATION_DB_USER=shahoo_migrator` in a separate administrator-only file such as `.env.admin`. Include the matching runtime `DATABASE_URL` there for restore destination validation. Bootstrap/restore read it with `-EnvFile .env.admin`; service/worker runtime must receive only the application `DATABASE_URL` and runtime settings.
 - `APP_URL` to the public HTTPS origin and `APP_DOMAIN` to the matching hostname (for example, `https://shop.example.com` and `shop.example.com`).
-- `STORAGE_PROVIDER=local`, `ALLOW_LOCAL_STORAGE=true`, and a persistent writable `STORAGE_LOCAL_DIR` such as `C:\shahoo\storage\media`.
+- `STORAGE_PROVIDER=local`, `ALLOW_LOCAL_STORAGE=true`, and a persistent writable `STORAGE_LOCAL_DIR` such as `C:\shahoo-data\media`. Create that persistent directory before starting the service; the template uses `C:/shahoo-data/media`.
 - `SHAHOO_TRUST_PROXY=1` when using the supplied Caddy reverse proxy.
 - A strong PostgreSQL password in the connection string. Use a hex-generated password to avoid URL-encoding ambiguity.
+
+The [Windows runtime template](../.env.windows.example) deliberately excludes database-administrator, migration and host-monitor credentials. The [operator template](../.env.windows.admin.example) contains explicit runtime/admin URLs for the same database with distinct users. Protect `.env.admin` before bootstrap, DB backup or restore. Keep optional host-alert credentials in the separate protected [monitor template](../.env.windows.monitor.example), copied to `.env.monitor`; it contains no database credentials. The helper removes inherited ACLs and permits only SYSTEM and built-in Administrators; readers verify that ACL/owner before reading values. Missing/unprotected files, duplicate keys, conflicting targets and a combined runtime/operator file fail closed. Runtime media must use a fully qualified drive or UNC path; Docker `/app/storage/media` and relative paths are rejected by the native media tools.
+
+For an existing installation, privately split the existing approved values into these two files and verify both destinations before upgrading scripts. This procedure does not rotate credentials. Do not copy the Docker template into the Windows runtime file. DB bootstrap/backup/restore now default to `.env.admin` and the monitor to `.env.monitor`; web/worker/Caddy/local-media operations use `.env`. Scheduled DB-backup/monitor actions select their own files explicitly. Review existing task bindings and re-register only on the authorized host.
+
+**Identity boundary:** this Issue #24 change does not change service/task identities. A service still running as SYSTEM can read the operator file. [#23](https://github.com/shahoo-workspace/shahoo/issues/23)'s least-privilege accounts and broader ACL work remain a release gate. Restricted file ACLs and runtime environment filtering alone do not prove isolation from SYSTEM or a target-VPS rehearsal.
 
 PayPing and SMS.ir remain disabled. Do not enable them until the merchant account, approved SMS template, callback URL and sandbox tests are verified.
 
@@ -58,7 +69,7 @@ try {
 }
 ```
 
-Use a dedicated operator shell and close it afterwards. Application/worker credentials must never be given membership in the owner role. The production guard and separate owner do not authorize a Production operation. Native Windows execution of this change is pending the PR's disposable Windows CI; local Linux PostgreSQL evidence does not prove a Windows/VPS rollout.
+Use a dedicated operator shell and close it afterwards. Application/worker credentials must never be given membership in the owner role. The production guard and separate owner do not authorize a Production operation. Native Windows execution of the environment-file changes is pending their PR's disposable Windows CI; local Linux PostgreSQL evidence does not prove a Windows/VPS rollout.
 
 ## 4. Build and run
 

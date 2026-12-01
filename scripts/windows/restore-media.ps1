@@ -10,23 +10,10 @@ $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
 $envPath = Join-Path $ProjectRoot $EnvFile
-$mediaPath = Join-Path $ProjectRoot "storage\media"
+. (Join-Path $ScriptDir "runtime-env.ps1")
+$runtime = Read-ShahooRuntimeEnv $envPath
+$mediaPath = Get-ShahooLocalMediaPath $runtime
 
-if ($env:STORAGE_PROVIDER -eq "s3") {
-    throw "Local media operation is disabled for STORAGE_PROVIDER=s3; use object-storage backup/restore."
-}
-if (Test-Path $envPath) {
-    foreach ($raw in Get-Content $envPath) {
-        $line = $raw.Trim()
-        if ($line -match '^STORAGE_PROVIDER\s*=\s*[\"\'']?s3[\"\'']?\s*$') {
-            throw "Local media operation is disabled for STORAGE_PROVIDER=s3 in the env file."
-        }
-        if ($line -match '^STORAGE_LOCAL_DIR=(.*)$') {
-            $candidate = $matches[1].Trim().Trim('"').Trim("'")
-            if ($candidate) { $mediaPath = $candidate }
-        }
-    }
-}
 if (-not $ArchiveFile) {
     $latest = Get-ChildItem -Path $BackupDir -Filter "shahoo_media_*.zip" -ErrorAction SilentlyContinue |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1

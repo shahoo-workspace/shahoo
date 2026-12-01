@@ -2,7 +2,7 @@
 param(
     [string]$DumpFile,
     [string]$BackupDir = "C:\shahoo-backups\database",
-    [string]$EnvFile = ".env",
+    [string]$EnvFile = ".env.admin",
     [switch]$Force
 )
 $ErrorActionPreference = "Stop"
@@ -10,18 +10,7 @@ $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
 
-function Read-EnvFile([string]$Path) {
-    $values = @{}
-    if (Test-Path $Path) {
-        foreach ($raw in Get-Content $Path) {
-            $line = $raw.Trim()
-            if ($line -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
-                $values[$matches[1]] = $matches[2].Trim().Trim('"').Trim("'")
-            }
-        }
-    }
-    return $values
-}
+. (Join-Path $ScriptDir "runtime-env.ps1")
 function Resolve-DbConfig($Values, [bool]$UseAdmin = $false) {
     $config = @{
         User = $(if ($Values["POSTGRES_USER"]) { $Values["POSTGRES_USER"] } else { "shahoo_app" })
@@ -59,7 +48,7 @@ if ($LASTEXITCODE -ne 0) { throw "The selected backup failed pg_restore validati
 # The administrator recreates these extensions, so their archive entries cannot be restored by the NOLOGIN migration owner.
 $restoreList = $dumpList | Where-Object { $_ -notmatch '^\d+;\s+\d+\s+\d+\s+(EXTENSION -|COMMENT - EXTENSION)\s+"?(pgcrypto|uuid-ossp)"?(\s|$)' }
 
-$envValues = Read-EnvFile (Join-Path $ProjectRoot $EnvFile)
+$envValues = Read-ShahooAdminEnv (Join-Path $ProjectRoot $EnvFile)
 $adminDb = Resolve-DbConfig $envValues $true
 $appDb = Resolve-DbConfig $envValues $false
 $migrationUser = if ($envValues["MIGRATION_DB_USER"]) { $envValues["MIGRATION_DB_USER"] } else { "shahoo_migrator" }

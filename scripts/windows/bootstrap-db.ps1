@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$EnvFile = ".env",
+    [string]$EnvFile = ".env.admin",
     [switch]$Force
 )
 $ErrorActionPreference = "Stop"
@@ -8,15 +8,8 @@ $ErrorActionPreference = "Stop"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
 $EnvPath = Join-Path $ProjectRoot $EnvFile
-if (-not (Test-Path $EnvPath)) { throw "Configure .env before bootstrapping PostgreSQL roles." }
-
-$values = @{}
-foreach ($raw in Get-Content $EnvPath) {
-    $line = $raw.Trim()
-    if ($line -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
-        $values[$matches[1]] = $matches[2].Trim().Trim('"').Trim("'")
-    }
-}
+. (Join-Path $ScriptDir "runtime-env.ps1")
+$values = Read-ShahooAdminEnv $EnvPath
 if (-not $values["APP_DB_USER"] -or -not $values["APP_DB_PASSWORD"]) {
     throw "APP_DB_USER and APP_DB_PASSWORD are required."
 }

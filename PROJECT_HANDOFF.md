@@ -44,6 +44,12 @@ Post-merge focused checks passed 11 checkout, 10 media and two worker tests. Fin
 
 Branch `codex/issue25-db-role-separation` starts at main `70d37ff`. #25 separates a NOLOGIN database/schema owner from runtime DML, adds an operator-only Compose migration profile and aligns Linux/Windows restore. Local-real disposable PostgreSQL fresh/legacy/restore and denied-DDL checks passed; 562 project tests, typecheck/build, lint and focused safety checks passed. See [the master checkpoint](docs/PROJECT_MASTER_REPORT.md#runtimemigration-role-separation--2026-12-01) for exact evidence and full-suite status. PR #66 initial Windows/PostgreSQL CI passed; its maintenance-network failure was corrected and reproduced successfully with local Compose. Corrected-head CI, PR review/integration and acceptance remain pending. Do not apply the role conversion to any live database without separate approval. Continue #30/#31 after this focused PR; #23/#24/#28 remain distinct.
 
+## Native Windows configuration checkpoint — 2026-12-01
+
+#24 branch `codex/issue24-windows-env-separation` depends on PR #66 head `0604501`. It adds Windows-only runtime/operator templates, protected administrator-file reads, explicit task configuration and absolute media-path checks. All 562 local project tests, 11 focused tests and typecheck/build/lint passed; details are in [the master checkpoint](docs/PROJECT_MASTER_REPORT.md#native-windows-environment-separation--2026-12-01); native ACL/service assertions await Windows CI. SYSTEM identities remain #23's unresolved release gate. Do not apply any of these scripts to the owner host without the separate host authorization/rehearsal.
+
+PRs #66 (#25) and #67 (#30, head `6908826`) passed all eight executable CI jobs. Both remain open pending owner merge/deployment decisions; #30's billing/template/monitoring acceptance and #31's duration/login policy are still pending. Preserve all three focused branches' handoff/master additions. Retarget this stacked branch only after #66 merges and the full diff/merge base are rechecked.
+
 ## Latest hosted verification — 2026-12-01
 
 #14 produced exactly one synthetic unpaid order, then application cancellation released its inventory hold. The shipping fixture was deactivated. See [release verification](docs/RELEASE_VERIFICATION.md).
