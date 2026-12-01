@@ -114,3 +114,54 @@ test("S3 PUT signature uses canonical alphabetically ordered headers", async (t)
   });
   await new S3ObjectStorage(config).put("med-12345678-abcd.jpg", new Uint8Array([1, 2, 3]));
 });
+
+
+test("S3 requests abort stalled transport for every operation", async (t) => {
+  const controller = new AbortController();
+  t.mock.method(AbortSignal, "timeout", (milliseconds: number) => {
+    assert.equal(milliseconds, 30_000);
+    return controller.signal;
+  });
+  t.mock.method(globalThis, "fetch", async (_input: unknown, init: RequestInit) => {
+    return new Promise<Response>((_resolve, reject) => {
+      init.signal!.addEventListener("abort", () => reject(init.signal!.reason), { once: true });
+    });
+  });
+  const storage = new S3ObjectStorage(config);
+  const name = "med-12345678-abcd.jpg";
+  const operations = [storage.put(name, new Uint8Array([1])), storage.read(name), storage.remove(name)];
+  const results = Promise.allSettled(operations);
+  controller.abort(new DOMException("Synthetic deadline", "TimeoutError"));
+  for (const result of await results) {
+    assert.equal(result.status, "rejected");
+    if (result.status === "rejected") assert.equal(result.reason.name, "TimeoutError");
+  }
+});
+
+test("S3 preserves missing-object and failed-response semantics", async (t) => {
+  let status = 404;
+  t.mock.method(globalThis, "fetch", async () => new Response(null, { status }));
+  const storage = new S3ObjectStorage(config);
+  const name = "med-12345678-abcd.jpg";
+  assert.equal(await storage.read(name), null);
+  await storage.remove(name);
+  await assert.rejects(() => storage.put(name, new Uint8Array([1])), /s3_put_failed_404/);
+  status = 503;
+  await assert.rejects(() => storage.read(name), /s3_get_failed_503/);
+  await assert.rejects(() => storage.remove(name), /s3_delete_failed_503/);
+});
+
+test("S3 GET deadline remains active while consuming the response body", async (t) => {
+  const controller = new AbortController();
+  t.mock.method(AbortSignal, "timeout", () => controller.signal);
+  t.mock.method(globalThis, "fetch", async (_input: unknown, init: RequestInit) =>
+    new Response(new ReadableStream({
+      start(stream) {
+        init.signal!.addEventListener("abort", () => stream.error(init.signal!.reason), { once: true });
+      },
+    })),
+  );
+  const pending = new S3ObjectStorage(config).read("med-12345678-abcd.jpg");
+  controller.abort(new DOMException("Synthetic body deadline", "TimeoutError"));
+  await assert.rejects(() => pending, { name: "TimeoutError" });
+});

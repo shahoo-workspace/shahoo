@@ -200,3 +200,91 @@ test("guest checkout is durably rate-limited by both IP and guest cart", async (
   assert.equal(blocked.ok, false);
   if (!blocked.ok) assert.ok(blocked.retryAfterSec > 0);
 });
+
+test("guest checkout uses synthetic shipping and replays one unpaid order", async (t) => {
+  const { pg, db } = await open();
+  t.after(() => pg.close());
+  await db.update(schema.carts).set({ customerId: null }).where(eq(schema.carts.id, cart.id));
+  await db.update(schema.shippingMethods).set({
+    key: "synthetic-guest-test",
+    title: "ارسال آزمایشی",
+    priceIrr: 25000,
+    provider: "manual",
+  }).where(eq(schema.shippingMethods.id, addressInput.shippingMethodId));
+  const guestCart = { id: cart.id, customerId: null, buyerKey: "g:" + cart.id };
+  const input = {
+    ...addressInput,
+    idempotencyKey: "synthetic-guest-shipping",
+    cartExpectation: {
+      cartId: cart.id,
+      ownerMobile: null,
+      lines: [{ variantId: "var-a", quantity: 2, unitPriceIrr: 100000 }],
+    },
+  };
+  const placed = await commitCheckout(db, input, guestCart, null);
+  assert.equal(placed.ok, true);
+  if (!placed.ok) return;
+  const replay = await commitCheckout(db, input, guestCart, null);
+  assert.equal(replay.ok, true);
+  if (replay.ok) assert.equal(replay.orderId, placed.orderId);
+  const stored = await db.select().from(orders);
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].customerId, null);
+  assert.equal(stored[0].paymentStatus, "unpaid");
+  assert.equal(stored[0].status, "awaiting_payment");
+  assert.equal(stored[0].subtotalIrr, 200000);
+  assert.equal(stored[0].shippingIrr, 25000);
+  assert.equal(stored[0].totalIrr, 225000);
+  assert.equal((await db.select().from(cartItems)).length, 0);
+  const [stock] = await db.select().from(inventory);
+  assert.equal(stock.reserved, 2);
+});
+
+test("guest checkout fails closed when synthetic shipping is unavailable", async (t) => {
+  const { pg, db } = await open();
+  t.after(() => pg.close());
+  await db.update(schema.carts).set({ customerId: null }).where(eq(schema.carts.id, cart.id));
+  await db.update(schema.shippingMethods).set({ isActive: false })
+    .where(eq(schema.shippingMethods.id, addressInput.shippingMethodId));
+  const result = await commitCheckout(db, addressInput,
+    { id: cart.id, customerId: null, buyerKey: "g:" + cart.id }, null);
+  assert.equal(result.ok, false);
+  assert.equal((await db.select().from(orders)).length, 0);
+  const [stock] = await db.select().from(inventory);
+  assert.equal(stock.reserved, 0);
+  assert.equal((await db.select().from(cartItems)).length, 1);
+});
+
+test("guest IP quota survives cart rotation and resets at the window boundary", async (t) => {
+  const { pg, db } = await open();
+  t.after(() => pg.close());
+  const now = 1_800_000_000_000;
+  for (let i = 0; i < 20; i += 1) {
+    assert.equal((await reserveGuestCheckout(db, {
+      ip: "203.0.113.9", cartKey: "synthetic-cart-" + i, now,
+    })).ok, true);
+  }
+  assert.equal((await reserveGuestCheckout(db, {
+    ip: "203.0.113.9", cartKey: "synthetic-cart-new", now: now + 1,
+  })).ok, false);
+  assert.equal((await reserveGuestCheckout(db, {
+    ip: "203.0.113.9", cartKey: "synthetic-cart-new", now: now + 15 * 60 * 1000,
+  })).ok, true);
+});
+
+test("guest cart quota survives IP rotation and missing-IP fallback", async (t) => {
+  const { pg, db } = await open();
+  t.after(() => pg.close());
+  const now = 1_800_000_000_000;
+  for (let i = 0; i < 3; i += 1) {
+    assert.equal((await reserveGuestCheckout(db, {
+      ip: "203.0.113." + (10 + i), cartKey: "synthetic-fixed-cart", now,
+    })).ok, true);
+  }
+  assert.equal((await reserveGuestCheckout(db, {
+    ip: "203.0.113.20", cartKey: "synthetic-fixed-cart", now,
+  })).ok, false);
+  assert.equal((await reserveGuestCheckout(db, {
+    ip: null, cartKey: "synthetic-fixed-cart", now,
+  })).ok, false);
+});

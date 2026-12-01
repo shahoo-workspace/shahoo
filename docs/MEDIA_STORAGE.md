@@ -73,3 +73,7 @@ Executed hosted checks with synthetic data:
 The initial post-retirement browser fetch reused a cached 200 response. The existing public media response has a 3,600-second cache lifetime. The fresh request verified origin denial; previously cached public image copies can remain until cache expiry. No permanent-erasure claim is made.
 
 These hosted #15 criteria have executed evidence. Keep #15 open until PR #64 and the related merge/acceptance lifecycle are verified. No Production credential, service or data was used.
+
+## S3 request deadline — 2026-12-01
+
+The existing S3 adapter bounds each PUT, GET and DELETE with a 30-second abort signal. The GET deadline also applies while reading the response body. An aborted write or deletion has an uncertain remote outcome and is not automatically retried. Callers must preserve their existing compensation and error handling. Synthetic transport tests cover stalled requests, body cancellation, 404 handling and non-success responses. Live endpoint behavior remains unverified. Tracked in [Issue #58](https://github.com/shahoo-workspace/shahoo/issues/58), discovered during [#32](https://github.com/shahoo-workspace/shahoo/issues/32).

@@ -42,6 +42,10 @@ Historical sections below may describe the state at the date shown in their head
 
 Continue existing-Issue remediation, applicable tests and canonical evidence. The explicit AGENTS.md priority clarification is in PR #63.
 
+## Owner priority — 2026-12-01
+
+Continue resolving existing Issues, running applicable available tests and updating canonical evidence. New Issues are supporting records for distinct verified findings after duplicate checks. They do not replace implementation or acceptance verification. Preserve the external and Production approval boundaries. This clarification extends the governance tracked in [#47](https://github.com/shahoo-workspace/shahoo/issues/47).
+
 ## Current state
 
 - PR #45 (database-driven Oil Guide taxonomy/discovery) and PR #46 (guided 41-oil recommender) are merged to main. The current main snapshot must still be verified before assuming their code is deployed or their data integration is active.
