@@ -15,6 +15,10 @@ The codebase is worth continuing. The work to date has been incremental and has 
 
 The repository contains 508 tracked files at the reviewed `main` snapshot. Most application files, migrations, tests, scripts and brand assets are functional project material. The main maintainability problem is the number of parallel historical batch reports, project-state snapshots, and handoff documents at the repository root. Those documents frequently preserve old “current” statuses that were later superseded. This cleanup makes this file the sole current progress/evidence summary and moves old reports into clearly marked archives without discarding their historical record.
 
+### S3 transport deadline — 2026-12-01
+
+Branch `codex/s3-request-deadline` from `e964d6b`, [Issue #58](https://github.com/shahoo-workspace/shahoo/issues/58), related to [#32](https://github.com/shahoo-workspace/shahoo/issues/32): PUT/GET/DELETE now use a 30-second deadline, including GET body consumption. Nine media adapter tests passed with synthetic fetch responses and cancellation. Focused ESLint and `tsc --noEmit` passed. No provider request, storage migration or deployment was performed. See [the media guide](MEDIA_STORAGE.md). Issue #32's other criteria remain open.
+
 ### Current snapshot
 
 | Area | Current state |
