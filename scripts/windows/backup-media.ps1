@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$BackupDir = "C:\shahoo-backups\media",
-    [string]$EnvFile = ".env",
+    [string]$EnvFile = ".env.media",
     [int]$RetentionDays = 30
 )
 $ErrorActionPreference = "Stop"
@@ -11,7 +11,7 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
 $envPath = Join-Path $ProjectRoot $EnvFile
 . (Join-Path $ScriptDir "runtime-env.ps1")
-$runtime = Read-ShahooRuntimeEnv $envPath
+$runtime = Read-ShahooTaskEnv $envPath "ShahooMediaBackup" @("STORAGE_PROVIDER", "STORAGE_LOCAL_DIR")
 $mediaPath = Get-ShahooLocalMediaPath $runtime
 
 if (-not (Test-Path $mediaPath)) { throw "Media directory not found: $mediaPath" }

@@ -12,7 +12,7 @@ function Read-ShahooEnvValues([string]$Path) {
     return $values
 }
 
-function Read-ShahooProtectedEnv([string]$Path) {
+function Read-ShahooProtectedEnv([string]$Path, [string[]]$AdditionalReaders = @()) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { throw "Configure the separate protected operator file before continuing." }
     if ((Get-Item -LiteralPath $Path).Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Protected operator file must not be a reparse point." }
     $acl = Get-Acl -LiteralPath $Path
@@ -20,16 +20,24 @@ function Read-ShahooProtectedEnv([string]$Path) {
     if (-not $acl.AreAccessRulesProtected -or $allowed -notcontains $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value) {
         throw "Protect the operator file with protect-admin-env.ps1 before continuing."
     }
+    $allowed += $AdditionalReaders
     foreach ($rule in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) {
         if ($rule.AccessControlType -eq "Allow" -and $allowed -notcontains $rule.IdentityReference.Value) {
             throw "Protected operator file grants access to an unexpected identity."
+        }
+        if ($rule.AccessControlType -eq "Allow" -and $AdditionalReaders -contains $rule.IdentityReference.Value -and
+            ($rule.FileSystemRights -band ([Security.AccessControl.FileSystemRights]::Write -bor [Security.AccessControl.FileSystemRights]::Delete -bor [Security.AccessControl.FileSystemRights]::ChangePermissions -bor [Security.AccessControl.FileSystemRights]::TakeOwnership))) {
+            throw "Task readers must not be able to modify protected configuration."
         }
     }
     return (Read-ShahooEnvValues $Path)
 }
 
 function Read-ShahooMonitorEnv([string]$Path) {
-    $values = Read-ShahooProtectedEnv $Path
+    . "$PSScriptRoot\identity.ps1"
+    $readers = @()
+    if (Get-LocalUser -Name ShahooMonitor -ErrorAction SilentlyContinue) { $readers += (Get-ShahooTaskSid "ShahooMonitor").Value }
+    $values = Read-ShahooProtectedEnv $Path $readers
     $allowed = @("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID", "BALE_WEBHOOK_URL")
     foreach ($key in $values.Keys) {
         if ($allowed -notcontains $key) { throw "Monitor configuration contains unrelated settings." }
@@ -128,5 +136,13 @@ function Read-ShahooRuntimeEnv([string]$Path) {
     foreach ($key in $allowed) {
         if ($source.ContainsKey($key)) { $values[$key] = $source[$key] }
     }
+    return $values
+}
+
+function Read-ShahooTaskEnv([string]$Path, [string]$Account, [string[]]$Keys) {
+    . "$PSScriptRoot\identity.ps1"
+    $sid = (Get-ShahooTaskSid $Account).Value
+    $values = Read-ShahooProtectedEnv $Path @($sid)
+    foreach ($key in $values.Keys) { if ($Keys -notcontains $key) { throw "Task configuration contains unrelated credentials/settings." } }
     return $values
 }

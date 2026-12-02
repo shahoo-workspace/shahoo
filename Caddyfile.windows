@@ -61,7 +61,7 @@
 
     # Structured access logging
     log {
-        output file logs/caddy_access.log {
+        output file logs/caddy/caddy_access.log {
             roll_size 50mb
             roll_keep 5
         }

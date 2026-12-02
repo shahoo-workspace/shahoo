@@ -29,6 +29,10 @@ if (-not (Test-Path $NssmPath) -and -not (Get-Command $NssmPath -ErrorAction Sil
 }
 
 . (Join-Path $ScriptDir "runtime-env.ps1")
+. (Join-Path $ScriptDir "identity.ps1")
+$sid = (Get-ShahooServiceSid $ServiceName).Value
+if (-not (Get-Acl -LiteralPath $ProjectRoot).AreAccessRulesProtected) { throw "Run prepare-identities.ps1 for this service name before installation." }
+$null = Read-ShahooProtectedEnv $EnvPath @($sid)
 $envMap = Read-ShahooRuntimeEnv $EnvPath
 if (-not $envMap["DATABASE_URL"] -or $envMap["DATABASE_URL"] -like "*replace_with_*") {
     throw "DATABASE_URL must be configured before registering the service."
@@ -45,7 +49,7 @@ if (-not (Test-Path $serverMjs)) {
     npm run build:windows
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $serverMjs)) { throw "Standalone Node server build failed." }
 }
-$logs = Join-Path $ProjectRoot "logs"
+$logs = Join-Path $ProjectRoot "logs\app"
 New-Item -ItemType Directory -Path $logs -Force | Out-Null
 
 function Invoke-Nssm([string[]]$Arguments) {
@@ -57,6 +61,7 @@ $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if (-not $existing) {
     Invoke-Nssm @("install", $ServiceName, $nodeExe, "`"$serverMjs`"")
 }
+Invoke-Nssm @("set", $ServiceName, "ObjectName", "NT SERVICE\$ServiceName", "")
 Invoke-Nssm @("set", $ServiceName, "AppDirectory", $ProjectRoot)
 Invoke-Nssm @("set", $ServiceName, "DisplayName", $DisplayName)
 Invoke-Nssm @("set", $ServiceName, "Description", "SHAHOO self-hosted storefront")
@@ -74,5 +79,6 @@ Invoke-Nssm (@("set", $ServiceName, "AppEnvironmentExtra") + $envArgs)
 if ($existing -and $existing.Status -eq "Running") {
     Stop-Service -Name $ServiceName -Force
 }
+Protect-ShahooServiceRegistry $ServiceName
 Invoke-Nssm @("start", $ServiceName)
-Write-Host "Service '$ServiceName' registered and started. Protect the service configuration and .env with restrictive ACLs."
+Write-Host "Service '$ServiceName' registered with its dedicated virtual account. Verify readiness and scoped access."

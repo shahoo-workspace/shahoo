@@ -2,14 +2,15 @@
 param(
     [string]$BackupDir = "C:\shahoo-backups\database",
     [int]$RetentionDays = 30,
-    [string]$EnvFile = ".env.admin"
+    [string]$EnvFile = ".env.backup",
+    [string]$PostgresBin = "C:\Program Files\PostgreSQL\16\bin"
 )
 $ErrorActionPreference = "Stop"
 if ($RetentionDays -lt 1) { throw "RetentionDays must be at least 1." }
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
-$LogDir = Join-Path $ProjectRoot "logs"
+$LogDir = Join-Path $ProjectRoot "logs\db-backup"
 New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
 $LogFile = Join-Path $LogDir "backup.log"
 
@@ -41,13 +42,13 @@ function Resolve-DbConfig($Values) {
     return $config
 }
 
-$PgDump = (Get-Command pg_dump.exe -ErrorAction SilentlyContinue).Source
-$PgRestore = (Get-Command pg_restore.exe -ErrorAction SilentlyContinue).Source
-if (-not $PgDump) { $candidate = "C:\Program Files\PostgreSQL\16\bin\pg_dump.exe"; if (Test-Path $candidate) { $PgDump = $candidate } }
-if (-not $PgRestore) { $candidate = "C:\Program Files\PostgreSQL\16\bin\pg_restore.exe"; if (Test-Path $candidate) { $PgRestore = $candidate } }
-if (-not $PgDump -or -not $PgRestore) { throw "pg_dump.exe and pg_restore.exe for PostgreSQL 16 must be installed or added to PATH." }
+# Scheduled tasks do not inherit the installer's process PATH. Select one reviewed
+# client directory explicitly so dump/restore versions cannot silently differ.
+$PgDump = Join-Path $PostgresBin "pg_dump.exe"
+$PgRestore = Join-Path $PostgresBin "pg_restore.exe"
+if (-not (Test-Path -LiteralPath $PgDump -PathType Leaf) -or -not (Test-Path -LiteralPath $PgRestore -PathType Leaf)) { throw "Configure an explicit compatible PostgreSQL client directory." }
 
-$envValues = Read-ShahooAdminEnv (Join-Path $ProjectRoot $EnvFile)
+$envValues = if ($EnvFile -eq ".env.backup") { Read-ShahooTaskEnv (Join-Path $ProjectRoot $EnvFile) "ShahooDbBackup" @("DATABASE_URL") } else { Read-ShahooAdminEnv (Join-Path $ProjectRoot $EnvFile) }
 $db = Resolve-DbConfig $envValues
 if (-not $db.Password) { throw "Database password is missing from the configured environment." }
 

@@ -5,13 +5,14 @@ param(
     [string]$TelegramBotToken = "",
     [string]$TelegramChatId = "",
     [string]$BaleWebhookUrl = "",
-    [string]$EnvFile = ".env.monitor"
+    [string]$EnvFile = ".env.monitor",
+    [switch]$DatabaseRunsOutsideWindowsService
 )
-$ErrorActionPreference = "Continue"
+$ErrorActionPreference = "Stop"
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
-$LogDir = Join-Path $ProjectRoot "logs"
+$LogDir = Join-Path $ProjectRoot "logs\monitor"
 New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
 $LogFile = Join-Path $LogDir "health-monitor.log"
 
@@ -57,7 +58,7 @@ try {
     $issues += "Application readiness endpoint is unavailable."
 }
 
-$heartbeat = Get-Item -LiteralPath (Join-Path $LogDir "worker-heartbeat") -ErrorAction SilentlyContinue
+$heartbeat = Get-Item -LiteralPath (Join-Path $ProjectRoot "logs\worker\worker-heartbeat") -ErrorAction SilentlyContinue
 if (-not $heartbeat) {
     $issues += "Expired-hold worker has no successful heartbeat."
 } elseif (([DateTime]::UtcNow - $heartbeat.LastWriteTimeUtc).TotalMinutes -gt 14) {
@@ -71,11 +72,16 @@ if ($service -and $service.Status -ne "Running") {
     Log-Health "ShahooStore service is running."
 }
 
+# A managed DB or pg_ctl fixture is verified by readiness, not an unrelated
+# preinstalled Windows service. The default local-service check is preserved.
+if (-not $DatabaseRunsOutsideWindowsService) {
 $pgService = Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($pgService -and $pgService.Status -ne "Running") {
     $issues += "PostgreSQL service is not running ($($pgService.Status))."
 } elseif ($pgService) {
     Log-Health "PostgreSQL service is running."
+}
+
 }
 
 $drive = Get-PSDrive -Name C -ErrorAction SilentlyContinue

@@ -1,6 +1,11 @@
 # Disposable GitHub-hosted Windows runner only. Uses a dedicated local database and media directory.
 $ErrorActionPreference = "Stop"
 if ($env:GITHUB_ACTIONS -ne "true" -or ((Test-Path ".env") -or (Test-Path ".env.admin") -or (Test-Path ".env.monitor"))) { throw "A clean CI runner is required." }
+if (Test-Path ".env.tasks") { throw "Disposable runner must not contain task registration credentials." }
+& "$PSScriptRoot\test-monitor-evidence.ps1"
+$identityNames = @("ShahooWorker", "ShahooDbBackup", "ShahooMediaBackup", "ShahooMonitor")
+foreach ($name in $identityNames) { if (Get-LocalUser -Name $name -ErrorAction SilentlyContinue) { throw "Disposable runner must not contain SHAHOO task accounts." } }
+if (Test-Path "C:\shahoo-backups") { throw "Disposable runner must not contain SHAHOO backups." }
 & node --test scripts/windows-spawn.test.mjs
 if ($LASTEXITCODE) { throw "Windows command-argument regression failed." }
 $taskNames = @("SHAHOO_Release_Expired_Holds", "SHAHOO_Daily_Database_Backup", "SHAHOO_Daily_Media_Backup", "SHAHOO_Health_Monitor_5min")
@@ -112,10 +117,16 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
     $env:DATABASE_URL = "postgresql://shahoo_app:ci_only@127.0.0.1:5439/shahoo_ci"
     & psql.exe $env:DATABASE_URL -v ON_ERROR_STOP=1 -c "CREATE TABLE public.runtime_forbidden_probe(id int)"
     if ($LASTEXITCODE -eq 0) { throw "Runtime unexpectedly allowed schema DDL." }
+    & "$PSScriptRoot\prepare-identities.ps1" -Apply -ProxyService ShahooCaddy
+    . "$PSScriptRoot\identity.ps1"
+    $null = Read-ShahooMonitorEnv ".env.monitor"
+    $null = Read-ShahooAdminEnv ".env.admin"
+    Assert-Rejected { Read-ShahooAdminEnv ".env.worker" } "scoped worker file passed to administrator parser"
     & "$PSScriptRoot\install-service.ps1"
     $serviceEnv = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\ShahooStore\Parameters" -Name AppEnvironmentExtra).AppEnvironmentExtra
     if (@($serviceEnv | Where-Object { $_ -match '^(RESTORE_DATABASE_URL|POSTGRES_PASSWORD|APP_DB_PASSWORD|MIGRATION_DB_ROLE)=' }).Count -ne 0) { throw "Administrative setting reached the service registry environment." }
-    & "$PSScriptRoot\setup-server.ps1" -ConfigureFirewall:$false
+    & "$PSScriptRoot\setup-server.ps1" -ConfigureFirewall:$false -PostgresBin $bin -DatabaseRunsOutsideWindowsService
+    & pg_dump.exe --version
     $workerTask = Get-ScheduledTask -TaskName "SHAHOO_Release_Expired_Holds"
     $repeat = $workerTask.Triggers[0].Repetition
     if ([Xml.XmlConvert]::ToTimeSpan($repeat.Interval).TotalMinutes -ne 5 -or
@@ -124,8 +135,17 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
         $workerTask.Settings.MultipleInstances -ne "IgnoreNew" -or -not $workerTask.Settings.StartWhenAvailable) {
         throw "Unexpected registered worker schedule or execution policy"
     }
+    foreach ($pair in @(@("SHAHOO_Release_Expired_Holds","ShahooWorker"), @("SHAHOO_Daily_Database_Backup","ShahooDbBackup"), @("SHAHOO_Daily_Media_Backup","ShahooMediaBackup"), @("SHAHOO_Health_Monitor_5min","ShahooMonitor"))) {
+        $principal = (Get-ScheduledTask -TaskName $pair[0]).Principal
+        $expectedSid = (Get-ShahooTaskSid $pair[1]).Value
+        $actualSid = if ($principal.UserId -like "S-1-*") { $principal.UserId } else { ([Security.Principal.NTAccount]::new($principal.UserId)).Translate([Security.Principal.SecurityIdentifier]).Value }
+        if ($actualSid -ne $expectedSid -or $principal.LogonType -ne "S4U" -or $principal.RunLevel -ne "Limited") { throw "Task identity/logon policy differs." }
+    }
     # The hosted image includes IIS. Reserve HTTP/S for the proxy under test.
     if (Get-Service W3SVC -ErrorAction SilentlyContinue) { Stop-Service W3SVC -Force }
+    # Restrict the existing proxy fixture to loopback; never alter a real host config.
+    $caddyOriginal = Get-Content -Raw Caddyfile.windows
+    $caddyOriginal.Replace("admin off", "admin off`n    default_bind 127.0.0.1") | Set-Content -Encoding ascii Caddyfile.windows
     & "$PSScriptRoot\install-caddy-service.ps1" -ServiceName "ShahooCaddy"
     function Assert-Ready {
         foreach ($try in 1..30) {
@@ -135,15 +155,25 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
         }
         throw "Store failed its HTTPS readiness check"
     }
+    foreach ($serviceName in @("ShahooStore", "ShahooCaddy")) {
+        $service = Get-CimInstance Win32_Service -Filter "Name='$serviceName'"
+        if ($service.StartName -ne "NT SERVICE\$serviceName") { throw "Service is not using its dedicated virtual account." }
+    }
+    Assert-Ready
+    . "$PSScriptRoot\test-identities.ps1"
+    Test-ShahooServiceAccess -Media $media
     Assert-Ready
     Restart-Service ShahooStore
     Assert-Ready
     $workerStart = [DateTime]::UtcNow
-    & "$PSScriptRoot\release-expired-holds.ps1"
-    if ($LASTEXITCODE) { throw "Worker failed" }
-    if ((Get-Item "logs/worker-heartbeat" -ErrorAction Stop).LastWriteTimeUtc -lt $workerStart) {
+    Invoke-ShahooTestTask "SHAHOO_Release_Expired_Holds"
+    if ((Get-Item "logs/worker/worker-heartbeat" -ErrorAction Stop).LastWriteTimeUtc -lt $workerStart) {
         throw "Worker did not refresh its heartbeat"
     }
+    Invoke-ShahooTestTask "SHAHOO_Daily_Database_Backup"
+    Invoke-ShahooTestTask "SHAHOO_Daily_Media_Backup"
+    Test-ShahooMonitorTask
+    Test-ShahooTaskAccess
     & "$PSScriptRoot\backup-media.ps1" -BackupDir $backup
     $empty = Get-ChildItem "$backup\*.zip" | Select-Object -First 1
     Set-Content -Encoding ascii "$media\sample.txt" "original"
@@ -152,15 +182,20 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
     Set-Content "$media\sample.txt" "changed"
     & "$PSScriptRoot\restore-media.ps1" -ArchiveFile (Get-ChildItem "$backup\full\*.zip").FullName -Force
     if ((Get-FileHash "$media\sample.txt").Hash -ne $expected) { throw "Media bytes differ" }
-    & "$PSScriptRoot\backup-db.ps1" -BackupDir $backup
+    & "$PSScriptRoot\backup-db.ps1" -BackupDir $backup -PostgresBin $bin
     & "$PSScriptRoot\restore-db.ps1" -BackupDir $backup -Force
+    Assert-Ready
+    Test-ShahooServiceAccess -Media $media
     Assert-Ready
     $count = & psql.exe $env:DATABASE_URL -Atc "SELECT COUNT(*) FROM _migrations"
     if ($LASTEXITCODE -or [int]$count -ne @(Get-ChildItem migrations\*.sql).Count) { throw "Restored migration history differs" }
     & "$PSScriptRoot\restore-media.ps1" -ArchiveFile $empty.FullName -Force
     if (@(Get-ChildItem $media).Count) { throw "Empty archive restore failed" }
 } catch {
-    if (Test-Path "logs/caddy-service-stderr.log") { Get-Content "logs/caddy-service-stderr.log" -Tail 8 }
+    foreach ($file in @("logs/db-backup/backup.log", "logs/monitor/health-monitor.log")) {
+        if (Test-Path $file) { Get-Content $file -Tail 8 }
+    }
+    if (Test-Path "logs/caddy/caddy-service-stderr.log") { Get-Content "logs/caddy/caddy-service-stderr.log" -Tail 8 }
     throw
 } finally {
     foreach ($taskName in $taskNames) {
@@ -175,11 +210,23 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
             & sc.exe delete $name | Out-Null
         }
     }
+    if ($caddyOriginal) { $caddyOriginal | Set-Content -Encoding ascii Caddyfile.windows }
     & pg_ctl.exe -D $pgdata -m fast -w stop
     $pgStopExit = $LASTEXITCODE
     Remove-Item .env -ErrorAction SilentlyContinue
     Remove-Item .env.admin -ErrorAction SilentlyContinue
     Remove-Item .env.monitor -ErrorAction SilentlyContinue
+    Remove-Item .env.worker, .env.backup, .env.media, .env.tasks -ErrorAction SilentlyContinue
+    . "$PSScriptRoot\identity.ps1"
+    foreach ($name in $identityNames) {
+        $user = Get-LocalUser -Name $name -ErrorAction SilentlyContinue
+        if ($user) {
+            Initialize-ShahooLogonRights
+            [Shahoo.LogonRights]::Remove($user.SID.Value)
+            Remove-LocalUser -Name $name
+        }
+    }
+    Remove-Item "C:\shahoo-backups" -Recurse -Force -ErrorAction SilentlyContinue
     if ($pgStopExit -eq 0) { Remove-Item -LiteralPath $root -Recurse -Force }
     else { throw "Disposable PostgreSQL cleanup failed." }
 }

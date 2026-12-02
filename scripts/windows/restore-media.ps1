@@ -11,6 +11,7 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
 $envPath = Join-Path $ProjectRoot $EnvFile
 . (Join-Path $ScriptDir "runtime-env.ps1")
+. (Join-Path $ScriptDir "identity.ps1")
 $runtime = Read-ShahooRuntimeEnv $envPath
 $mediaPath = Get-ShahooLocalMediaPath $runtime
 
@@ -53,11 +54,22 @@ if (-not $Force) {
 $service = Get-Service -Name "ShahooStore" -ErrorAction SilentlyContinue
 $serviceWasRunning = $service -and $service.Status -eq "Running"
 if ($serviceWasRunning) { Stop-Service -Name "ShahooStore" -Force }
+# Retain the prepared destination ACL; extracted files must inherit it.
+Assert-ShahooPlainTree $mediaPath
+$mediaAcl = Get-Acl -LiteralPath $mediaPath
+if (-not $mediaAcl.AreAccessRulesProtected) { throw "Prepare a protected local-media directory before restore." }
 if (Test-Path $mediaPath) {
     $previous = "$mediaPath.pre-restore-$([guid]::NewGuid())"
     Move-Item -Path $mediaPath -Destination $previous
+    # The retained snapshot must not remain writable by the application.
+    Set-ShahooPrivateAcl $previous -Directory
+    foreach ($child in Get-ChildItem -LiteralPath $previous -Force) {
+        & icacls.exe $child.FullName /reset /T /Q | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Retained media snapshot ACL reset failed; keep service stopped." }
+    }
 }
 New-Item -ItemType Directory -Path $mediaPath -Force | Out-Null
+Set-Acl -LiteralPath $mediaPath -AclObject $mediaAcl
 if ($hasEntries) { Expand-Archive -Path $ArchiveFile -DestinationPath $mediaPath -Force }
 if ($serviceWasRunning) { Start-Service -Name "ShahooStore" }
 Write-Host "Media restore command completed. Validate file references and permissions." -ForegroundColor Green
