@@ -71,6 +71,22 @@ This document describes the intended topology, not an already-running server. Th
 
 ## 5. Database role separation
 
-On a fresh Docker volume, `POSTGRES_USER` is the bootstrap/administrative role and `APP_DB_USER` is a separate non-superuser role. The application and worker connect only with `APP_DB_USER`; database backup/restore scripts use the administrative role. `scripts/init-db.sql` creates the application role and assigns the database/schema ownership during first initialization only.
+On a fresh Docker volume, `POSTGRES_USER` authenticates the bootstrap administrator. `MIGRATION_DB_USER` (default `shahoo_migrator`) is a separate, unprivileged **NOLOGIN** database/public-schema owner. Only the operator's administrative process switches to it with `MIGRATION_DB_ROLE`. `APP_DB_USER` connects the application and worker with table SELECT/INSERT/UPDATE/DELETE and sequence USAGE/SELECT. It cannot create temporary objects, change schema, truncate tables, switch to the owner, or write the migration ledger; `_migrations` is read-only to runtime. No migration-owner password is needed.
 
-Do not delete or recreate an existing database volume to apply this role split. Existing databases require a separately reviewed role/ownership migration.
+Build the image, start the database, and apply the approved migration plan before starting writers. The maintenance service is profile-only; it does not run on a normal `compose up` and administrative credentials are not passed to app/worker:
+
+```sh
+docker compose build app
+docker compose up -d db
+# Only after approval of the exact destination and migration plan:
+SHAHOO_ALLOW_PRODUCTION_MIGRATE=1 docker compose --profile maintenance run --rm -T migrate
+docker compose up -d app worker
+```
+
+The production-mode guard applies to this container even during disposable CI. It is not evidence that CI targets Production. Never execute the approval-gated command against a real environment without the owner's separate authorization. Protect the Compose environment file because it contains bootstrap credentials.
+
+For an existing volume, first take and validate a backup, quiesce writers, review ownership/memberships and extension/custom-schema dependencies, and record the selected database and role identifiers. Do not delete the volume. Recreate only the db container with the reviewed environment/mounted SQL if necessary (preserving its volume), then execute `scripts/init-db.sql` as the administrator against that exact database. The shared SQL performs an atomic, advisory-locked ownership/grant conversion and preserves data and migration records. It rejects custom runtime-owned schemas/functions/extensions/standalone types and inherited memberships for explicit DBA review. It does not use cluster-wide `REASSIGN OWNED`; unrelated database ownership is preserved. Roles are cluster-wide, so use distinct runtime/owner identifiers for independent installations and review other grants separately. PUBLIC grants in this application's public schema are revoked deliberately; review any additional consumers first.
+
+[Issue #25](https://github.com/shahoo-workspace/shahoo/issues/25) is verified locally with disposable PostgreSQL 16 fresh install, legacy-owner conversion, scratch restore, retained data/ledger, DML/identity access and rejected DDL/ledger writes. Target-host execution and any real-environment rollout remain separate operations. See the [backup/restore runbook](BACKUP_RESTORE_RUNBOOK.md).
+
+Native Windows has separate [runtime](../.env.windows.example) and [administrator](../.env.windows.admin.example) templates; do not use the Docker environment template as the Windows runtime file. The operator ACL procedure and compatibility changes are in [the Windows guide](WINDOWS_SERVER_DEPLOYMENT.md). #24's file/environment separation does not complete #23's service-account isolation.

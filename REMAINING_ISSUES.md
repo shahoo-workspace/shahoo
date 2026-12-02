@@ -1,6 +1,6 @@
 # SHAHOO — Current issue index
 
-**Last reconciled:** 2026-12-01 (after the seven reviewed merges and closures of #14, #15, #58 and #61)
+**Last reconciled:** 2026-12-02 (after PRs #66/#68 and acceptance closure of #24/#25; 16 open Issues)
 
 GitHub Issues are the sole live issue tracker. This file is only a compact navigation index; do not copy full descriptions, status discussions or test results here. Update the GitHub Issue and [Project Master Report](docs/PROJECT_MASTER_REPORT.md) when the release posture or verified evidence materially changes.
 
@@ -19,8 +19,6 @@ GitHub Issues are the sole live issue tracker. This file is only a compact navig
 ## Windows, database and security hardening
 
 - [#23 — Windows least-privilege service account and ACLs](https://github.com/shahoo-workspace/shahoo/issues/23)
-- [#24 — Separate Windows runtime/admin environment credentials](https://github.com/shahoo-workspace/shahoo/issues/24)
-- [#25 — Separate migration owner and runtime database roles](https://github.com/shahoo-workspace/shahoo/issues/25)
 - [#26 — Windows worker task schedule and heartbeat](https://github.com/shahoo-workspace/shahoo/issues/26)
 - [#27 — Windows release, upgrade and rollback runbook](https://github.com/shahoo-workspace/shahoo/issues/27)
 - [#28 — Safe database restore with snapshot/scratch restore](https://github.com/shahoo-workspace/shahoo/issues/28)

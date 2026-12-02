@@ -166,7 +166,7 @@ jobs:
           # Fresh disposable CI containers only; never use live/staging credentials.
           docker tag shahoo-self-host:ci shahoo-app:latest
           docker compose up -d --no-build db app
-          docker compose exec -T -e SHAHOO_ALLOW_PRODUCTION_MIGRATE=1 app node scripts/migrate.mjs
+          SHAHOO_ALLOW_PRODUCTION_MIGRATE=1 docker compose --profile maintenance run --rm -T migrate
 
           ready=0
           for attempt in $(seq 1 60); do

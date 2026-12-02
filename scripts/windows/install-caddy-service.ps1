@@ -38,13 +38,8 @@ if (-not (Test-Path $NssmPath) -and -not (Get-Command $NssmPath -ErrorAction Sil
     throw "NSSM is not installed. Install and verify NSSM separately, then rerun with -NssmPath."
 }
 
-$envMap = @{}
-foreach ($raw in Get-Content $EnvPath) {
-    $line = $raw.Trim()
-    if ($line -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
-        $envMap[$matches[1]] = $matches[2].Trim().Trim('"').Trim("'")
-    }
-}
+. (Join-Path $ScriptDir "runtime-env.ps1")
+$envMap = Read-ShahooRuntimeEnv $EnvPath
 $domain = [string]$envMap["APP_DOMAIN"]
 if (-not $domain -or $domain -notmatch '^(?=.{1,253}$)([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$') {
     throw "APP_DOMAIN must be a hostname without scheme, port, path or wildcard."

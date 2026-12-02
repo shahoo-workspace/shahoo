@@ -46,7 +46,7 @@ scripts/linux/restore-db.sh /path/to/shahoo_db_YYYYMMDD_HHMMSS.dump
 scripts/linux/restore-media.sh /path/to/shahoo_media_YYYYMMDD_HHMMSS.tar.gz
 ```
 
-Both scripts require typing `RESTORE`. The database restore uses the bootstrap administrator to drop/recreate the target database, pre-creates required extensions/timezone, then restores objects as the application role. They stop `app` and `worker`; if stopping fails before destructive work, the scripts attempt to restart services. If database/media replacement has begun and restore fails, services intentionally remain stopped so an operator can inspect or recover the state rather than serving a partial restore. Never test against Production.
+Both scripts require typing `RESTORE`. The database restore uses the bootstrap administrator to drop/recreate the target database, pre-creates required extensions/timezone, then authenticates as that administrator and uses `pg_restore --role` to create objects as the NOLOGIN migration owner. A preflight verifies that owner exists, is nonprivileged and can be selected by the administrator before stopping services or dropping the database. After restore, the shared bootstrap SQL reapplies runtime DML grants and read-only migration-ledger access. They stop `app` and `worker`; if stopping fails before destructive work, the scripts attempt to restart services. If database/media replacement has begun and restore fails, services intentionally remain stopped so an operator can inspect or recover the state rather than serving a partial restore. Never test against Production.
 
 Windows native database and media operations are under `scripts/windows/`:
 
@@ -57,7 +57,9 @@ powershell -File scripts\windows\restore-db.ps1
 powershell -File scripts\windows\restore-media.ps1
 ```
 
-`restore-db.ps1` recreates the selected database after explicit confirmation; it requires a role allowed to drop/create the database. `restore-media.ps1` preserves the previous media directory under a `.pre-restore-*` name, rejects absolute/traversal paths and accepts a valid empty archive. If a restore fails after replacement begins, the app service remains stopped for manual inspection. Both restore commands require an explicit confirmation unless the operator deliberately supplies `-Force`.
+Native DB backup, restore and bootstrap default to `.env.admin`. Configure both explicit URLs for one destination with distinct runtime/admin roles, then run `scripts/windows/protect-admin-env.ps1`. The readers reject missing/unprotected or mixed-target configuration before database work. The web/worker and media tools retain `.env`, using the separate Windows runtime template and absolute media directory. Host-monitor credentials belong in a separate protected `.env.monitor`, with no DB credentials; they are excluded from the Node service environment. SYSTEM identities can still read that file; #23 remains a separate release blocker.
+
+`restore-db.ps1` recreates the selected database after explicit confirmation; it requires a role allowed to drop/create the database and SET ROLE to the reviewed NOLOGIN migration owner. Supply the administrator-only configuration with `-EnvFile .env.admin`, including both administrator `RESTORE_DATABASE_URL` and runtime `DATABASE_URL` for the same destination and `MIGRATION_DB_USER`. The script derives runtime grant credentials from the latter URL without passing administrator credentials to the service. `restore-media.ps1` preserves the previous media directory under a `.pre-restore-*` name, rejects absolute/traversal paths and accepts a valid empty archive. If a restore fails after replacement begins, the app service remains stopped for manual inspection. Both restore commands require an explicit confirmation unless the operator deliberately supplies `-Force`.
 
 ## 5. Scheduling
 
@@ -82,3 +84,7 @@ Windows scheduled tasks are registered by `scripts/windows/setup-server.ps1`. Th
 - Record actual RPO/RTO measurements and the operator responsible.
 - Alert on failed backup, stale backup, disk pressure, and failed restore.
 - Never claim PITR, encryption, off-site recovery, or a successful restore until evidence exists.
+
+### Role-aware disposable verification — 2026-12-01
+
+For [#25](https://github.com/shahoo-workspace/shahoo/issues/25), `bash scripts/test-db-bootstrap.sh` exercised a fresh PostgreSQL 16 container, all 19 root migrations, conversion from runtime ownership with retained synthetic data/history, and scratch dump/restore under the NOLOGIN owner. Runtime DML/identity operations passed; protected DDL and ledger writes were rejected. A simulated missing-owner preflight rejected restore before stop/drop. This is local-real PostgreSQL plus mocked shell-control-flow evidence. It does not complete [#28](https://github.com/shahoo-workspace/shahoo/issues/28)'s snapshot/scratch-validation/controlled-swap acceptance, or a target VPS/Production drill. Preserve that separate approval and recovery boundary.
