@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Callback-return recovery checkpoint — 2026-12-02
+
+Baseline main `ba69d3b0cc2cc696ecedd92e9029adffc9923cce` (#76 merged); final main CI 46888463755 and CodeQL 46888461779 passed. O-OWNER requests continuation; A-ORIGIN-73 executes existing #21 on `codex/issue21-safe-callback-return`. The official guide confirms documented form-encoded POST, not real Sandbox acceptance. Explicit HTML callbacks can receive a bound internal 303 after normal processing; API/default requests keep JSON. Invalid callbacks never redirect; redirect grants no session/receipt or success claim. See [contract/test boundary](docs/PAYPING_CONFIGURATION_CHECKLIST.md#callback-response-and-browser-return--issue-21-2026-12-02) and memory W-004.
+
+The workspace disappeared after an interrupted wait. Published #75/#76 remain safe on GitHub; unpublished #21 source/tests were reconstructed from recorded changes in a fresh checkout. Previous 24 focused tests passed, but completion of the lost full-suite run is UNKNOWN, not passed. Restored verification covers 589 distinct passing cases (two Windows-only skips), with an explicitly retained native V8 crash in the unchanged CMS file and a successful 17-case isolated retry; no clean single full-runner exit is claimed. Typecheck/build/lint and links passed. Exact-head full CI/publication is recorded in #21/the PR and must pass before merge. Keep #21 open for merchant Sandbox/full browser-origin/HTTPS-proxy acceptance; #20 terminal/expiry and #22 external delivery/refund gaps remain. No live provider/DB/credential/host operation.
+
 ## Reconciliation queue checkpoint — 2026-12-02
 
 Starting main `d253c08a95b15e8b9dca87e6176a47f603cf0a8d` (#75 merged); final main CI 46882602899 and CodeQL 46882601677 passed. A-ORIGIN-73 executes O-OWNER's continuation request on `codex/issue22-reconciliation-queue` for existing #22. It adds a safe paginated search queue to the existing order desk (orders.read + orders.write), deduplicated bounded internal diagnostics in existing maintenance and stock-shortfall/idempotent local-settlement regression evidence. No schema, provider refund API, external alert service or Vercel schedule is introduced. See [operator procedure](docs/PAYPING_CONFIGURATION_CHECKLIST.md#reconciliation-operations--issue-22-2026-12-02) and memory W-003.

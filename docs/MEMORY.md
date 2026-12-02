@@ -1,13 +1,13 @@
 # SHAHOO — Project Memory
 
-Owner-authorized continuity ledger, established 2026-12-02. **Recorded checkpoint: 2026-12-02 (W-002; UTC check times in linked evidence).** Related governance: [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47). This is the one approved memory file; future work updates it in place.
+Owner-authorized continuity ledger, established 2026-12-02. **Recorded checkpoint: 2026-12-02 (W-004; UTC check times in linked evidence).** Related governance: [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47). This is the one approved memory file; future work updates it in place.
 
 ## Current checkpoint
 
-- **Baseline:** main `d253c08a95b15e8b9dca87e6176a47f603cf0a8d`, #75 merged; main CI 46882602899 and CodeQL 46882601677 independently verified successful. #20 remains open for its documented external criteria; no open PR at task start.
-- **Owner request / actors:** O-OWNER requests continuation with quota discipline; A-ORIGIN-73 executes existing #22, branch `codex/issue22-reconciliation-queue`.
-- **Active work:** bounded permission-protected reconciliation queue in the existing order desk and deduplicated internal diagnostics in existing maintenance. No new schema/dependency/provider service. #21 callback contract/Sandbox remains externally unverified.
-- **Next:** local implementation/review/full verification complete; publish once, verify configured exact-head CI and merge under existing originating-assistant grant; no live payment/refund or DB action.
+- **Baseline:** main `ba69d3b0cc2cc696ecedd92e9029adffc9923cce`; #76 merged; main CI 46888463755 and CodeQL 46888461779 verified successful. #22 remains open for external criteria; no open PR at task start.
+- **Request / actors:** O-OWNER requests continued remediation with quota discipline; A-ORIGIN-73 executes existing #21 on `codex/issue21-safe-callback-return`. Same originating assistant; workspace recovery does not transfer or broaden its grant.
+- **Work:** documented POST contract, safe HTML/JSON response and bound internal 303; loopback HTTP/authorization regression evidence. No financial release or invented provider signature/GET contract.
+- **Recovery / next:** previous workspace vanished after interruption; unpublished changes reconstructed at identical main in `/workspace/shahoo`. Old full-suite completion is UNKNOWN. Restored source now has completed group/case evidence with a native V8 crash and successful isolated CMS retry explicitly retained below. Publish one reviewed six-file batch and require clean exact-head CI before merge; keep real Sandbox/browser-origin acceptance open.
 
 ## Sources of truth and reading boundaries
 
@@ -78,6 +78,15 @@ All times below are **recorded-at** times unless evidence supplies the actual ev
 - **Progress:** thirteen-file source/test/docs implementation and full diff review complete. EXECUTED — PASS: `npm run test:project` — scripts 166 passed/2 Windows-only skips, application 248 passed, migration-integration 169 passed (583 passed, zero failed, two skipped overall). All four new reconciliation cases passed; initial focused admin desk command passed eight tests before adding the final age/lease case. `npm run typecheck` (including build), full lint (zero errors/11 existing warnings), changed-file lint, final build, script syntax, `git diff --check` and 57 local Markdown links/fragments/master headings 1–16 passed. Disposable PostgreSQL 16.16 four-worker alert deduplication and existing concurrency/backup-restore probes passed; temporary DBs/container/dump/image alias cleaned. Actual CI/publication is pending, not claimed passed. Initial SQL alias typing error and request-context denial fixture failure were corrected without weakening guards. No live service action.
 - **Next:** publish the reviewed batch, verify exact-head CI, and record merge/acceptance in #22/the PR. Keep #22 open for actual delivery/scheduling/provider-refund acceptance.
 
+### `W-004` — callback return and interrupted-workspace recovery (#21)
+
+- **Recorded:** 2026-12-02 UTC; requester O-OWNER; executor/routine decision maker A-ORIGIN-73.
+- **Evidence / decision:** #76 merged and main checks passed. Live #21 criteria read; official guide independently re-fetched confirms documented form POST fields only. Explicit HTML preference may receive a 303 to the persisted matched order after normal processing; JSON/default preferences retain API behavior. Redirect is neither payment success nor authorization; normal order access remains required.
+- **Progress:** original focused 24-test pass observed; fixture/typing failures corrected. Following interruption the worktree/logs disappeared, so full-suite completion was not recoverable. Fresh checkout at identical main, no uncommitted user work present; reconstructed source/tests/docs and restored locked project dependencies, without global/service configuration changes. Restored focused verification passed 24 tests; typecheck/build/lint passed. The full runner then stopped after scripts (166 pass/2 Windows-only skip) and application (248 pass) completed; migration-integration had no terminal result and was resumed using the exact canonical group, without rerunning the successful groups. Restored-source verification: focused lifecycle/HTTP 24 PASS; scripts 166 PASS/2 Windows-only skips and application 248 PASS. Resumed canonical migration group recorded 164 PASS plus a native Node/V8 assertion in unchanged CMS (jit_page_ allocation assertion; not an application assertion). Six CMS cases had passed before the crash. Only CMS was retried with the same flags plus TAP reporting: all 17 PASS, giving 175 distinct passing integration cases and 589 distinct passing cases across prescribed groups, without double-counting six repeated CMS cases. The resumed group exited 1 and no single clean full-runner exit is claimed; root cause remains unverified. Exact-head full CI is mandatory before merge. npm ci, npm run typecheck (including build), npm run lint (0 errors/11 existing warnings), npm run build, git diff --check and 59 local Markdown links/fragments/master headings passed. No test/configuration was weakened; no manual CI dispatch/rerun.
+- **Next:** focused/full checks and full diff/link review of restored source; one labeled coherent PR. Record actual publication/merge immediately in #21/PR, fold source memory into next coherent checkpoint. Keep #21 open for real Sandbox/full browser, Secure/SameSite/cross-site and HTTPS/proxy acceptance. No live provider/DB/secret/host operation.
+
+- **Later W-003 outcome:** #76 merged as `ba69d3b0cc2cc696ecedd92e9029adffc9923cce`; main CI 46888463755 and CodeQL 46888461779 passed. #22 remains open for actual delivery/scheduling/provider-refund acceptance; earlier publication next action is complete. [Evidence](https://github.com/shahoo-workspace/shahoo/issues/22#issuecomment-7346274886).
+
 ## Roadmap at this checkpoint
 
 This sequence is an **agent-proposed implementation plan responding to owner priorities**, not authorization for protected operations. Decision maker `A-ORIGIN-73`; owner priority/order for the first step is explicit.
@@ -85,8 +94,8 @@ This sequence is an **agent-proposed implementation plan responding to owner pri
 | Order | Work / actor | Evidence boundary / next step |
 | --- | --- | --- |
 | 1 | Owner request; A-ORIGIN-73 executes #13/#23 recheck and #47 memory/PR governance | Rechecks executed, neither complete; governance #74 merged and #47 accepted/closed |
-| 2 | A-ORIGIN-73 actively implements existing #20 | Customer order-page recovery, safe hold/active-attempt checks and deterministic mocks; never turn unknown provider outcomes into failure/success without evidence |
-| 3 | Relevant executor handles #21/#22 with #18 | Contract/Sandbox/provider and operational acceptance remain explicit external gaps; simulations do not close them |
+| 2 | A-ORIGIN-73 completed the safe local #20 batch in #75 | Customer order-page recovery, safe hold/active-attempt checks and deterministic mocks; never turn unknown provider outcomes into failure/success without evidence |
+| 3 | A-ORIGIN-73 implements #21 after #22 local operations merged in #76; coordinate #18 | Contract/Sandbox/provider and operational acceptance remain explicit external gaps; simulations do not close them |
 | Parallel external gates | Owner/authorized host operator: #16/#23/#26/#27/#28; authorized release operator: #13 | Real target host/reboot/recovery and approved recoverable Production upgrade, not CI substitutes |
 | Remaining backlog | Refer to [live Issues](https://github.com/shahoo-workspace/shahoo/issues) / [compact index](../REMAINING_ISSUES.md) / master roadmap | #30/#31/#32/#35/#37 remain tracked; #31 policy choice remains unresolved; #36 excluded by owner; #29/#33 closed and not reopened |
 

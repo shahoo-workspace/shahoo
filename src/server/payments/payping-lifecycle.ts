@@ -204,31 +204,68 @@ async function recordUnverifiedCallbackFailure(
   });
 }
 
+const CALLBACK_HEADERS = { "cache-control": "no-store", "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", vary: "Accept" };
+
+function callbackJson(body: Record<string, unknown>, init: ResponseInit = {}) {
+  const headers = new Headers(init.headers);
+  for (const [key, value] of Object.entries(CALLBACK_HEADERS)) headers.set(key, value);
+  return Response.json(body, { ...init, headers });
+}
+
+/** Presentation negotiation only; Accept never authorizes or verifies payment. */
+function acceptsCallbackHtml(request: Request) {
+  const quality = (media: string) => Math.max(0, ...(request.headers.get("accept") ?? "").split(",").map((part) => {
+    const [type, ...parameters] = part.trim().toLowerCase().split(";");
+    if (type.trim() !== media) return 0;
+    const q = parameters.find((value) => value.trim().startsWith("q="));
+    const weight = q === undefined ? 1 : Number(q.trim().slice(2));
+    return Number.isFinite(weight) && weight >= 0 && weight <= 1 ? weight : 0;
+  }));
+  // Wildcards and equal explicit preferences retain the JSON API response.
+  return quality("text/html") > quality("application/json");
+}
+
 export async function handlePayPingCallback(request: Request) {
-  if (request.method !== "POST") return Response.json({ ok: false }, { status: 405, headers: { allow: "POST" } });
+  if (request.method !== "POST") return callbackJson({ ok: false }, { status: 405, headers: { allow: "POST" } });
   let input = await parseCallback(request);
-  if (!input) return Response.json({ ok: false, message: "callback_rejected" }, { status: 415 });
+  if (!input) return callbackJson({ ok: false, message: "callback_rejected" }, { status: 415 });
   if (typeof input.data === "string") {
     try {
       const nested = JSON.parse(input.data);
-      if (!nested || typeof nested !== "object" || Array.isArray(nested)) return Response.json({ ok: false }, { status: 400 });
+      if (!nested || typeof nested !== "object" || Array.isArray(nested)) return callbackJson({ ok: false }, { status: 400 });
       input = { ...input, ...(nested as Record<string, unknown>) };
-    } catch { return Response.json({ ok: false }, { status: 400 }); }
+    } catch { return callbackJson({ ok: false }, { status: 400 }); }
   } else if (input.data && typeof input.data === "object" && !Array.isArray(input.data)) {
     input = { ...input, ...(input.data as Record<string, unknown>) };
   }
   const parsed = callbackSchema.safeParse(input);
   if (!parsed.success || parsed.data.status === undefined || !parsed.data.clientRefId || !parsed.data.paymentCode) {
-    return Response.json({ ok: false, message: "callback_rejected" }, { status: 400 });
+    return callbackJson({ ok: false, message: "callback_rejected" }, { status: 400 });
+  }
+  if ((parsed.data.status === 0 && !parsed.data.errorCode) ||
+      (parsed.data.status === 1 && (!parsed.data.paymentRefId || parsed.data.amount === undefined)) ||
+      ![0, 1].includes(parsed.data.status)) {
+    return callbackJson({ ok: false, message: "callback_rejected" }, { status: 400 });
   }
   const db = await openDb();
   const [attempt] = await db.select().from(paymentAttempts).where(and(eq(paymentAttempts.idempotencyKey, parsed.data.clientRefId), eq(paymentAttempts.providerPaymentCode, parsed.data.paymentCode))).limit(1);
-  if (!attempt || attempt.provider !== "payping" || attempt.amountIrr % 10 !== 0 || (parsed.data.amount !== undefined && attempt.providerAmountToman !== parsed.data.amount)) return Response.json({ ok: false, message: "callback_mismatch" }, { status: 400 });
-  if (attempt.state === "settled") return Response.json({ ok: true, already: true });
+  if (!attempt || attempt.provider !== "payping" || attempt.amountIrr % 10 !== 0 || (parsed.data.amount !== undefined && attempt.providerAmountToman !== parsed.data.amount)) return callbackJson({ ok: false, message: "callback_mismatch" }, { status: 400 });
+  const respond = async (body: Record<string, unknown>, init: ResponseInit = {}) => {
+    if ((init.status ?? 200) < 400 && acceptsCallbackHtml(request)) {
+      const [order] = await db.select({ publicCode: orders.publicCode }).from(orders).where(eq(orders.id, attempt.orderId)).limit(1);
+      if (order && /^SH-\d{8}-[A-Z0-9]{4}$/.test(order.publicCode)) {
+        // Bound to the persisted order, never a request/provider URL or Host.
+        // Redirect conveys no success or authorization; order access is rechecked.
+        return new Response(null, { status: 303, headers: { ...CALLBACK_HEADERS, location: `/order/${encodeURIComponent(order.publicCode)}` } });
+      }
+    }
+    return callbackJson(body, init);
+  };
+  if (attempt.state === "settled") return respond({ ok: true, already: true });
   if (parsed.data.status === 0) {
-    if (!parsed.data.errorCode) return Response.json({ ok: false, message: "callback_rejected" }, { status: 400 });
+    if (!parsed.data.errorCode) return callbackJson({ ok: false, message: "callback_rejected" }, { status: 400 });
     await recordUnverifiedCallbackFailure(db, attempt.id, parsed.data.errorCode);
-    return Response.json({
+    return respond({
       ok: false,
       pending: true,
       callbackFailureReported: true,
@@ -236,9 +273,9 @@ export async function handlePayPingCallback(request: Request) {
     }, { status: 202 });
   }
   if (parsed.data.status !== 1 || !parsed.data.paymentRefId || parsed.data.amount === undefined) {
-    return Response.json({ ok: false, message: "callback_rejected" }, { status: 400 });
+    return respond({ ok: false, message: "callback_rejected" }, { status: 400 });
   }
-  if (attempt.state === "provider_outcome_unknown" && !attempt.providerPaymentCode) return Response.json({ ok: false, reconciliationRequired: true }, { status: 202 });
+  if (attempt.state === "provider_outcome_unknown" && !attempt.providerPaymentCode) return respond({ ok: false, reconciliationRequired: true }, { status: 202 });
   let verified: Awaited<ReturnType<typeof verifyPayPingPayment>>;
   try {
     verified = await verifyPayPingPayment(payPingConfig(), { amountIrr: attempt.amountIrr, paymentCode: parsed.data.paymentCode, paymentRefId: parsed.data.paymentRefId });
@@ -247,7 +284,7 @@ export async function handlePayPingCallback(request: Request) {
     }
   } catch (error) {
     if (error instanceof Error && ["payment_reconciliation_required", "payment_settlement_in_progress"].includes(error.message)) {
-      return Response.json({ ok: false, reconciliationRequired: true }, { status: 202 });
+      return respond({ ok: false, reconciliationRequired: true }, { status: 202 });
     }
     // Any non-explicit rejection (including 202, 408, 429, 5xx, network and
     // unexpected internal errors) must remain recoverable, never be marked failed.
@@ -258,7 +295,7 @@ export async function handlePayPingCallback(request: Request) {
       settlementError: "payping_verification_outcome_unknown",
       updatedAt: new Date(),
     }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('redirect_pending', 'provider_outcome_unknown', 'manual_review')`));
-    return Response.json({ ok: false, pending: true, reconciliationRequired: true }, { status: 202 });
+    return respond({ ok: false, pending: true, reconciliationRequired: true }, { status: 202 });
   }
 
   await db.update(paymentAttempts).set({
@@ -273,11 +310,11 @@ export async function handlePayPingCallback(request: Request) {
   }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('redirect_pending', 'provider_outcome_unknown', 'provider_verified', 'manual_review')`));
   try {
     await settleAttempt(db, attempt.id);
-    return Response.json({ ok: true });
+    return respond({ ok: true });
   } catch {
     // Verification is already persisted. A local settlement failure cannot
     // be misclassified as a provider rejection.
-    return Response.json({ ok: false, reconciliationRequired: true }, { status: 202 });
+    return respond({ ok: false, reconciliationRequired: true }, { status: 202 });
   }
 }
 
