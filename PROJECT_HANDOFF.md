@@ -34,6 +34,10 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Development-tool security follow-up — 2026-12-02
+
+[Issue #70](https://github.com/shahoo-workspace/shahoo/issues/70), branch `codex/issue70-cross-spawn-security`, starts from main `c6ca7cc`. Official advisory GHSA-ghv9-86vm-4v8m affects locked development-only `cross-spawn` 7.0.6 through ESLint. The lock-only update selects compatible fixed 7.1.2 with verified npm integrity; direct dependencies and all other lock entries are unchanged. Both full and production-only audits now report zero findings locally. Full local suite passed 568 tests, with two Windows-only regressions deferred to native CI; typecheck, lint (0 errors/11 existing warnings) and build passed. Keep #70 open until its PR is merged and acceptance verified; private Dependabot-alert state is inaccessible to this integration (403). There are 17 live open Issues. Separate [PR #69](https://github.com/shahoo-workspace/shahoo/pull/69) still owns #23's native identity verification; do not infer host acceptance or merge approval for either change.
+
 ## Current integration — 2026-12-02
 
 The owner explicitly approved PRs #66/#67/#68 and their possible automatic Production deployments. #66 merged as `703363b`; #68 was retargeted only afterwards, its full diff verified, then merged as `0d00a09`. Both merge trees match their CI-verified heads. #25 and #24 are closed after their repository acceptance criteria were verified; SYSTEM identity isolation remains open in #23. The fresh [Issue index](REMAINING_ISSUES.md) contains 16 open Issues, including excluded #36.
