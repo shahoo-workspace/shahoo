@@ -1,13 +1,14 @@
 # SHAHOO — Project Memory
 
-Owner-authorized continuity ledger, established 2026-12-02. **Recorded checkpoint: 2026-12-02 (W-002; UTC check times in linked evidence).** Related governance: [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47). This is the one approved memory file; future work updates it in place.
+Owner-authorized continuity ledger, established 2026-12-02. **Recorded checkpoint: 2026-12-02 (W-006; UTC check times in linked evidence).** Related governance: [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47). This is the one approved memory file; future work updates it in place.
 
 ## Current checkpoint
 
-- **Baseline:** main `d253c08a95b15e8b9dca87e6176a47f603cf0a8d`, #75 merged; main CI 46882602899 and CodeQL 46882601677 independently verified successful. #20 remains open for its documented external criteria; no open PR at task start.
-- **Owner request / actors:** O-OWNER requests continuation with quota discipline; A-ORIGIN-73 executes existing #22, branch `codex/issue22-reconciliation-queue`.
-- **Active work:** bounded permission-protected reconciliation queue in the existing order desk and deduplicated internal diagnostics in existing maintenance. No new schema/dependency/provider service. #21 callback contract/Sandbox remains externally unverified.
-- **Next:** local implementation/review/full verification complete; publish once, verify configured exact-head CI and merge under existing originating-assistant grant; no live payment/refund or DB action.
+- **Baseline:** main `ba69d3b0cc2cc696ecedd92e9029adffc9923cce`, #76 merged; its main CI/CodeQL passed. #20/#21/#22 remain open for external criteria.
+- **Owner request / actors:** O-OWNER requests continuation with quota discipline; A-ORIGIN-73 executes #80 under #32 on `codex/issue32-recorded-media-provider`.
+- **Active work:** correct recorded-provider media reads through existing adapters with synthetic actual-route tests and operator migration guidance. No physical migration, credential or service operation.
+- **Pending review:** #77 head `4500eb2` has no checks; #79 head `841e24c` has eight executable CI successes but aggregate CodeQL queued after processing timeout. Do not bypass these gates; see W-006 links for local evidence.
+- **Next:** local full verification passed (585 tests, zero failures/two Windows-only skips); publish one coherent #80 PR, then verify exact-head checks. External owner-host/provider/Production criteria remain blocked; never replay completed hosted tests merely for onboarding.
 
 ## Sources of truth and reading boundaries
 
@@ -78,6 +79,17 @@ All times below are **recorded-at** times unless evidence supplies the actual ev
 - **Progress:** thirteen-file source/test/docs implementation and full diff review complete. EXECUTED — PASS: `npm run test:project` — scripts 166 passed/2 Windows-only skips, application 248 passed, migration-integration 169 passed (583 passed, zero failed, two skipped overall). All four new reconciliation cases passed; initial focused admin desk command passed eight tests before adding the final age/lease case. `npm run typecheck` (including build), full lint (zero errors/11 existing warnings), changed-file lint, final build, script syntax, `git diff --check` and 57 local Markdown links/fragments/master headings 1–16 passed. Disposable PostgreSQL 16.16 four-worker alert deduplication and existing concurrency/backup-restore probes passed; temporary DBs/container/dump/image alias cleaned. Actual CI/publication is pending, not claimed passed. Initial SQL alias typing error and request-context denial fixture failure were corrected without weakening guards. No live service action.
 - **Next:** publish the reviewed batch, verify exact-head CI, and record merge/acceptance in #22/the PR. Keep #22 open for actual delivery/scheduling/provider-refund acceptance.
 
+- **Later verified W-003 outcome:** #76 merged as `ba69d3b0cc2cc696ecedd92e9029adffc9923cce`; main CI 46888463755 and CodeQL 46888461779 passed. #22 remains open for external scheduling/delivery/refund acceptance. Its earlier publication next action is complete.
+
+### `W-006` — recorded-provider media reads (#80 / #32)
+
+- **Recorded:** 2026-12-02 UTC; requester O-OWNER; executor/routine decision maker A-ORIGIN-73 (exact model/mode unverified).
+- **Decision / scope:** continue safe backlog work while #77 has no checks and #79 has eight successful CI jobs but a queued aggregate CodeQL check. Do not bypass either gate. #32 requires a focused child for a confirmed independent defect; open/closed duplicate searches found no existing recorded-provider read correction. Created #80 before source implementation, on `codex/issue32-recorded-media-provider` from main `ba69d3b0cc2cc696ecedd92e9029adffc9923cce`.
+- **Reproduction — EXECUTED — FAIL (expected):** actual registered media GET with synthetic same-name disk/S3 objects returned S3 bytes for a local: record when uploads selected S3; focused desk suite nine passed/one failed. No live storage/provider/credential operation. Preserve upload selection, Production local opt-in, deletion guards and exact ownership cleanup; never fall back on missing/error.
+- **Verification:** EXECUTED — PASS: `node scripts/run-tests.mjs` exited 0 — scripts 166 passed/two Windows-only skips, application 249 passed, migration-integration 170 passed (585 passed, zero failed, two skipped overall). `npm run typecheck` (including pretypecheck Vite/Nitro build), `npm run lint` (zero errors/11 existing warnings), `node --check scripts/run-tests.mjs`, full patch/scope review and `git diff --check` passed. Changed Markdown links/local fragments, the freshly fetched 18-Issue index and unique master numbered headings passed a temporary local validator; external URL availability was not tested. No standalone application build beyond the successful pretypecheck build, no local real-PostgreSQL/Windows/hosted test or new service operation is claimed. Actual-route temporary media files were removed and environment/fetch restored.
+- **Next:** local correction, full verification and ten-file review complete. Publish one coherent titled/labeled PR, verify exact-head checks and merge only after applicable gates complete. Physical migration and same-provider namespace changes remain operator work.
+- **Other pending source:** callback #77 / #21 head `4500eb2` ([verification](https://github.com/shahoo-workspace/shahoo/issues/21#issuecomment-7353427670)); password policy #79 / #78 head `841e24c` ([590 local passes and CI boundary](https://github.com/shahoo-workspace/shahoo/issues/78#issuecomment-7353998662)). Neither implementation is in this branch's main baseline. #32 S3 adapter review is already checked with [existing acceptance evidence](https://github.com/shahoo-workspace/shahoo/issues/32#issuecomment-7353862973); do not repeat hosted tests.
+
 ## Roadmap at this checkpoint
 
 This sequence is an **agent-proposed implementation plan responding to owner priorities**, not authorization for protected operations. Decision maker `A-ORIGIN-73`; owner priority/order for the first step is explicit.
@@ -85,8 +97,8 @@ This sequence is an **agent-proposed implementation plan responding to owner pri
 | Order | Work / actor | Evidence boundary / next step |
 | --- | --- | --- |
 | 1 | Owner request; A-ORIGIN-73 executes #13/#23 recheck and #47 memory/PR governance | Rechecks executed, neither complete; governance #74 merged and #47 accepted/closed |
-| 2 | A-ORIGIN-73 actively implements existing #20 | Customer order-page recovery, safe hold/active-attempt checks and deterministic mocks; never turn unknown provider outcomes into failure/success without evidence |
-| 3 | Relevant executor handles #21/#22 with #18 | Contract/Sandbox/provider and operational acceptance remain explicit external gaps; simulations do not close them |
+| 2 | A-ORIGIN-73 completed safe #20/#22 source batches | #75/#76 merged; remaining terminal/provider/Sandbox and delivery/refund acceptance stays open |
+| 3 | A-ORIGIN-73 has #21/#78 source pending #77/#79 checks; actively corrects #80 under #32 | Finish recorded-provider media regression/docs verification, publish once and respect exact-head check gates; real provider/host/migration acceptance is separate |
 | Parallel external gates | Owner/authorized host operator: #16/#23/#26/#27/#28; authorized release operator: #13 | Real target host/reboot/recovery and approved recoverable Production upgrade, not CI substitutes |
 | Remaining backlog | Refer to [live Issues](https://github.com/shahoo-workspace/shahoo/issues) / [compact index](../REMAINING_ISSUES.md) / master roadmap | #30/#31/#32/#35/#37 remain tracked; #31 policy choice remains unresolved; #36 excluded by owner; #29/#33 closed and not reopened |
 

@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Recorded-provider media checkpoint — 2026-12-02
+
+Main baseline `ba69d3b0cc2cc696ecedd92e9029adffc9923cce` (#76 merged; its CI/CodeQL passed). A-ORIGIN-73 continues O-OWNER's backlog request on `codex/issue32-recorded-media-provider` for [#80](https://github.com/shahoo-workspace/shahoo/issues/80), a source-confirmed #32 follow-up. Live media reads use their recorded local/S3 provider; new upload selection, Production local opt-in and exact retirement ownership remain intact. Missing/error responses never cross stores. See [controlled operator copy/cutover/rollback and namespace limits](docs/MEDIA_STORAGE.md#controlled-provider-switch-and-rollback--issue-80-2026-12-02) and memory W-006. No real migration, provider/configuration/credential change or live storage verification. Full local runner exited 0: 585 passed, zero failures/two Windows-only skips; typecheck/build/lint and focused documentation checks passed. Publication/exact-head CI remain pending; actual outcomes belong in #80/the PR and the next meaningful source batch.
+
+Open #77/#21 head `4500eb2` has no checks at this checkpoint. Open #79/#78 head `841e24c` has eight successful CI jobs and both CodeQL workflow analyses successful, but the aggregate CodeQL check remains queued after a processing timeout; analysis API access returns 403. Neither is merge-ready. Do not rerun/dispatch workflows or bypass pending security checks. Their detailed local evidence is in the linked Issues; those unmerged implementations are not part of this main baseline. Keep externally blocked parent Issues open; #36 remains excluded and #29/#33 closed.
+
 ## Reconciliation queue checkpoint — 2026-12-02
 
 Starting main `d253c08a95b15e8b9dca87e6176a47f603cf0a8d` (#75 merged); final main CI 46882602899 and CodeQL 46882601677 passed. A-ORIGIN-73 executes O-OWNER's continuation request on `codex/issue22-reconciliation-queue` for existing #22. It adds a safe paginated search queue to the existing order desk (orders.read + orders.write), deduplicated bounded internal diagnostics in existing maintenance and stock-shortfall/idempotent local-settlement regression evidence. No schema, provider refund API, external alert service or Vercel schedule is introduced. See [operator procedure](docs/PAYPING_CONFIGURATION_CHECKLIST.md#reconciliation-operations--issue-22-2026-12-02) and memory W-003.
