@@ -183,7 +183,8 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
     & "$PSScriptRoot\restore-media.ps1" -ArchiveFile (Get-ChildItem "$backup\full\*.zip").FullName -Force
     if ((Get-FileHash "$media\sample.txt").Hash -ne $expected) { throw "Media bytes differ" }
     & "$PSScriptRoot\backup-db.ps1" -BackupDir $backup -PostgresBin $bin
-    & "$PSScriptRoot\restore-db.ps1" -BackupDir $backup -Force
+    & "$PSScriptRoot\test-safe-restore.ps1" -PostgresBin $bin -Port 5439
+    & "$PSScriptRoot\restore-db.ps1" -BackupDir $backup -ExpectedDatabase shahoo_ci -ExpectedPort 5439 -PostgresBin $bin -Force
     Assert-Ready
     Test-ShahooServiceAccess -Media $media
     Assert-Ready

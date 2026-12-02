@@ -34,6 +34,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Safe Windows database restore — 2026-12-02
+
+[Issue #28](https://github.com/shahoo-workspace/shahoo/issues/28), branch `codex/issue28-safe-restore`, starts at main `f27d9f79b913c4f63a2aa1ab90244227cd25de35`. Both #71/#69 are merged; that main passed all eight executable [CI jobs](https://github.com/shahoo-workspace/shahoo/actions/runs/46820896136) and [CodeQL](https://github.com/shahoo-workspace/shahoo/actions/runs/46820895016). #70 is closed; #23 remains open for owner-host acceptance. There are 16 open Issues and no duplicate restore PR at branch creation.
+
+The Windows restore candidate uses explicit destination matching, a protected independent dump, scratch restore/validation and transactional rename while retaining the original database. Ambiguous cutover fails closed; no automatic deletion/rollback of a possibly committed target. See the [controlled recovery procedure](docs/BACKUP_RESTORE_RUNBOOK.md#windows-controlled-database-recovery-issue-28). Local-real isolated PostgreSQL passed eleven scenarios plus independent snapshot recovery; Windows lifecycle is simulated locally and exact-head native CI remains pending. Keep #28 open for merge/native evidence and #16's owner-VPS rehearsal. Linux destructive restore is unchanged. Current approval does not authorize live restore, migration, credentials, owner-host operations or a new Production deployment. #36 remains excluded and #29/#33 closed.
+
 ## Authorized integration — 2026-12-02
 
 The owner approved merging [#71](https://github.com/shahoo-workspace/shahoo/pull/71), then [#69](https://github.com/shahoo-workspace/shahoo/pull/69), including their possible automatic Production deployments. #71 merged as `222125ea0035760c59d536f5730e6c22d39a914f`; its tree equals tested `20825ea`. #70 is closed after repository acceptance verification. Cross-spawn 7.1.2 and both native Windows regressions are retained in this integration alongside #69's actual virtual/S4U identity, ACL and recovery checks. Private Dependabot-alert state remains unverified (403).
