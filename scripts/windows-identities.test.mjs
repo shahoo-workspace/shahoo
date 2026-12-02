@@ -43,10 +43,10 @@ test("native CI exercises real service and all four task tokens", () => {
     "SHAHOO_Release_Expired_Holds",
     "SHAHOO_Daily_Database_Backup",
     "SHAHOO_Daily_Media_Backup",
-    "SHAHOO_Health_Monitor_5min",
   ]) {
     assert.match(host, new RegExp(`Invoke-ShahooTestTask "${name}"`));
   }
+  assert.match(host, /Test-ShahooMonitorTask/);
   const probe = read("test-identities");
   assert.match(probe, /Application identity isolation failed/);
   assert.match(probe, /Task registry isolation failed/);

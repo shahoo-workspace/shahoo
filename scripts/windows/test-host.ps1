@@ -2,6 +2,7 @@
 $ErrorActionPreference = "Stop"
 if ($env:GITHUB_ACTIONS -ne "true" -or ((Test-Path ".env") -or (Test-Path ".env.admin") -or (Test-Path ".env.monitor"))) { throw "A clean CI runner is required." }
 if (Test-Path ".env.tasks") { throw "Disposable runner must not contain task registration credentials." }
+& "$PSScriptRoot\test-monitor-evidence.ps1"
 $identityNames = @("ShahooWorker", "ShahooDbBackup", "ShahooMediaBackup", "ShahooMonitor")
 foreach ($name in $identityNames) { if (Get-LocalUser -Name $name -ErrorAction SilentlyContinue) { throw "Disposable runner must not contain SHAHOO task accounts." } }
 if (Test-Path "C:\shahoo-backups") { throw "Disposable runner must not contain SHAHOO backups." }
@@ -169,7 +170,7 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
     }
     Invoke-ShahooTestTask "SHAHOO_Daily_Database_Backup"
     Invoke-ShahooTestTask "SHAHOO_Daily_Media_Backup"
-    Invoke-ShahooTestTask "SHAHOO_Health_Monitor_5min"
+    Test-ShahooMonitorTask
     Test-ShahooTaskAccess
     & "$PSScriptRoot\backup-media.ps1" -BackupDir $backup
     $empty = Get-ChildItem "$backup\*.zip" | Select-Object -First 1

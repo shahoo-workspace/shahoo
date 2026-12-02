@@ -1,17 +1,21 @@
 # Dot-sourced only by the clean, disposable Windows CI test-host.ps1 harness.
-function Invoke-ShahooTestTask([string]$Name) {
+function Wait-ShahooTestTaskIdle([string]$Name) {
     foreach ($attempt in 1..90) {
         if ((Get-ScheduledTask -TaskName $Name).State -ne "Running") { break }
         Start-Sleep -Seconds 1
     }
     if ((Get-ScheduledTask -TaskName $Name).State -eq "Running") { throw "Previous task invocation did not drain." }
+}
+
+function Invoke-ShahooTestTask([string]$Name, [int[]]$AllowedResults = @(0)) {
+    Wait-ShahooTestTaskIdle $Name
     $previousRun = (Get-ScheduledTaskInfo -TaskName $Name).LastRunTime
     Start-ScheduledTask -TaskName $Name
     foreach ($attempt in 1..90) {
         Start-Sleep -Seconds 1
         $task = Get-ScheduledTask -TaskName $Name
         if ($task.State -ne "Running" -and (Get-ScheduledTaskInfo -TaskName $Name).LastRunTime -gt $previousRun) {
-            if ((Get-ScheduledTaskInfo -TaskName $Name).LastTaskResult -ne 0) { throw "Dedicated scheduled task failed: $Name" }
+            if ($AllowedResults -notcontains (Get-ScheduledTaskInfo -TaskName $Name).LastTaskResult) { throw "Dedicated scheduled task failed: $Name" }
             return
         }
     }
@@ -116,4 +120,32 @@ foreach ($file in (ConvertFrom-Json '__BACKUP_PATHS__')) {
         }
     } finally { Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue }
     Write-Host "Four actual S4U batch tokens: scoped secret access verified; admin/code/registry isolation passed."
+}
+
+# CI may itself have low disk space. Verify the unchanged 15% alarm instead of
+# claiming the disposable runner is a healthy release host. Every other fault fails.
+function Assert-ShahooMonitorEvidence([string[]]$Lines, [int]$ExitCode) {
+    if (-not @($Lines | Where-Object { $_ -match '\[OK\] Application readiness endpoint responded with HTTP 200\.$' }).Count) { throw "Monitor did not verify application readiness." }
+    foreach ($line in $Lines) {
+        if ($line -notmatch '^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] \[(OK|WARN|ALERT|SUCCESS)\] .+$') { throw "Unexpected/multiline monitor failure; not disk-only evidence." }
+    }
+    $alerts = @($Lines | Where-Object { $_ -match '\[(ALERT|WARN)\]' })
+    if ($ExitCode -eq 0) {
+        if ($alerts.Count -ne 0 -or -not @($Lines | Where-Object { $_ -match '\[SUCCESS\] All configured Windows host checks passed\.$' }).Count) { throw "Healthy monitor result lacks success evidence." }
+        return
+    }
+    if ($ExitCode -ne 1 -or $alerts.Count -ne 1) { throw "Unexpected monitor result or multiple failures." }
+    $match = [regex]::Match($alerts[0], '\[ALERT\] Disk C free space is low: ([0-9]+(?:\.[0-9]+)?)%\.$')
+    if (-not $match.Success -or [double]::Parse($match.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) -ge 15) { throw "Only the verified unchanged low-disk alarm is an expected CI condition." }
+}
+
+function Test-ShahooMonitorTask {
+    Wait-ShahooTestTaskIdle "SHAHOO_Health_Monitor_5min"
+    $path = "logs/monitor/health-monitor.log"
+    $before = @(Get-Content $path -ErrorAction SilentlyContinue).Count
+    Invoke-ShahooTestTask "SHAHOO_Health_Monitor_5min" -AllowedResults @(0,1)
+    $lines = @(Get-Content $path | Select-Object -Skip $before)
+    $result = (Get-ScheduledTaskInfo -TaskName "SHAHOO_Health_Monitor_5min").LastTaskResult
+    Assert-ShahooMonitorEvidence $lines $result
+    if ($result -eq 1) { Write-Host "Monitor correctly raised the unchanged low-disk alarm on this disposable runner; healthy-host/release acceptance is not established." }
 }
