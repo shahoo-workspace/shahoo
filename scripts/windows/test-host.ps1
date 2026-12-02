@@ -6,6 +6,8 @@ if (Test-Path ".env.tasks") { throw "Disposable runner must not contain task reg
 $identityNames = @("ShahooWorker", "ShahooDbBackup", "ShahooMediaBackup", "ShahooMonitor")
 foreach ($name in $identityNames) { if (Get-LocalUser -Name $name -ErrorAction SilentlyContinue) { throw "Disposable runner must not contain SHAHOO task accounts." } }
 if (Test-Path "C:\shahoo-backups") { throw "Disposable runner must not contain SHAHOO backups." }
+& node --test scripts/windows-spawn.test.mjs
+if ($LASTEXITCODE) { throw "Windows command-argument regression failed." }
 $taskNames = @("SHAHOO_Release_Expired_Holds", "SHAHOO_Daily_Database_Backup", "SHAHOO_Daily_Media_Backup", "SHAHOO_Health_Monitor_5min")
 if (Get-Service -Name ShahooStore, ShahooCaddy -ErrorAction SilentlyContinue) { throw "Disposable runner must not contain existing SHAHOO services." }
 foreach ($taskName in $taskNames) {
