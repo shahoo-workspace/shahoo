@@ -1,6 +1,6 @@
 # SHAHOO — Current issue index
 
-**Last reconciled:** 2026-12-02 (after PRs #66/#68 and acceptance closure of #24/#25; 16 open Issues)
+**Last reconciled:** 2026-12-02 (17 open Issues, including verified development-tool advisory #70)
 
 GitHub Issues are the sole live issue tracker. This file is only a compact navigation index; do not copy full descriptions, status discussions or test results here. Update the GitHub Issue and [Project Master Report](docs/PROJECT_MASTER_REPORT.md) when the release posture or verified evidence materially changes.
 
@@ -27,6 +27,8 @@ GitHub Issues are the sole live issue tracker. This file is only a compact navig
 - [#32 — Lower-priority hardening review](https://github.com/shahoo-workspace/shahoo/issues/32)
 - [#35 — DDoS, bot-abuse, WAF/edge protection and bounded Staging verification](https://github.com/shahoo-workspace/shahoo/issues/35)
 - [#36 — Repository licensing, third-party notices and asset-rights evidence](https://github.com/shahoo-workspace/shahoo/issues/36)
+
+- [#70 — Patch cross-spawn Windows command injection in development tooling](https://github.com/shahoo-workspace/shahoo/issues/70)
 
 ## Product knowledge integration
 

@@ -1,6 +1,8 @@
 # Disposable GitHub-hosted Windows runner only. Uses a dedicated local database and media directory.
 $ErrorActionPreference = "Stop"
 if ($env:GITHUB_ACTIONS -ne "true" -or ((Test-Path ".env") -or (Test-Path ".env.admin") -or (Test-Path ".env.monitor"))) { throw "A clean CI runner is required." }
+& node --test scripts/windows-spawn.test.mjs
+if ($LASTEXITCODE) { throw "Windows command-argument regression failed." }
 $taskNames = @("SHAHOO_Release_Expired_Holds", "SHAHOO_Daily_Database_Backup", "SHAHOO_Daily_Media_Backup", "SHAHOO_Health_Monitor_5min")
 if (Get-Service -Name ShahooStore, ShahooCaddy -ErrorAction SilentlyContinue) { throw "Disposable runner must not contain existing SHAHOO services." }
 foreach ($taskName in $taskNames) {
