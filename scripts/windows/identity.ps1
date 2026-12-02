@@ -151,8 +151,12 @@ function Register-ShahooLimitedTask {
     $plain = $null
     try {
         $plain = [PSCredential]::new($name, $secure).GetNetworkCredential().Password
-        $null = $scheduler.GetFolder("\").RegisterTaskDefinition($TaskName, 6, $definition, $name, $plain, 2, $null)
-    } catch { throw ("Dedicated S4U registration failed (HRESULT 0x{0:X8}); verify provisioning identity, credentials and policy. No privileged fallback." -f $_.Exception.HResult) }
+        $null = $scheduler.GetFolder("\").RegisterTaskDefinition($TaskName, $definition, 6, $name, $plain, 2, $null)
+    } catch {
+        $cause = $_.Exception
+        while ($cause.InnerException) { $cause = $cause.InnerException }
+        throw ("Dedicated S4U registration failed (HRESULT 0x{0:X8}); verify provisioning identity, credentials and policy. No privileged fallback." -f $cause.HResult)
+    }
     finally { $plain = $null; $secure.Dispose() }
     $principal = (Get-ScheduledTask -TaskName $TaskName).Principal
     $actual = if ($principal.UserId -like "S-1-*") { $principal.UserId } else { ([Security.Principal.NTAccount]::new($principal.UserId)).Translate([Security.Principal.SecurityIdentifier]).Value }
