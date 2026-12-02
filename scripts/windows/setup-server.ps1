@@ -26,7 +26,7 @@ $ProjectRoot = Resolve-Path (Join-Path $ScriptDir "..\..")
 . (Join-Path $ScriptDir "identity.ps1")
 function New-ShahooTaskPrincipal([string]$Account) {
     $sid = Get-ShahooTaskSid $Account
-    return (New-ScheduledTaskPrincipal -UserId $sid.Value -LogonType S4U -RunLevel Limited)
+    return (New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$Account" -LogonType S4U -RunLevel Limited)
 }
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "   آماده‌سازی خودکار Windows Server برای فروشگاه شاهو     " -ForegroundColor Green

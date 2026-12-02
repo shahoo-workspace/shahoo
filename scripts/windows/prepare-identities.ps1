@@ -53,6 +53,11 @@ foreach ($name in $accounts) {
         $password.Dispose()
     }
     $null = Get-ShahooTaskSid $name
+    $users = Get-LocalGroup -SID "S-1-5-32-545"
+    if (-not @(Get-LocalGroupMember -Group $users.Name | Where-Object { $_.SID -eq (Get-LocalUser -Name $name).SID }).Count) {
+        Add-LocalGroupMember -Group $users.Name -Member $name
+    }
+    Grant-ShahooBatchLogon $name
 }
 $app = (Get-ShahooServiceSid $AppService).Value
 $proxy = (Get-ShahooServiceSid $ProxyService).Value

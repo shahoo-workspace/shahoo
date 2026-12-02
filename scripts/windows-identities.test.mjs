@@ -11,6 +11,15 @@ test("host registrations cannot silently return to SYSTEM or elevated tasks", ()
   for (const role of ["ShahooWorker", "ShahooDbBackup", "ShahooMediaBackup", "ShahooMonitor"]) {
     assert.match(setup, new RegExp(`New-ShahooTaskPrincipal "${role}"`));
   }
+  for (const right of [
+    "SeBatchLogonRight",
+    "SeDenyInteractiveLogonRight",
+    "SeDenyRemoteInteractiveLogonRight",
+    "SeDenyNetworkLogonRight",
+  ]) {
+    assert.ok(read("identity").includes(right));
+  }
+  assert.match(read("prepare-identities"), /Grant-ShahooBatchLogon \$name/);
   for (const file of ["install-service", "install-caddy-service"]) {
     assert.match(read(file), /"ObjectName", "NT SERVICE\\\$ServiceName"/);
     assert.match(read(file), /Protect-ShahooServiceRegistry \$ServiceName/);

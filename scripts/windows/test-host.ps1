@@ -209,7 +209,15 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
     Remove-Item .env.admin -ErrorAction SilentlyContinue
     Remove-Item .env.monitor -ErrorAction SilentlyContinue
     Remove-Item .env.worker, .env.backup, .env.media -ErrorAction SilentlyContinue
-    foreach ($name in $identityNames) { Remove-LocalUser -Name $name -ErrorAction SilentlyContinue }
+    . "$PSScriptRoot\identity.ps1"
+    foreach ($name in $identityNames) {
+        $user = Get-LocalUser -Name $name -ErrorAction SilentlyContinue
+        if ($user) {
+            Initialize-ShahooLogonRights
+            [Shahoo.LogonRights]::Remove($user.SID.Value)
+            Remove-LocalUser -Name $name
+        }
+    }
     Remove-Item "C:\shahoo-backups" -Recurse -Force -ErrorAction SilentlyContinue
     if ($pgStopExit -eq 0) { Remove-Item -LiteralPath $root -Recurse -Force }
     else { throw "Disposable PostgreSQL cleanup failed." }

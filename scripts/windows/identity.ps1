@@ -56,3 +56,54 @@ function Assert-ShahooPlainTree([string]$Path) {
     if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Refusing a reparse point in the release/data tree." }
     if ($item.PSIsContainer) { foreach ($child in Get-ChildItem -LiteralPath $Path -Force) { Assert-ShahooPlainTree $child.FullName } }
 }
+
+function Initialize-ShahooLogonRights {
+    if ("Shahoo.LogonRights" -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+using System.Security.Principal;
+namespace Shahoo {
+    public static class LogonRights {
+        [StructLayout(LayoutKind.Sequential)] struct Attributes {
+            public uint Length; public IntPtr Root, Name; public uint Flags;
+            public IntPtr Descriptor, Quality;
+        }
+        [StructLayout(LayoutKind.Sequential)] struct UnicodeString {
+            public ushort Length, MaximumLength; public IntPtr Buffer;
+        }
+        [DllImport("advapi32.dll")] static extern uint LsaOpenPolicy(IntPtr system, ref Attributes attributes, uint access, out IntPtr handle);
+        [DllImport("advapi32.dll")] static extern uint LsaAddAccountRights(IntPtr handle, byte[] sid, UnicodeString[] rights, uint count);
+        [DllImport("advapi32.dll")] static extern uint LsaRemoveAccountRights(IntPtr handle, byte[] sid, [MarshalAs(UnmanagedType.U1)] bool all, IntPtr rights, uint count);
+        [DllImport("advapi32.dll")] static extern uint LsaClose(IntPtr handle);
+        [DllImport("advapi32.dll")] static extern uint LsaNtStatusToWinError(uint status);
+        static void Check(uint status) { if (status != 0) throw new Win32Exception((int)LsaNtStatusToWinError(status)); }
+        static void Apply(string value, bool remove) {
+            var sid = new SecurityIdentifier(value);
+            var bytes = new byte[sid.BinaryLength]; sid.GetBinaryForm(bytes, 0);
+            var attributes = new Attributes { Length = (uint)Marshal.SizeOf(typeof(Attributes)) };
+            IntPtr policy;
+            Check(LsaOpenPolicy(IntPtr.Zero, ref attributes, 0x810, out policy));
+            try {
+                if (remove) { var status = LsaRemoveAccountRights(policy, bytes, true, IntPtr.Zero, 0); if (status != 0xC0000034) Check(status); return; }
+                // Add only to this dedicated account; never replace group/domain policy.
+                foreach (var name in new[] { "SeBatchLogonRight", "SeDenyInteractiveLogonRight", "SeDenyRemoteInteractiveLogonRight", "SeDenyNetworkLogonRight" }) {
+                    var right = new UnicodeString { Buffer = Marshal.StringToHGlobalUni(name), Length = (ushort)(name.Length * 2), MaximumLength = (ushort)((name.Length + 1) * 2) };
+                    try { Check(LsaAddAccountRights(policy, bytes, new[] { right }, 1)); }
+                    finally { Marshal.FreeHGlobal(right.Buffer); }
+                }
+            } finally { LsaClose(policy); }
+        }
+        public static void Grant(string sid) { Apply(sid, false); }
+        public static void Remove(string sid) { Apply(sid, true); }
+    }
+}
+'@
+}
+
+function Grant-ShahooBatchLogon([string]$Name) {
+    $sid = Get-ShahooTaskSid $Name
+    Initialize-ShahooLogonRights
+    [Shahoo.LogonRights]::Grant($sid.Value)
+}

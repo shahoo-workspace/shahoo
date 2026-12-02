@@ -105,7 +105,7 @@ foreach ($file in (ConvertFrom-Json '__BACKUP_PATHS__')) {
             $sid = (Get-ShahooTaskSid $spec[1]).Value
             try {
                 $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -File `"$probe`" -Role $($spec[0]) -Config $($spec[2])"
-                $principal = New-ScheduledTaskPrincipal -UserId $sid -LogonType S4U -RunLevel Limited
+                $principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$($spec[1])" -LogonType S4U -RunLevel Limited
                 Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Force | Out-Null
                 Invoke-ShahooTestTask $taskName
                 if ((Get-Content -Raw $output) -ne $sid) { throw "Task token SID mismatch." }
