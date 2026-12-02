@@ -2,7 +2,7 @@
 param(
     [string]$BackupDir = "C:\shahoo-backups\database",
     [int]$RetentionDays = 30,
-    [string]$EnvFile = ".env"
+    [string]$EnvFile = ".env.admin"
 )
 $ErrorActionPreference = "Stop"
 if ($RetentionDays -lt 1) { throw "RetentionDays must be at least 1." }
@@ -18,18 +18,7 @@ function Write-Log([string]$Message, [string]$Level = "INFO") {
     Write-Host $line
     Add-Content -Path $LogFile -Value $line
 }
-function Read-EnvFile([string]$Path) {
-    $values = @{}
-    if (Test-Path $Path) {
-        foreach ($raw in Get-Content $Path) {
-            $line = $raw.Trim()
-            if ($line -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
-                $values[$matches[1]] = $matches[2].Trim().Trim('"').Trim("'")
-            }
-        }
-    }
-    return $values
-}
+. (Join-Path $ScriptDir "runtime-env.ps1")
 function Resolve-DbConfig($Values) {
     $config = @{
         User = $(if ($Values["POSTGRES_USER"]) { $Values["POSTGRES_USER"] } else { "shahoo_app" })
@@ -58,7 +47,7 @@ if (-not $PgDump) { $candidate = "C:\Program Files\PostgreSQL\16\bin\pg_dump.exe
 if (-not $PgRestore) { $candidate = "C:\Program Files\PostgreSQL\16\bin\pg_restore.exe"; if (Test-Path $candidate) { $PgRestore = $candidate } }
 if (-not $PgDump -or -not $PgRestore) { throw "pg_dump.exe and pg_restore.exe for PostgreSQL 16 must be installed or added to PATH." }
 
-$envValues = Read-EnvFile (Join-Path $ProjectRoot $EnvFile)
+$envValues = Read-ShahooAdminEnv (Join-Path $ProjectRoot $EnvFile)
 $db = Resolve-DbConfig $envValues
 if (-not $db.Password) { throw "Database password is missing from the configured environment." }
 

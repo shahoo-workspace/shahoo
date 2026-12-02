@@ -5,7 +5,7 @@ param(
     [string]$TelegramBotToken = "",
     [string]$TelegramChatId = "",
     [string]$BaleWebhookUrl = "",
-    [string]$EnvFile = ".env"
+    [string]$EnvFile = ".env.monitor"
 )
 $ErrorActionPreference = "Continue"
 
@@ -20,16 +20,8 @@ function Log-Health([string]$Message, [string]$Status = "OK") {
     Write-Host $line
     Add-Content -Path $LogFile -Value $line
 }
-$envValues = @{}
-$envPath = Join-Path $ProjectRoot $EnvFile
-if (Test-Path $envPath) {
-    foreach ($raw in Get-Content $envPath) {
-        $line = $raw.Trim()
-        if ($line -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
-            $envValues[$matches[1]] = $matches[2].Trim().Trim('"').Trim("'")
-        }
-    }
-}
+. (Join-Path $ScriptDir "runtime-env.ps1")
+$envValues = Read-ShahooMonitorEnv (Join-Path $ProjectRoot $EnvFile)
 if (-not $TelegramBotToken) { $TelegramBotToken = $envValues["TELEGRAM_BOT_TOKEN"] }
 if (-not $TelegramChatId) { $TelegramChatId = $envValues["TELEGRAM_CHAT_ID"] }
 if (-not $BaleWebhookUrl) { $BaleWebhookUrl = $envValues["BALE_WEBHOOK_URL"] }

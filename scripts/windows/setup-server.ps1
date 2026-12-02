@@ -59,19 +59,19 @@ if ($CreateScheduledTasks -and $isAdmin) {
     $MediaBackupScript = Join-Path $ScriptDir "backup-media.ps1"
 
     # تسک بکاپ شبانه ساعت ۰۳:۰۰ بامداد
-    $backupAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$BackupScript`""
+    $backupAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$BackupScript`" -EnvFile .env.admin"
     $backupTrigger = New-ScheduledTaskTrigger -Daily -At "03:00AM"
     Register-ScheduledTask -TaskName "SHAHOO_Daily_Database_Backup" -Action $backupAction -Trigger $backupTrigger -Description "بکاپ‌گیری خودکار شبانه دیتابیس شاهو" -User "SYSTEM" -Force | Out-Null
     Write-Host "تسک زمان‌بندی‌شده بکاپ دیتابیس (SHAHOO_Daily_Database_Backup) ثبت شد." -ForegroundColor Green
 
     # تسک بکاپ رسانه ساعت ۰۴:۰۰ بامداد
-    $mediaAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$MediaBackupScript`""
+    $mediaAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$MediaBackupScript`" -EnvFile .env"
     $mediaTrigger = New-ScheduledTaskTrigger -Daily -At "04:00AM"
     Register-ScheduledTask -TaskName "SHAHOO_Daily_Media_Backup" -Action $mediaAction -Trigger $mediaTrigger -Description "بکاپ‌گیری روزانه فایل‌های رسانه شاهو" -User "SYSTEM" -Force | Out-Null
     Write-Host "تسک بکاپ رسانه (SHAHOO_Daily_Media_Backup) ثبت شد." -ForegroundColor Green
 
     # تسک مانیتورینگ سلامت هر ۵ دقیقه
-    $monitorAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$MonitorScript`""
+    $monitorAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$MonitorScript`" -EnvFile .env.monitor"
     $monitorTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
     Register-ScheduledTask -TaskName "SHAHOO_Health_Monitor_5min" -Action $monitorAction -Trigger $monitorTrigger -Description "پایش پیوسته سلامت سایت و منابع سرور ویندوز" -User "SYSTEM" -Force | Out-Null
     Write-Host "تسک زمان‌بندی‌شده پایش سلامت ۵ دقیقه‌ای (SHAHOO_Health_Monitor_5min) با موفقیت ثبت شد." -ForegroundColor Green
