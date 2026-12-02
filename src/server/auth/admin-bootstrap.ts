@@ -2,7 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { adminUserRoles, adminUsers } from "../db/schema";
 import type { AppDatabase } from "../db/client";
 import { writeAudit } from "./audit";
-import { isSecretHash } from "./crypto";
+import { isAdminPasswordHash } from "./admin-password.mjs";
 import { maskIdentifier, normalizeIranMobile } from "./mobile";
 
 /**
@@ -16,7 +16,7 @@ import { maskIdentifier, normalizeIranMobile } from "./mobile";
 export async function ensureAdminFromEnv(db: AppDatabase): Promise<void> {
   const email = process.env.SHAHOO_ADMIN_EMAIL?.trim().toLowerCase() ?? "";
   const passwordHash = process.env.SHAHOO_ADMIN_PASSWORD_HASH?.trim() ?? "";
-  if (!email.includes("@") || email.length > 120 || !isSecretHash(passwordHash)) return;
+  if (!email.includes("@") || email.length > 120 || !isAdminPasswordHash(passwordHash)) return;
 
   const fullName = (process.env.SHAHOO_ADMIN_NAME?.trim() || "مدیر شاهو").slice(0, 80);
   const mobile = process.env.SHAHOO_ADMIN_MOBILE ? normalizeIranMobile(process.env.SHAHOO_ADMIN_MOBILE) : null;

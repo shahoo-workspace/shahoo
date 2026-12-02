@@ -1,6 +1,21 @@
 # SHAHOO media storage
 
-Media files use the `ObjectStorage` contract in `src/server/media/disk.ts`. Database rows store a provider-qualified key (`local:<filename>` or `s3:<filename>`); the public media route resolves the key through the currently configured adapter. Keep the database and object-store bucket backed up together.
+Media files use the `ObjectStorage` contract in `src/server/media/disk.ts`. Database rows store a provider-qualified key (`local:<filename>` or `s3:<filename>`); the public media route resolves reads through the recorded provider using the existing adapters. `STORAGE_PROVIDER` still selects new uploads. Invalid current configuration fails closed; old local reads in Production still require `ALLOW_LOCAL_STORAGE=true`. A missing object or provider error never falls back to another store, even when it contains the same filename. Keep the database and object-store bucket backed up together.
+
+## Controlled provider switch and rollback — Issue #80, 2026-12-02
+
+This source correction routes reads; it does not copy files, change database pointers or prove live backend availability. Keep both database metadata and objects recoverable. Existing soft-deletion checks, MIME/nosniff headers and one-hour public cache remain. Retirement/cleanup retains exact selected-adapter ownership checks; mismatched-provider cleanup stays pending rather than deleting another store's object.
+
+Operator procedure (requires separately authorized access; not executed by this agent):
+
+1. Inventory live provider-qualified keys and pending cleanup privately; take paired database/object snapshots and validate a recovery path. Retain the original durable local directory or S3 configuration/permissions. Never include credentials/customer metadata in evidence.
+2. Copy to the intended destination without deleting originals. Verify object counts, byte integrity and expected MIME/access using synthetic canaries, then inspect representative authorized assets. Do not infer integrity from an HTTP 200 alone. Keep migration tooling separate from the public route.
+3. Switch new uploads independently. Until old keys are deliberately migrated, the old backend must remain reachable by every serving instance. A Vercel/serverless process cannot read an old VPS disk merely because the key says `local:`; copy and verify those objects and update their pointers through an authorized controlled migration before moving serving hosts. Do not enable local disk on ephemeral hosts.
+4. If moving existing objects, update each pointer conditionally against its expected original key only after destination verification; preserve a private reversible mapping and prevent competing upload/retirement writes from invalidating it. Do not bulk-strip/replace provider prefixes or invent a new migration script as a shortcut. This PR makes no schema or metadata migration.
+5. Canary reads, uploads and authorized retirement separately, accounting for the existing one-hour cache. Retain originals and old configuration through the agreed observation/rollback period and until no live old keys or unresolved cleanup remain. No automatic purge or deletion is authorized here.
+6. Roll back upload selection and only those pointers whose original objects/configuration were revalidated. Stop on uncertainty; do not serve a same-name object from a different provider. Keep backups/originals until operator acceptance and explicit deletion approval.
+
+**Namespace limit:** `s3:<filename>` does not encode endpoint, bucket or prefix, and `local:<filename>` does not encode directory/host. Changing these settings in place changes where all keys of that provider resolve. The resolver cannot bridge two S3 namespaces or two local roots; retain the old namespace until a separately planned copy/verification/cutover is complete. These source tests are local simulated transport/PGlite evidence, not a physical storage migration or hosted acceptance.
 
 ## Development / self-hosted local disk
 

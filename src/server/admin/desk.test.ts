@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test, { before } from "node:test";
 import { fileURLToPath } from "node:url";
 import { requestHandler } from "@tanstack/react-start/server";
 import { eq } from "drizzle-orm";
 import { updateCustomerProfile } from "../auth/customer.ts";
-import { hashSessionToken } from "../auth/crypto.ts";
+import { hashSecret, hashSessionToken } from "../auth/crypto.ts";
 import { ADMIN_COOKIE, CUSTOMER_COOKIE } from "../auth/cookies.ts";
 import { adjustInventory } from "../catalog/admin.ts";
 import { loadOrder } from "../commerce/orders.ts";
@@ -25,6 +26,7 @@ import {
   customers,
   inventory,
   inventoryLogs,
+  mediaAssets,
   opsDiagnostics,
   paymentAttempts,
   payments,
@@ -38,6 +40,12 @@ import { loadAdminOrders, loadCustomer, loadCustomers, loadInventoryDesk, loadRe
 
 import { paymentReconciliationQueue, recordPaymentReconciliationAlerts, RECONCILIATION_AGE_MS } from "../payments/reconciliation.ts";
 import { handlePayPingCallback, retryPayPingSettlementForAdmin } from "../payments/payping-lifecycle.ts";
+
+import { LocalDiskStorage } from "../media/disk.ts";
+import { Route as MediaRoute } from "../../routes/media.file.$assetId.ts";
+
+import { hashAdminPassword } from "../auth/admin-password.mjs";
+import { loginAdmin } from "../auth/admin.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const tokens = {
@@ -495,4 +503,61 @@ test("maintenance ages a fresh case once, skips resolved cases and recognizes st
     assert.equal((await paymentReconciliationQueue(db, id, 1, now)).rows.length > 0, expected, state);
   }
   assert.equal(await recordPaymentReconciliationAlerts(db, now + RECONCILIATION_AGE_MS * 2), 0);
+});
+
+
+test("media GET honors the recorded provider across upload-provider switches and never crosses stores on miss/error", async () => {
+  const handlers = MediaRoute.options.server?.handlers; assert.ok(handlers && typeof handlers === "object");
+  const get = handlers.GET; assert.ok(typeof get === "function");
+  const dir = mkdtempSync(join(tmpdir(), "shahoo-provider-read-"));
+  const name = "med-11111111-switch.png";
+  const localId = "med-switch-local-asset"; const s3Id = "med-switch-s3-asset";
+  const names = ["NODE_ENV", "STORAGE_PROVIDER", "ALLOW_LOCAL_STORAGE", "STORAGE_LOCAL_DIR", "STORAGE_S3_ENDPOINT", "STORAGE_S3_BUCKET", "STORAGE_S3_REGION", "STORAGE_S3_ACCESS_KEY_ID", "STORAGE_S3_SECRET_ACCESS_KEY", "STORAGE_S3_PREFIX"];
+  const prior = Object.fromEntries(names.map((key) => [key, process.env[key]])); const oldFetch = globalThis.fetch;
+  let responseStatus = 200; let calls = 0;
+  try {
+    Object.assign(process.env, { NODE_ENV: "production", STORAGE_PROVIDER: "s3", ALLOW_LOCAL_STORAGE: "true", STORAGE_LOCAL_DIR: dir,
+      STORAGE_S3_ENDPOINT: "https://objects.example.test", STORAGE_S3_BUCKET: "fixture", STORAGE_S3_REGION: "auto", STORAGE_S3_ACCESS_KEY_ID: "synthetic-only", STORAGE_S3_SECRET_ACCESS_KEY: "synthetic-only", STORAGE_S3_PREFIX: "media" });
+    const local = new LocalDiskStorage(dir); await local.put(name, new Uint8Array([1]));
+    globalThis.fetch = (async (url, init) => { calls += 1; assert.equal(String(url), `https://objects.example.test/fixture/media/${name}`); assert.equal(init?.method, "GET"); return responseStatus === 200 ? new Response(new Uint8Array([2])) : new Response(null, { status: responseStatus }); }) as typeof fetch;
+    await db.insert(mediaAssets).values([
+      { id: localId, filename: name, mimeType: "image/png", byteSize: 1, storageKey: `local:${name}`, publicUrl: `/media/file/${localId}` },
+      { id: s3Id, filename: name, mimeType: "image/png", byteSize: 1, storageKey: `s3:${name}`, publicUrl: `/media/file/${s3Id}` },
+    ]);
+    const read = async (id: string) => await get({ params: { assetId: id } } as Parameters<typeof get>[0]) as Response;
+    const first = await read(localId); assert.equal(first.status, 200); assert.deepEqual([...new Uint8Array(await first.arrayBuffer())], [1], "local record must not return same-named S3 bytes");
+    assert.equal(calls, 0, "local record must not contact the selected S3 upload provider");
+    process.env.STORAGE_PROVIDER = "local";
+    const second = await read(s3Id); assert.equal(second.status, 200); assert.deepEqual([...new Uint8Array(await second.arrayBuffer())], [2], "S3 record must not return same-named local bytes");
+    responseStatus = 404; assert.equal((await read(s3Id)).status, 404, "no local fallback on S3 miss");
+    responseStatus = 502; assert.equal((await read(s3Id)).status, 503, "no local fallback on S3 error");
+    process.env.STORAGE_PROVIDER = "s3";
+    await local.remove(name);
+    const before = calls;
+    assert.equal((await read(localId)).status, 404, "no S3 fallback on local missing object");
+    assert.equal(calls, before);
+    await db.update(mediaAssets).set({ deletedAt: new Date() }).where(eq(mediaAssets.id, localId));
+    assert.equal((await read(localId)).status, 404); assert.equal(calls, before, "retired asset remains unavailable without provider access");
+  } finally {
+    globalThis.fetch = oldFetch;
+    for (const key of names) { if (prior[key] === undefined) delete process.env[key]; else process.env[key] = prior[key]; }
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("legacy and versioned admin login preserve stored credentials; wrong/disabled users receive no new session", async () => {
+  const secret = "synthetic-admin-login-only";
+  for (const version of ["legacy", "current"]) {
+    const id = `password-${version}`; const email = `${id}@example.test`;
+    const stored = version === "legacy" ? hashSecret(secret) : await hashAdminPassword(secret);
+    await db.insert(adminUsers).values({ id, email, fullName: "Synthetic password test", passwordHash: stored, status: "active" });
+    const wrong = await inRequest(() => loginAdmin(email, "wrong-synthetic-password")); assert.equal(wrong.ok, false);
+    assert.equal((await db.select().from(adminSessions).where(eq(adminSessions.adminUserId, id))).length, 0);
+    const right = await inRequest(() => loginAdmin(email, secret)); assert.equal(right.ok, true);
+    assert.equal((await db.select().from(adminSessions).where(eq(adminSessions.adminUserId, id))).length, 1);
+    const [unchanged] = await db.select().from(adminUsers).where(eq(adminUsers.id, id)); assert.equal(unchanged.passwordHash, stored);
+    await db.update(adminUsers).set({ status: "disabled" }).where(eq(adminUsers.id, id));
+    const disabled = await inRequest(() => loginAdmin(email, secret)); assert.equal(disabled.ok, false);
+    assert.equal((await db.select().from(adminSessions).where(eq(adminSessions.adminUserId, id))).length, 1);
+  }
 });

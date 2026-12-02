@@ -1,7 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { LocalDiskStorage, S3ObjectStorage, objectNameForStorageKey, openStorage } from "./disk.ts";
+import { LocalDiskStorage, S3ObjectStorage, objectNameForStorageKey, openStorage, openStorageForKey } from "./disk.ts";
 
 const config = {
   endpoint: new URL("https://objects.example.test/storage"),
@@ -164,4 +164,28 @@ test("S3 GET deadline remains active while consuming the response body", async (
   const pending = new S3ObjectStorage(config).read("med-12345678-abcd.jpg");
   controller.abort(new DOMException("Synthetic body deadline", "TimeoutError"));
   await assert.rejects(() => pending, { name: "TimeoutError" });
+});
+
+test("recorded-provider resolution preserves upload selection and fails closed on invalid or unavailable configuration", () => {
+  const env = {
+    NODE_ENV: "production", STORAGE_PROVIDER: "s3", ALLOW_LOCAL_STORAGE: "true",
+    STORAGE_LOCAL_DIR: "/synthetic-local-media", STORAGE_S3_ENDPOINT: "https://objects.example.test",
+    STORAGE_S3_BUCKET: "fixture", STORAGE_S3_REGION: "auto", STORAGE_S3_ACCESS_KEY_ID: "synthetic-only",
+    STORAGE_S3_SECRET_ACCESS_KEY: "synthetic-only",
+  };
+  const name = "med-12345678-abcd.jpg";
+  assert.ok(openStorageForKey(`local:${name}`, env) instanceof LocalDiskStorage);
+  assert.ok(openStorageForKey(`s3:${name}`, env) instanceof S3ObjectStorage);
+  assert.ok(openStorage(env) instanceof S3ObjectStorage);
+  assert.equal(env.STORAGE_PROVIDER, "s3");
+  const local = { ...env, STORAGE_PROVIDER: "local" };
+  assert.ok(openStorageForKey(`s3:${name}`, local) instanceof S3ObjectStorage);
+  assert.ok(openStorage(local) instanceof LocalDiskStorage);
+  assert.equal(openStorageForKey(`local:${name}`, { ...env, ALLOW_LOCAL_STORAGE: "false" }), null);
+  assert.equal(openStorageForKey(`s3:${name}`, { ...local, STORAGE_S3_BUCKET: "" }), null);
+  assert.equal(openStorageForKey(`local:${name}`, { ...env, STORAGE_S3_BUCKET: "" }), null);
+  assert.equal(openStorageForKey(`local:${name}`, { ...env, STORAGE_PROVIDER: "unknown" }), null);
+  for (const key of [name, `foreign:${name}`, "local:../escape.jpg", `local:${name}:extra`]) {
+    assert.equal(openStorageForKey(key, env), null);
+  }
 });

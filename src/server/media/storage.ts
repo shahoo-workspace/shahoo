@@ -14,6 +14,7 @@ export {
   localObjectName,
   objectNameForStorageKey,
   openStorage,
+  openStorageForKey,
   type ObjectStorage,
 } from "./disk.ts";
 
