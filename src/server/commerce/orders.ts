@@ -11,6 +11,7 @@ import { orderEvents, orderItems, orders, paymentAttempts } from "../db/schema";
 import { releaseExpiredHolds, timeValue } from "./holds";
 import { orderStatusLabel, paymentStatusLabel } from "./pricing";
 import { canSettlePaidCancel, manualNextStatuses, onlineReturnsEnabled } from "@/lib/order-flow";
+import { payPingConfigured, payPingOrderPayable, payPingAttemptCanResume, payPingAttemptBlocksNew } from "../payments/payping";
 import { latestShipment } from "./fulfillment";
 
 export async function customerOrderSummaries(db: AppDatabase, customerId: string): Promise<OrderSummary[]> {
@@ -64,20 +65,14 @@ export async function loadOrder(publicCode: string): Promise<OrderView | null> {
   ]);
   const hold = timeValue(order.stockHoldUntil);
   const shipment = await latestShipment(db, order.id);
-  const paymentRecovery = staff || canManagePayments
-    ? await db.select({
-        id: paymentAttempts.id,
-        provider: paymentAttempts.provider,
-        state: paymentAttempts.state,
-        amountIrr: paymentAttempts.amountIrr,
-        reconciliationRequired: paymentAttempts.reconciliationRequired,
-        settlementError: paymentAttempts.settlementError,
-        verificationPaymentRefId: paymentAttempts.verificationPaymentRefId,
-        providerReferenceId: paymentAttempts.providerReferenceId,
-        verifiedAt: paymentAttempts.verifiedAt,
-        createdAt: paymentAttempts.createdAt,
-      }).from(paymentAttempts).where(eq(paymentAttempts.orderId, order.id)).orderBy(desc(paymentAttempts.createdAt))
+  const attempts = staff || canManagePayments || owns
+    ? await db.select().from(paymentAttempts).where(eq(paymentAttempts.orderId, order.id)).orderBy(desc(paymentAttempts.createdAt))
     : [];
+  const blockers = attempts.filter(payPingAttemptBlocksNew);
+  const customerPayment = owns && payPingConfigured(process.env) && payPingOrderPayable(order)
+    ? { orderId: order.id, mode: blockers.length === 0 ? "start" as const : blockers.length === 1 && payPingAttemptCanResume(blockers[0], order.totalIrr) ? "resume" as const : "blocked" as const }
+    : undefined;
+  const paymentRecovery = staff || canManagePayments ? attempts : [];
   const paid = order.paymentStatus === "verified" || order.paymentStatus === "refund_recorded" || order.paymentStatus === "partial_refund_recorded";
   return {
     publicCode: order.publicCode,
@@ -127,6 +122,7 @@ export async function loadOrder(publicCode: string): Promise<OrderView | null> {
       createdAtLabel: formatFaDate(event.createdAt),
     })),
     canCancel: Boolean(admin?.permissions.includes("orders.write") && order.status === "awaiting_payment"),
+    customerPayment,
     canManagePayments,
     paymentRecovery: paymentRecovery.map((attempt) => ({
       id: attempt.id,
