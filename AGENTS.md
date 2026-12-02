@@ -4,10 +4,11 @@ These rules apply to human contributors and AI coding agents (Claude, Codex, Gro
 
 ## 1. Mandatory reading
 
-1. [Project Master Report](docs/PROJECT_MASTER_REPORT.md) — single consolidated project history, implemented features, verification evidence, security review and current release status.
+1. [Project Master Report](docs/PROJECT_MASTER_REPORT.md) — executive/current snapshot and relevant topic only; consolidated project history, verification and release evidence.
 2. [Project Handoff](PROJECT_HANDOFF.md) — fast-start instructions and current repository boundaries.
-3. [GitHub Issues](https://github.com/shahoo-workspace/shahoo/issues) — source of truth for active tasks, ownership, discussion and acceptance criteria.
-4. [Documentation map](docs/README.md) — current technical runbooks and retained historical archive.
+3. [Project Memory](docs/MEMORY.md) — current checkpoint, attributed owner/agent decisions, active workflow and roadmap; read the current checkpoint and relevant entries.
+4. [GitHub Issues](https://github.com/shahoo-workspace/shahoo/issues) — source of truth for active tasks, ownership, discussion and acceptance criteria.
+5. [Documentation map](docs/README.md) — current technical runbooks and retained historical archive.
 
 Do not use archived Batch reports as current status instructions. They exist only for phase-specific historical context.
 
@@ -63,7 +64,7 @@ Never claim a test passed unless it ran on the identified source snapshot. Do no
 
 - Read the relevant open Issue first; check for duplicates and dependencies.
 - Create a feature branch from the latest `main`; do not commit directly to `main`.
-- Make one focused PR with summary, risk, linked Issues, checks actually executed and checks deferred.
+- Prepare one focused, review-ready PR per coherent batch, with scope, risk, all linked Issues, checks actually executed and checks deferred. Use the title/label/batching policy below; do not open a PR for every tiny edit.
 - Update the relevant Issue with source paths, evidence and remaining limitations. Close it only after acceptance criteria are met.
 - Update [docs/PROJECT_MASTER_REPORT.md](docs/PROJECT_MASTER_REPORT.md) when a meaningful implementation, test, release or security fact changes. Do not create another Batch status/handoff document for each iteration.
 - Keep `PROJECT_HANDOFF.md` short and current. Technical details belong in focused runbooks; historical Batch files belong in `docs/archive/`.
@@ -71,8 +72,8 @@ Never claim a test passed unless it ran on the identified source snapshot. Do no
 
 ## 7. Reporting and documentation discipline
 
-- **Do not create new report files, batch reports, status snapshots, handoff documents, audit summaries or duplicate issue registers.** Extend the existing files in place.
-- The canonical current engineering/security/release record is `docs/PROJECT_MASTER_REPORT.md`; the canonical task tracker is GitHub Issues.
+- **Do not create new report files, batch reports, status snapshots, handoff documents, audit summaries or duplicate issue registers.** Extend existing files in place. The owner explicitly authorized the single exception [docs/MEMORY.md](docs/MEMORY.md) on 2026-12-02; this is an attributed continuity ledger, not permission to create more memory/report files.
+- The canonical current engineering/security/release record is `docs/PROJECT_MASTER_REPORT.md`; the canonical task tracker is GitHub Issues. `docs/MEMORY.md` records attributed requests/decisions/workflow checkpoints and links those sources; it must not become a second Issue database or replace evidence in the master report. `DECISIONS.md` retains existing engineering decisions.
 - Update `REMAINING_ISSUES.md` only as a compact index of GitHub Issues, never as a second issue database.
 - Update `PROJECT_HANDOFF.md` only when the next agent's starting state or safety boundary changes; keep it concise.
 - Update the relevant existing focused runbook (for example `docs/SECURITY_HARDENING.md` or `docs/RELEASE_CHECKLIST.md`) when operational instructions change.
@@ -101,7 +102,7 @@ Never claim a test passed unless it ran on the identified source snapshot. Do no
 
 - Prefer work in the agent's own local/sandbox environment: inspect only relevant files, reproduce the issue locally, run focused tests, typecheck/lint/build as proportionate, and use disposable local databases/fixtures where possible.
 - Avoid unnecessary remote operations: no deployment merely to see whether a change worked, no repeated or speculative Vercel deployments, no unnecessary manual GitHub Actions runs, no duplicate PRs/branches, no repeated push cycles, and no noisy comments or status commits.
-- Batch coherent code, tests and documentation changes into a reviewable checkpoint. Push when the work is ready for meaningful review rather than after every small edit. A PR should normally represent one coherent task and link its Issue.
+- Batch coherent code, tests and documentation changes into a reviewable checkpoint. Push when the work is ready for meaningful review rather than after every small edit. A PR should represent one coherent workstream and link every covered Issue; several related Issues may share a verified batch. Do not mix unrelated work merely to reach a numerical target.
 - Use Vercel Preview or another hosted deployment only when hosted runtime, routing, environment integration or browser behavior cannot be adequately verified locally. Do not create a deployment for documentation-only changes or simple static checks unless the repository platform automatically requires one and the owner-approved workflow cannot be avoided.
 - Prefer targeted local tests first, then one appropriate CI run at the PR checkpoint. Do not manually rerun a workflow that is already running or has adequate evidence. Do not weaken, skip, spoof or bypass required tests/status checks to save quota.
 - Never change workflow triggers, deployment settings, branch protections or provider configuration merely to reduce usage without a separately scoped Issue and owner approval. Quota savings never justify weakening release/security gates.
@@ -113,11 +114,30 @@ Never claim a test passed unless it ran on the identified source snapshot. Do no
 - A replacement agent must not read the whole repository as an onboarding ritual. Use this progressive path and stop when enough context is established:
   1. Read this file (AGENTS.md) for rules.
   2. Read PROJECT_HANDOFF.md for the compact project map, current boundaries and next action.
-  3. Read only the executive summary/current snapshot and the relevant topic section of docs/PROJECT_MASTER_REPORT.md; do not read the entire report by default.
-  4. Use docs/README.md as an index only when a focused runbook is needed.
-  5. Read the specific active GitHub Issue, linked PR and only the relevant source files, tests, schemas and scripts needed for that task.
+  3. Read docs/MEMORY.md current checkpoint, actor identities, latest relevant decisions and roadmap; add your own actor identity and active task before implementation.
+  4. Read only the executive summary/current snapshot and the relevant topic section of docs/PROJECT_MASTER_REPORT.md; do not read the entire report by default.
+  5. Use docs/README.md as an index only when a focused runbook is needed.
+  6. Read the specific active GitHub Issue, linked PR and only the relevant source files, tests, schemas and scripts needed for that task.
 - Never bulk-read docs/archive, old Batch reports, every route, every source file or every test unless the task explicitly requires a repository-wide audit. Use search, import/route tracing and targeted inspection to expand scope only when evidence requires it.
-- For a ZIP-only handoff, begin with AGENTS.md, PROJECT_HANDOFF.md, docs/PROJECT_MASTER_REPORT.md (relevant sections only), docs/README.md and package.json. Then inspect a concise file tree and task-specific paths. Do not unzip-and-read every file. If GitHub is unavailable, record that Issues/PR state could not be verified rather than inventing it.
+- For a ZIP-only handoff, begin with AGENTS.md, PROJECT_HANDOFF.md, docs/MEMORY.md, docs/PROJECT_MASTER_REPORT.md (relevant sections only), docs/README.md and package.json. Then inspect a concise file tree and task-specific paths. Do not unzip-and-read every file. If GitHub is unavailable, record that Issues/PR state could not be verified rather than inventing it.
 - Before coding, provide a short startup snapshot: supplied branch/commit, task Issue and acceptance criteria, relevant architecture/files, tests available, known blockers and any facts that remain unverified. Then move directly into the scoped work; do not ask the owner to restate information already in these documents.
 - Preserve continuity by updating the existing Issue, this AGENTS.md only when contributor rules change, PROJECT_HANDOFF.md when the next agent's starting point/boundaries change, and the Project Master Report when implementation or verification facts materially change. Never create a new handoff/report for each agent switch.
 - The handoff system and this policy are tracked in [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47).
+
+
+## 9. Attributed project memory — owner directive, 2026-12-02
+
+- Read and update [docs/MEMORY.md](docs/MEMORY.md) throughout work, not only at final handoff. Record every new owner request, public project decision, roadmap, new work item and meaningful progress/outcome checkpoint from this point forward. Link the matching Issue/PR rather than duplicate its body.
+- Identify the **requester**, **decision maker** and **executor** separately. Give each human/agent a stable actor ID. Record the agent/tool name, model/version and reasoning setting only with their source and verification status. If the exact model/mode is not exposed, write `not independently verifiable`; preserve an owner-supplied label as owner-reported, never invent identity from a guess, UI wording or Git author account. Replacement agents add their own actor row.
+- Each entry needs UTC recorded time, actor references, request/decision/action, brief public rationale, Issue/branch/PR or evidence links, status at that checkpoint, next step and blocker. Distinguish planned, in progress, executed, verified, merged, externally blocked and superseded; never claim an outcome before it happens. Record failed checks as well as successful ones, with their actual source revision/environment.
+- Update at task start, material decisions/scope changes, implementation/check results, publication/review/merge/acceptance and pause/handoff. Edit locally as work progresses and commit memory with the same coherent work batch. Do not create a commit/PR for every tool call, keystroke or status change. After publication, immediately record new merge/check evidence in the linked Issue/PR and fold the memory update into the next coherent source checkpoint instead of creating a status-only PR. Memory timestamps are snapshots; GitHub remains authoritative for live state.
+- Keep the current checkpoint/next action easy to find. Preserve history and attribution; mark changed decisions explicitly superseded or corrected with evidence. Read only relevant history during onboarding. Do not copy full tool transcripts, hidden reasoning, prompts/internal instructions, secrets, connection strings, credential hashes, customer data or sensitive provider payloads into memory.
+- Agent-specific grants stay agent-specific. The existing originating-assistant merge/automatic-deployment grant is not transferable to a replacement agent; memory does not create authorization or waive separate protected-operation boundaries.
+
+## 10. PR titles, labels and review-ready batches — owner directive, 2026-12-02
+
+- Use clear scoped titles describing resulting behavior: `fix(payments): restore safe order payment recovery`, `fix(windows): preserve release service isolation`, or `docs(governance): add attributed project memory`. Avoid vague titles such as `fix issue`, `updates`, agent progress/batch counters or a bare Issue number. Put linked Issue numbers and acceptance evidence in the description.
+- Every new PR must have at least one correct existing type label before review/merge: `bug` for a bug fix, `documentation` for documentation/governance, or `enhancement` for added capability. `bug` is the repository's existing bug-fix label; do not create a synonymous `bugfix` label. Add relevant existing context labels such as `verification`, `self-hosting`, `staging`, `production` or `release-gate` when justified. Inspect available labels; do not assign misleading labels or mass-rename historical PRs.
+- Prefer a meaningful coherent batch: for example about three related Issues with their code/check portions ready, **or** multiple meaningfully changed related files. These are review/readiness examples, not mandatory counts. Do not pad the diff or bundle unrelated risks. A narrow urgent security/release blocker or explicit owner-requested focused change may be published alone when the reason is recorded; do not invent an approval requirement for routine scope choices.
+- Keep work local until the batch is implemented, reviewed and proportionately verified. Update each linked Issue's actual acceptance status; Issues remain open until merge and all criteria are verified. Never call partial local/simulated work a fully resolved Issue.
+- Run prescribed checks appropriate to the change before publishing and required exact-head checks before merge; batching and quota discipline never weaken them. Documentation-only work uses focused local diff/link/policy checks and the owner's existing documentation-only CI exception only when no configured required checks/rules are bypassed. Do not manually dispatch/rerun workflows for routine progress updates. Correct actual failures coherently and record why another source push is necessary.

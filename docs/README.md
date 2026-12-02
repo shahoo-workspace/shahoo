@@ -7,8 +7,9 @@ This directory separates the one current project report from focused operational
 1. [Project Master Report](PROJECT_MASTER_REPORT.md) — authoritative consolidated summary of Batch 00–10, features and fixes, test evidence, current release blockers, and security review.
 2. [Project Handoff](../PROJECT_HANDOFF.md) — quick starting instructions for the next agent or maintainer.
 3. [AGENTS.md](../AGENTS.md) — required engineering and safety rules.
-4. [GitHub Issues](https://github.com/shahoo-workspace/shahoo/issues) — canonical task/status tracker; do not maintain a duplicate issue database in Markdown.
-5. [Release milestone](https://github.com/shahoo-workspace/shahoo/milestone/1) — grouped release gates.
+4. [Project Memory](MEMORY.md) — owner/agent-attributed requests, public decisions, active work, roadmap and checkpoints; read/update under AGENTS rules, not a duplicate task database.
+5. [GitHub Issues](https://github.com/shahoo-workspace/shahoo/issues) — canonical task/status tracker; do not maintain a duplicate issue database in Markdown.
+6. [Release milestone](https://github.com/shahoo-workspace/shahoo/milestone/1) — grouped release gates.
 
 ## Operations and hosting
 
@@ -60,5 +61,7 @@ Do not delete migrations, tests, code, scripts, media, brand assets or history s
 - [Release checklist](RELEASE_CHECKLIST.md) — includes WAF/DDoS, SBOM, license and asset-rights release gates.
 - [GitHub Issues #33, #35, #36](https://github.com/shahoo-workspace/shahoo/issues) — historical credential, edge/bot protection, licensing and third-party asset rights.
 - [GitHub Issue #37](https://github.com/shahoo-workspace/shahoo/issues/37) — the only current oil-encyclopedia runtime integration: the oil recommendation engine.
+
+The owner explicitly approved the single [Project Memory](MEMORY.md) continuity file; update it in place with actor/model provenance, meaningful checkpoints and links. Every new PR needs a clear scoped title and meaningful labels and should represent a coherent verified batch; see [contributor workflow](../CONTRIBUTING.md). This exception permits no additional report files.
 
 All agents must follow the no-new-report-file policy in [AGENTS.md](../AGENTS.md). Extend the existing report and runbooks; do not create parallel reports or handoffs.
