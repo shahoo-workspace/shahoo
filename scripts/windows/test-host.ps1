@@ -20,6 +20,7 @@ try {
     @(
         "DATABASE_URL=$env:DATABASE_URL"
         "RESTORE_DATABASE_URL=postgresql://shahoo_admin:restore_ci_only@127.0.0.1:5439/shahoo_ci"
+        "MIGRATION_DB_USER=shahoo_migrator"
         "APP_DB_USER=shahoo_app"
         "APP_DB_PASSWORD=ci_only"
         "STORAGE_PROVIDER=local"
@@ -30,11 +31,17 @@ try {
     ) | Set-Content -Encoding ascii .env
     . "$PSScriptRoot\runtime-env.ps1"
     $config = Read-ShahooRuntimeEnv ".env"
-    if ($config.ContainsKey("RESTORE_DATABASE_URL") -or $config.ContainsKey("APP_DB_PASSWORD") -or !$config.DATABASE_URL) { throw "Invalid runtime secret scope" }
+    if ($config.ContainsKey("RESTORE_DATABASE_URL") -or $config.ContainsKey("APP_DB_PASSWORD") -or $config.ContainsKey("MIGRATION_DB_USER") -or !$config.DATABASE_URL) { throw "Invalid runtime secret scope" }
     & "$PSScriptRoot\bootstrap-db.ps1" -Force
     $env:NODE_ENV = "test"
+    $env:MIGRATION_DB_ROLE = "shahoo_migrator"
+    $env:DATABASE_URL = "postgresql://shahoo_admin:restore_ci_only@127.0.0.1:5439/shahoo_ci"
     & node scripts/migrate.mjs
     if ($LASTEXITCODE) { throw "Migration failed" }
+    Remove-Item Env:MIGRATION_DB_ROLE
+    $env:DATABASE_URL = "postgresql://shahoo_app:ci_only@127.0.0.1:5439/shahoo_ci"
+    & psql.exe $env:DATABASE_URL -v ON_ERROR_STOP=1 -c "CREATE TABLE public.runtime_forbidden_probe(id int)"
+    if ($LASTEXITCODE -eq 0) { throw "Runtime unexpectedly allowed schema DDL." }
     & "$PSScriptRoot\install-service.ps1"
     & "$PSScriptRoot\setup-server.ps1" -ConfigureFirewall:$false
     $workerTask = Get-ScheduledTask -TaskName "SHAHOO_Release_Expired_Holds"

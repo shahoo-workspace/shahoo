@@ -40,6 +40,10 @@ PRs #56, #57, #59, #60, #62, #63 and #64 are merged. Verified application baseli
 
 Post-merge focused checks passed 11 checkout, 10 media and two worker tests. Final main CI passed all eight executable jobs; the optional Manus harness was skipped. No workflow was manually dispatched or rerun. No Vercel deployment record for the integrated main SHA was returned by the query. No Production migration or manual Production deployment was performed. Continue #25's runtime/migration-role separation, followed by #30 and #31.
 
+## Active database-role checkpoint — 2026-12-01
+
+Branch `codex/issue25-db-role-separation` starts at main `70d37ff`. #25 separates a NOLOGIN database/schema owner from runtime DML, adds an operator-only Compose migration profile and aligns Linux/Windows restore. Local-real disposable PostgreSQL fresh/legacy/restore and denied-DDL checks passed; 562 project tests, typecheck/build, lint and focused safety checks passed. See [the master checkpoint](docs/PROJECT_MASTER_REPORT.md#runtimemigration-role-separation--2026-12-01) for exact evidence and full-suite status. PR #66 initial Windows/PostgreSQL CI passed; its maintenance-network failure was corrected and reproduced successfully with local Compose. Corrected-head CI, PR review/integration and acceptance remain pending. Do not apply the role conversion to any live database without separate approval. Continue #30/#31 after this focused PR; #23/#24/#28 remain distinct.
+
 ## Latest hosted verification — 2026-12-01
 
 #14 produced exactly one synthetic unpaid order, then application cancellation released its inventory hold. The shipping fixture was deactivated. See [release verification](docs/RELEASE_VERIFICATION.md).

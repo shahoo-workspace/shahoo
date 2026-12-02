@@ -50,6 +50,10 @@ async function main() {
   const client = await pool.connect();
   let locked = false;
   try {
+    const migrationRole = process.env.MIGRATION_DB_ROLE?.trim();
+    if (migrationRole) {
+      await client.query('SET ROLE "' + migrationRole.replaceAll('"', '""') + '"');
+    }
     await client.query("SELECT pg_advisory_lock($1::bigint)", [MIGRATION_LOCK_KEY]);
     locked = true;
     await client.query(

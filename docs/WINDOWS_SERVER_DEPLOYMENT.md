@@ -24,7 +24,7 @@ notepad .env
 
 Set at minimum:
 - `DATABASE_URL` to the intended PostgreSQL 16 database using the non-superuser application role.
-- `RESTORE_DATABASE_URL` to a separate database-administrator role with the privileges needed to drop/create the database; the restore script uses this URL.
+- Keep `RESTORE_DATABASE_URL`, `APP_DB_USER`, `APP_DB_PASSWORD` and `MIGRATION_DB_USER=shahoo_migrator` in a separate administrator-only file such as `.env.admin`. Include the matching runtime `DATABASE_URL` there for restore destination validation. Bootstrap/restore read it with `-EnvFile .env.admin`; service/worker runtime must receive only the application `DATABASE_URL` and runtime settings.
 - `APP_URL` to the public HTTPS origin and `APP_DOMAIN` to the matching hostname (for example, `https://shop.example.com` and `shop.example.com`).
 - `STORAGE_PROVIDER=local`, `ALLOW_LOCAL_STORAGE=true`, and a persistent writable `STORAGE_LOCAL_DIR` such as `C:\shahoo\storage\media`.
 - `SHAHOO_TRUST_PROXY=1` when using the supplied Caddy reverse proxy.
@@ -34,23 +34,31 @@ PayPing and SMS.ir remain disabled. Do not enable them until the merchant accoun
 
 ## 3. Bootstrap roles and apply database migrations
 
-On a fresh database, first create the non-superuser application role. `RESTORE_DATABASE_URL` must point to a PostgreSQL administrator role. This operation changes database/schema ownership and requires explicit confirmation:
+The shared SQL creates an unprivileged NOLOGIN database/schema owner (`MIGRATION_DB_USER`, default `shahoo_migrator`) and a separate DML-only runtime login. Bootstrap authenticates through the administrator-only file's `RESTORE_DATABASE_URL`. This changes ownership and grants and requires explicit confirmation:
 
 ```powershell
-powershell -File scripts\windows\bootstrap-db.ps1
+powershell -File scripts\windows\bootstrap-db.ps1 -EnvFile .env.admin
 ```
 
-Do not run the bootstrap against an existing database without reviewing current roles and ownership first. Then check that `DATABASE_URL` points to the intended database and a current backup exists:
+For existing databases, validate a recoverable backup, quiesce writers and review ownership, memberships, custom objects and additional consumers before using the same conversion. Unsupported custom ownership rejects atomically. Use distinct role names for independent installations. See [the role boundary](SELF_HOSTING_ARCHITECTURE.md#5-database-role-separation).
+
+For migration, securely inject the **administrative** connection into this operator process's `DATABASE_URL` (never the service configuration), and select the NOLOGIN owner. Do not echo credentials. The example assumes that protected injection and exact-destination approval have already occurred:
 
 ```powershell
 $env:NODE_ENV = "production"
+$env:MIGRATION_DB_ROLE = "shahoo_migrator" # match the reviewed MIGRATION_DB_USER
 $env:SHAHOO_ALLOW_PRODUCTION_MIGRATE = "1"
-node scripts/migrate.mjs
-if ($LASTEXITCODE -ne 0) { throw "Migration failed." }
-Remove-Item Env:SHAHOO_ALLOW_PRODUCTION_MIGRATE
+try {
+    node scripts/migrate.mjs
+    if ($LASTEXITCODE -ne 0) { throw "Migration failed." }
+} finally {
+    Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+    Remove-Item Env:MIGRATION_DB_ROLE -ErrorAction SilentlyContinue
+    Remove-Item Env:SHAHOO_ALLOW_PRODUCTION_MIGRATE -ErrorAction SilentlyContinue
+}
 ```
 
-The production migration guard is intentional. Never point this command at the wrong database.
+Use a dedicated operator shell and close it afterwards. Application/worker credentials must never be given membership in the owner role. The production guard and separate owner do not authorize a Production operation. Native Windows execution of this change is pending the PR's disposable Windows CI; local Linux PostgreSQL evidence does not prove a Windows/VPS rollout.
 
 ## 4. Build and run
 

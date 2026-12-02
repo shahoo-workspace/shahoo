@@ -53,6 +53,16 @@ A text-conflict helper temporarily truncated the master report during PR #59 int
 
 #26 and #27 remain open for target-host acceptance. #29 and #33 remain closed; #36 remains excluded by owner instruction. The refreshed [Issue index](../REMAINING_ISSUES.md) matches all 18 live open Issues. Next scoped work is #25, then #30/#31.
 
+### Runtime/migration role separation — 2026-12-01
+
+[Issue #25](https://github.com/shahoo-workspace/shahoo/issues/25), branch `codex/issue25-db-role-separation` from main `70d37ff4e15df76c7feeed9cf967732d1c7e1577`: administrative bootstrap now assigns this database/public schema to an unprivileged NOLOGIN owner. Runtime retains table DML and sequence USAGE/SELECT, with SELECT-only access to the migration ledger. Operator migrations authenticate separately and explicitly SET ROLE to the owner; Compose uses a profile-only maintenance container. App/worker do not receive that administrative connection. Linux/Windows restore use the same owner and reapply runtime grants. No root migration file or applied database was changed.
+
+EXECUTED — PASS on Linux / Node 24.22.3: `bash scripts/test-db-bootstrap.sh` against disposable PostgreSQL 16, covering all 19 root migrations, fresh installation, conversion from runtime ownership, preserved synthetic data/ledger, idempotency, unrelated database ownership, scratch restore, runtime DML/identity privileges and denied protected DDL/ledger writes. Legacy PUBLIC ALL grants were deliberately introduced and removed by conversion. Unsupported custom ownership, inherited runtime memberships and a LOGIN migration owner reject before conversion. An initial guard incorrectly included PostgreSQL's internal TOAST objects; the local regression exposed it, and the guard was corrected to exclude internal namespaces before publication.
+
+EXECUTED — PASS: `node --test scripts/linux-safety.test.mjs scripts/migrate-guard.test.mjs` (10 tests), `bash -n scripts/test-db-bootstrap.sh scripts/linux/restore-db.sh`, `node --check scripts/migrate.mjs`, synthetic `docker compose config --quiet`, `npm run typecheck` (including Vite/Nitro prebuild), `npm run lint` (zero errors, 11 existing warnings), and `npm audit --omit=dev --audit-level=high` (zero reported vulnerabilities). `npm run test:project` passed 163 script, 247 application and 152 integration tests (562 total), zero failures/skips. Integration application tests use PGlite; the separate role harness above is real PostgreSQL. The two trailing numbered headings were also made sequential (15/16); the questionnaire stays in section 14 and its handoff reference is unchanged.
+
+CI-real on PR #66 initial head `2c31189`: native Windows bootstrap/service/restore and PostgreSQL jobs passed. The Docker job failed because the maintenance service lacked the private database network (`EAI_AGAIN db`); the service network was corrected. A local-real Compose maintenance run using Node 22 and disposable PostgreSQL then applied all 19 migrations and verified runtime ledger access. A full local Docker build was attempted but blocked by Alpine repository TLS trust; certificate verification was preserved. Follow-up CI on the corrected head is pending. The existing pull_request/main CI triggers remain unchanged. The only workflow edit routes its disposable self-hosted migration through the maintenance container. PostgreSQL CI uses local service/container databases; Windows CI creates a loopback-only temporary cluster. Neither is Production. Corrected-head CI [46695091815](https://github.com/shahoo-workspace/shahoo/actions/runs/46695091815) passed on `0f8d9f4`. Final fixture review also corrected anonymous-volume cleanup (`docker rm -fv`); a real PostgreSQL harness run passed and before/after volume inventories were identical. Nine identified volumes from earlier synthetic bootstrap runs were removed individually, without pruning unrelated resources. Final cleanup-head automatic CI remains pending. No live role conversion, deployment, provider operation or manual workflow run was performed. #23/#24/#28 target-host/security/recovery criteria remain separate; this change does not complete them. #25 stays open pending PR integration and acceptance verification.
+
 ### Current snapshot
 
 | Area | Current state |
@@ -408,7 +418,7 @@ This section supersedes any earlier implication that the final Oil Guide should 
 - The 2026-11-27 follow-up notes recorded no changes to PR #45’s Staging preview, its disabled-source state or the existing Production release boundaries.
 
 
-## 14. Owner-directed Grok/PWA scaffold removal — 2026-11-29
+## 15. Owner-directed Grok/PWA scaffold removal — 2026-11-29
 
 - Issue #36 is the tracking Issue. The owner directed removal of the Grok-branded install/PWA scaffold after dependency review and stated that rights to other SHAHOO project materials belong to them. This is recorded as an owner statement, not independently verified legal evidence.
 - Branch `codex/remove-grok-pwa-subsystem` is based on `main` at `fec9e6342487dfe2cbf54d5bebe2bc5a39d7dc41`. The implementation removes the PWA Vite plugin, Nitro middleware, shared platform PWA/head injector, virtual OG identity declaration, install page, PWA assets under `public/__grok/`, root manifest/icon references, and its PWA-specific test file.
@@ -421,7 +431,7 @@ This section supersedes any earlier implication that the final Oil Guide should 
 Ranking requires a selected category and, when supplied, a selected concern. Only active concern relationships enter the candidate projection. Published snapshots require a source version, record reference and review note. Optional questions follow the selected categories and topics. Verification covers context-only rejection, active concern filtering and provenance constraints. The isolated v3.2 import and human approval of customer content remain open in #37.
 
 
-## 15. Agent governance, quota discipline and context handoff — 2026-11-28
+## 16. Agent governance, quota discipline and context handoff — 2026-11-28
 
 This policy update is tracked by [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47) and is defined operationally in [AGENTS.md](../AGENTS.md). It applies to the owner, maintainers and all AI coding agents.
 
