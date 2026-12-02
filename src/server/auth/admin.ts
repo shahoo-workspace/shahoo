@@ -5,7 +5,7 @@ import { adminSessions, adminUsers } from "../db/schema";
 import { writeAudit } from "./audit";
 import { ensureAdminFromEnv } from "./admin-bootstrap";
 import { ADMIN_COOKIE, clearSessionCookie, writeSessionCookie } from "./cookies";
-import { hashSecret, hashSessionToken, newSessionToken, verifySecret } from "./crypto";
+import { hashSessionToken, newSessionToken } from "./crypto";
 import { openDb } from "./db";
 import { requireAdmin, SessionError } from "./guard";
 import { maskIdentifier, normalizeIranMobile } from "./mobile";
@@ -14,10 +14,12 @@ import { readLoginIp } from "./request-ip";
 import { readAdmin } from "./sessions";
 import { accountKey, applySuccessThrottle, cleanupExpiredThrottle, readThrottle, recordLoginFailures, throttleSubject } from "./throttle";
 
-let timingPad: string | null = null;
+import { AdminPasswordBusyError, hashAdminPassword, isAdminPasswordHash, verifyAdminPassword } from "./admin-password.mjs";
 
-function padHash(): string {
-  timingPad ??= hashSecret("shahoo-admin-timing-pad");
+let timingPad: Promise<string> | null = null;
+
+function padHash(): Promise<string> {
+  timingPad ??= hashAdminPassword("shahoo-admin-timing-pad").catch((error: unknown) => { timingPad = null; throw error; });
   return timingPad;
 }
 
@@ -65,8 +67,14 @@ export async function loginAdmin(identifier: string, password: string): Promise<
         .where(sql`lower(${adminUsers.email}) = ${email}`)
         .limit(1);
 
-  const usable = Boolean(user && !user.deletedAt && user.status === "active" && user.passwordHash);
-  const matches = verifySecret(password, usable && user?.passwordHash ? user.passwordHash : padHash());
+  const usable = Boolean(user && !user.deletedAt && user.status === "active" && isAdminPasswordHash(user.passwordHash ?? ""));
+  let matches: boolean;
+  try {
+    matches = await verifyAdminPassword(password, usable && user?.passwordHash ? user.passwordHash : await padHash());
+  } catch (error) {
+    if (error instanceof AdminPasswordBusyError) return { ok: false, message: "سامانه ورود موقتاً شلوغ است؛ کمی بعد دوباره تلاش کنید." };
+    throw error;
+  }
   if (!usable || !matches || !user) {
     const recorded = await recordLoginFailures(db, { accountHash, ipHash, now }, async (tx, result) => {
       const accountAudit = result.account.audit;

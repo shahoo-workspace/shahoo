@@ -1,13 +1,13 @@
 # SHAHOO — Project Memory
 
-Owner-authorized continuity ledger, established 2026-12-02. **Recorded checkpoint: 2026-12-02 (W-002; UTC check times in linked evidence).** Related governance: [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47). This is the one approved memory file; future work updates it in place.
+Owner-authorized continuity ledger, established 2026-12-02. **Recorded checkpoint: 2026-12-02 (W-005; UTC evidence in linked Issues/PRs).** Related governance: [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47). This is the one approved memory file; future work updates it in place.
 
 ## Current checkpoint
 
-- **Baseline:** main `d253c08a95b15e8b9dca87e6176a47f603cf0a8d`, #75 merged; main CI 46882602899 and CodeQL 46882601677 independently verified successful. #20 remains open for its documented external criteria; no open PR at task start.
-- **Owner request / actors:** O-OWNER requests continuation with quota discipline; A-ORIGIN-73 executes existing #22, branch `codex/issue22-reconciliation-queue`.
-- **Active work:** bounded permission-protected reconciliation queue in the existing order desk and deduplicated internal diagnostics in existing maintenance. No new schema/dependency/provider service. #21 callback contract/Sandbox remains externally unverified.
-- **Next:** local implementation/review/full verification complete; publish once, verify configured exact-head CI and merge under existing originating-assistant grant; no live payment/refund or DB action.
+- **Baseline:** main `ba69d3b0cc2cc696ecedd92e9029adffc9923cce`; #76 merged/main checks passed. #77 (head 4500eb2) is OPEN for #21 with no automatic CI/checks recorded at recheck; do not merge/bypass it. See #21 evidence for the callback work/recovery.
+- **Request / actors:** O-OWNER requests the next safe backlog step; A-ORIGIN-73 executes #32 review and narrowly tracked #78 on `codex/issue32-versioned-admin-password` from main, independent of #77.
+- **Decision:** #32 requires confirmed independent defects to be separately tracked. Open/closed scrypt/password searches found only #32; #78 records the source-confirmed admin KDF gap. Use versioned async admin scrypt with an official 32 MiB OWASP alternative, keep OTP/legacy cost unchanged, support old hashes and plan operator-controlled migration. No automatic credential rewrite or live rotation.
+- **Progress / next:** sixteen-file shared runtime/bootstrap/offline policy and source/test/docs review complete; clean full local suite passed 590 tests (two Windows-only skips), with no failures. Publish one coherent labeled PR for #78/#32 and require exact-head CI before merge; missing CI is not bypassed. Protected operations and originating-only grants remain unchanged.
 
 ## Sources of truth and reading boundaries
 
@@ -78,6 +78,19 @@ All times below are **recorded-at** times unless evidence supplies the actual ev
 - **Progress:** thirteen-file source/test/docs implementation and full diff review complete. EXECUTED — PASS: `npm run test:project` — scripts 166 passed/2 Windows-only skips, application 248 passed, migration-integration 169 passed (583 passed, zero failed, two skipped overall). All four new reconciliation cases passed; initial focused admin desk command passed eight tests before adding the final age/lease case. `npm run typecheck` (including build), full lint (zero errors/11 existing warnings), changed-file lint, final build, script syntax, `git diff --check` and 57 local Markdown links/fragments/master headings 1–16 passed. Disposable PostgreSQL 16.16 four-worker alert deduplication and existing concurrency/backup-restore probes passed; temporary DBs/container/dump/image alias cleaned. Actual CI/publication is pending, not claimed passed. Initial SQL alias typing error and request-context denial fixture failure were corrected without weakening guards. No live service action.
 - **Next:** publish the reviewed batch, verify exact-head CI, and record merge/acceptance in #22/the PR. Keep #22 open for actual delivery/scheduling/provider-refund acceptance.
 
+### `W-004` — callback work awaiting CI (#21 / PR #77)
+
+- **Recorded:** 2026-12-02 UTC; requester O-OWNER; executor A-ORIGIN-73. #77 head 4500eb2 is published, not merged. Actual code/test/recovery evidence and incomplete local runner/native V8 limitation are recorded in [#21](https://github.com/shahoo-workspace/shahoo/issues/21#issuecomment-7353427670). No automatic CI/checks were created at recheck; cause unverified, Actions-permission read returned 403. No manual dispatch/rerun or empty push. Preserve #77 and its source history; callback/Sandbox acceptance remains open.
+
+### `W-005` — versioned admin password policy (#32 / #78)
+
+- **Recorded:** 2026-12-02 UTC; requester O-OWNER; executor/routine decision maker A-ORIGIN-73.
+- **Evidence:** main generates admin s2 with N=16384,r=8,p=1 and shares that helper with OTP. Official OWASP raw source was read after rendered site returned 403; it lists N=32768,r=8,p=3 as a 32 MiB alternative. Existing #32 requires focused tracking after confirming a distinct defect; duplicate searches found no other matching Issue, so #78 was created before implementation.
+- **Decision:** admin-only async versioned format and bounded parser; legacy verification supported, OTP policy unchanged. Compare both formats with comparable fixed KDF work and timing-safe digest comparison; do not trust stored cost parameters. Share policy with bootstrap/CLI; stdin option avoids argument/history exposure for operator use. No automatic hash rewrite, reset, forced rotation or live credential access. Gradual operator migration and pre-versioned-binary rollback limitation must be documented.
+- **Progress:** shared policy/CLI/bootstrap/admin verification and bounded admission implemented. Focused unit/OTP 16 tests and bootstrap/authenticated-login 12 tests passed; typecheck/build/lint passed before final verification. Full prescribed project runner completed independently with a recorded exit 0. EXECUTED — PASS: node scripts/run-tests.mjs (the prescribed npm run test:project entrypoint), clean exit 0: scripts 166 PASS/2 Windows-only skips, application 253 PASS, migration-integration 171 PASS; total 590 PASS, zero FAIL, two SKIP. Focused policy/OTP 16 and bootstrap/login 12 tests passed separately (not added again to the full-suite count). npm run typecheck (including build), final tsc, full lint (0 errors/11 existing warnings), changed-file lint, npm run build, script syntax, git diff --check and 67 local Markdown links/fragments/master headings passed. No new dependency/schema or actual credential/configuration value change. No new dependencies/global/service settings. #77 remains independently blocked, not retargeted or modified. Keep #78 open until merge/repository acceptance; parent #32 remains open for its other topics.
+- **Related review outcome:** #32's S3-adapter review criterion verified from closed #58/merged #59, closed #15/merged #64, unchanged current endpoint/path/signature/deadline guards and passing application contract tests. Parent checkbox updated with [evidence](https://github.com/shahoo-workspace/shahoo/issues/32#issuecomment-7353862973), without repeating hosted tests or claiming current live availability/provider-switch migration.
+- **Next:** local implementation, review and full verification complete; publish one focused titled/labeled PR and record exact-head CI/review/merge status. Preserve actual failures/environment gaps and do not claim live hashes migrated.
+
 ## Roadmap at this checkpoint
 
 This sequence is an **agent-proposed implementation plan responding to owner priorities**, not authorization for protected operations. Decision maker `A-ORIGIN-73`; owner priority/order for the first step is explicit.
@@ -86,7 +99,8 @@ This sequence is an **agent-proposed implementation plan responding to owner pri
 | --- | --- | --- |
 | 1 | Owner request; A-ORIGIN-73 executes #13/#23 recheck and #47 memory/PR governance | Rechecks executed, neither complete; governance #74 merged and #47 accepted/closed |
 | 2 | A-ORIGIN-73 actively implements existing #20 | Customer order-page recovery, safe hold/active-attempt checks and deterministic mocks; never turn unknown provider outcomes into failure/success without evidence |
-| 3 | Relevant executor handles #21/#22 with #18 | Contract/Sandbox/provider and operational acceptance remain explicit external gaps; simulations do not close them |
+| 3 | #21 pending PR #77 CI; #22 local operations merged in #76; coordinate #18 | Contract/Sandbox/provider and operational acceptance remain explicit external gaps; simulations do not close them |
+| 4 | A-ORIGIN-73 reviews #32 and implements focused #78 | Versioned admin KDF/legacy compatibility; no live credential migration, keep CI gates |
 | Parallel external gates | Owner/authorized host operator: #16/#23/#26/#27/#28; authorized release operator: #13 | Real target host/reboot/recovery and approved recoverable Production upgrade, not CI substitutes |
 | Remaining backlog | Refer to [live Issues](https://github.com/shahoo-workspace/shahoo/issues) / [compact index](../REMAINING_ISSUES.md) / master roadmap | #30/#31/#32/#35/#37 remain tracked; #31 policy choice remains unresolved; #36 excluded by owner; #29/#33 closed and not reopened |
 
