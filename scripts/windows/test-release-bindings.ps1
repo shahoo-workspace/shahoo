@@ -88,7 +88,8 @@ try {
     Assert-Binding $proxyName $b (Join-Path $b 'tools/caddy.exe') "run --config `"$(Join-Path $b 'Caddyfile.windows')`" --adapter caddyfile"
     Write-Host 'PASS native release: running A to B rebinds executable/directory/quoted arguments'
     # Invalid candidate proxy configuration must reject before touching the B service.
-    'synthetic-invalid-caddy-directive' | Set-Content -Encoding ascii (Join-Path $bad 'Caddyfile.windows')
+    $invalidConfig=(Get-Content -Raw (Join-Path $bad 'Caddyfile.windows')).Replace('    auto_https off', "    auto_https off`n    shahoo_fixture_invalid_option true")
+    $invalidConfig | Set-Content -Encoding ascii (Join-Path $bad 'Caddyfile.windows')
     $rejected=$false
     try { Install-ProxyFixture $bad -Force } catch { $rejected=$true }
     if (-not $rejected -or (Get-Service $proxyName).Status -ne 'Running') { throw 'Invalid proxy candidate interrupted the accepted service.' }

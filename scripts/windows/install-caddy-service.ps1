@@ -1,11 +1,11 @@
 [CmdletBinding()]
 param(
     [string]$ServiceName = "Caddy",
-    [string]$DisplayName = "Caddy HTTPS Reverse Proxy",
     [string]$NssmPath = "nssm.exe",
     [string]$CaddyPath = "caddy.exe",
     [string]$EnvFile = ".env",
-    [switch]$Force
+    [switch]$Force,
+    [string]$DisplayName = "Caddy HTTPS Reverse Proxy"
 )
 
 $ErrorActionPreference = "Stop"
