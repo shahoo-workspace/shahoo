@@ -2,6 +2,8 @@
 
 Decisions that later batches must not silently reverse. Newer items are at the bottom.
 
+For owner/agent-attributed requests, workflow decisions, active work and roadmap checkpoints, read/update [Project Memory](docs/MEMORY.md) under [AGENTS.md](AGENTS.md). This existing engineering decision history is preserved; memory links it rather than duplicating or silently rewriting it.
+
 1. The beta was a client store. The rebuild reads Postgres. Storefront routes were kept.
 2. Demo customers, plaintext passwords, sample orders, and sample reviews are not seeded.
 3. Contact and newsletter forms do not store phone numbers. Account creation happens only after a valid OTP. Checkout stores the delivery mobile because a real order needs it.

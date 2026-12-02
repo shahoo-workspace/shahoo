@@ -10,29 +10,37 @@
 
 1. Read [AGENTS.md](AGENTS.md) for mandatory constraints and the issue/PR, quota and handoff rules.
 2. Read this handoff for the project map, current boundaries and immediate next steps.
-3. Read only the executive summary/current snapshot and the relevant topic section of [the Project Master Report](docs/PROJECT_MASTER_REPORT.md). Do **not** read the entire report or archived Batch history by default.
-4. Check the live GitHub Issues and the specific PR/branch related to the task; Issues are the source of truth for ownership, status and acceptance criteria.
-5. Inspect only the source files, routes, schema, tests and scripts relevant to that Issue. Expand the inspection only when code references or test evidence require it.
-6. Work on a focused branch and submit one reviewable PR linked to the Issue. Do not push directly to `main`.
+3. Read [Project Memory](docs/MEMORY.md) current checkpoint, actors, latest relevant decisions and roadmap; add your own actor row and active work at task start.
+4. Read only the executive summary/current snapshot and the relevant topic section of [the Project Master Report](docs/PROJECT_MASTER_REPORT.md). Do **not** read the entire report or archived Batch history by default.
+5. Check the live GitHub Issues and the specific PR/branch related to the task; Issues are the source of truth for ownership, status and acceptance criteria.
+6. Inspect only the source files, routes, schema, tests and scripts relevant to that Issue. Expand the inspection only when code references or test evidence require it.
+7. Work on a focused branch, update memory as work progresses and publish one meaningfully titled/labeled PR only when a coherent verified batch is ready; link every covered Issue. Do not push directly to `main`.
 
 ## Fast start for a replacement agent (ZIP or GitHub)
 
-**Minimum context set:** `AGENTS.md` → `PROJECT_HANDOFF.md` → relevant sections of `docs/PROJECT_MASTER_REPORT.md` → relevant GitHub Issue/PR → task-specific source/tests. Use `docs/README.md` only to locate a focused runbook. This is enough to establish the normal project context; a full repository read is not the expected starting point.
+**Minimum context set:** `AGENTS.md` → `PROJECT_HANDOFF.md` → `docs/MEMORY.md` (current/actors/relevant entries) → relevant sections of `docs/PROJECT_MASTER_REPORT.md` → relevant GitHub Issue/PR → task-specific source/tests. Use `docs/README.md` only to locate a focused runbook. This is enough to establish the normal project context; a full repository read is not the expected starting point.
 
 - **With GitHub access:** verify the current default branch and commit, fetch open Issues and relevant PRs, read the linked acceptance criteria, then inspect only the affected paths.
-- **With a ZIP only:** read the five compact context files above (the master report selectively), inspect the top-level tree and `package.json`, then trace only the task-specific routes/imports/schema/tests. Do not bulk-read `docs/archive`, old Batch reports, every component or every test. Live Issue/PR status cannot be confirmed from a ZIP and must be marked unverified until GitHub is available.
+- **With a ZIP only:** read the compact context set above (the master report selectively), inspect the top-level tree and `package.json`, then trace only the task-specific routes/imports/schema/tests. Do not bulk-read `docs/archive`, old Batch reports, every component or every test. Live Issue/PR status cannot be confirmed from a ZIP and must be marked unverified until GitHub is available.
 - **Before implementation:** summarize the branch/commit or ZIP snapshot, Issue and acceptance criteria, relevant architecture/files, locally available checks, blockers and unknowns in a few lines. Then proceed without asking the owner to repeat documented project context.
-- **On agent replacement:** the current Issue, this handoff and the Project Master Report are the shared memory. Update them in place when the task materially changes; do not create a new handoff/report for each agent switch.
+- **On agent replacement:** the current Issue, this handoff, Project Memory and the Project Master Report provide continuity with distinct roles. Update them in place when the task materially changes; do not create a new handoff/report for each agent switch.
 
 ## Current sources of truth
 
 - GitHub Issues: active tasks, owners, evidence, acceptance criteria and closure state.
 - `AGENTS.md`: non-negotiable engineering, security, collaboration and quota rules.
 - This handoff: compact current start state and boundaries.
+- `docs/MEMORY.md`: actor-attributed owner requests, public decisions, active workflow and roadmap checkpoints; update at meaningful steps, not as a second Issue database.
 - `docs/PROJECT_MASTER_REPORT.md`: consolidated implementation and verification evidence.
 - Focused runbooks: detailed operational procedures; `docs/README.md` is their index.
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
+
+## Owner memory/workflow update — 2026-12-02
+
+The owner requested [Project Memory](docs/MEMORY.md), attributed decisions/workflow/roadmaps and better PR titles, labels and meaningful batch publication. Related governance [#47](https://github.com/shahoo-workspace/shahoo/issues/47) is reused for this follow-up; no duplicate Issue. Every new agent must read the memory checkpoint/actor register, record their own verifiable identity/model/mode (unknown when unavailable), and update requests/decisions/work at meaningful checkpoints. Use existing type labels (`bug`, `documentation`, `enhancement`) and relevant context labels. Group related Issues or meaningfully related file changes; do not create trivial/status-only PRs, pad diffs, mix unrelated work or bypass required checks. See AGENTS/CONTRIBUTING for complete rules.
+
+Verified baseline: main `3dcd64667ba90dd54fbb419696cb9d83970aa411`; #73 is merged and final main CI/CodeQL passed. At the owner's request, #13 was checked through read-only Neon ledger metadata: Production records only 0002–0016 (15 entries), not 0017–0019; backup/approved upgrade/post-upgrade acceptance remains unverified. #23 has five repository/CI criteria verified but owner-host/reboot acceptance remains missing. Both stay open; no Production migration or owner-host action was performed. The memory contains evidence and the next work sequence (#20 after this governance batch), with the originating-assistant-only grant explicitly nontransferable.
 
 ## Originating-assistant authorization — 2026-12-02
 
@@ -41,6 +49,8 @@ The owner explicitly approved reviewed Issue-backed PR merges and their resultin
 At this merge checkpoint [PR #73](https://github.com/shahoo-workspace/shahoo/pull/73) code head `93913be8dd2bdac1d576f1957116a073fcc9842a` passed all eight executable [CI jobs](https://github.com/shahoo-workspace/shahoo/actions/runs/46869965180) and both [CodeQL analyses](https://github.com/shahoo-workspace/shahoo/actions/runs/46869957958). Native Windows independently confirmed twelve controls, A→B app/proxy binding changes, invalid-config rejection preserving B, explicit rollback after unhealthy readiness and original store binding/readiness isolation. The final authorization/evidence edit changes Markdown only; all non-Markdown files match that tested head. It uses the owner's existing documentation-only CI exception after verifying no configured required branch checks/rules. Merge commits must use a normal message so main's automatic checks run. Verify subsequent merge/main/deployment state in #27/PR #73; keep #27 open for owner-VPS criteria. No live database/provider/credential/owner-host operation or manual deployment was performed.
 
 ## Windows release bindings checkpoint — 2026-12-02
+
+*Historical publication/review record; #73 is merged and the verified current baseline is recorded above.*
 
 Current verified main is `297fe9a143e405260ce12e0bebb439b35a216a00`: the owner approved [#72](https://github.com/shahoo-workspace/shahoo/pull/72) and its possible automatic Production deployment; it is merged and its complete tree equals tested `3962e1d`. [Main CI](https://github.com/shahoo-workspace/shahoo/actions/runs/46826733365) passed eight executable jobs (optional Manus skipped); [main CodeQL](https://github.com/shahoo-workspace/shahoo/actions/runs/46826731546) passed. #28's first five repository/CI criteria are verified; its owner-VPS criterion remains open in #16. No project deployment since the merge window was returned by the final Vercel query; no manual deployment or live database/credential/provider/owner-host operation occurred.
 
