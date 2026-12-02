@@ -1,10 +1,11 @@
 import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
+import { LEGACY_SCRYPT_OPTIONS } from "./admin-password.mjs";
 import { OTP_LENGTH } from "./policy.ts";
 import { otpEchoAllowed } from "../env/runtime.ts";
 import { resolveSmsProvider } from "../sms/providers.ts";
 
-/** Keep in sync with scripts/hash-admin-password.mjs */
-export const SCRYPT_OPTIONS = { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 } as const;
+/** Unchanged OTP/legacy s2 cost; admin-password output has its own versioned policy. */
+export const SCRYPT_OPTIONS = LEGACY_SCRYPT_OPTIONS;
 
 const HASH_RE = /^s2\$[A-Za-z0-9_-]{16,}\$[A-Za-z0-9_-]{40,}$/;
 

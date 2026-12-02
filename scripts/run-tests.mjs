@@ -33,13 +33,14 @@ const applicationTests = [
   "src/lib/cart-ui-rules.test.ts", "src/lib/cart-concurrency.test.ts", "src/lib/checkout-cart-safety.test.ts",
   "src/lib/home-carousel.test.ts", "src/components/site/cart-intents.test.ts", "src/components/site/cart-wiring.test.mjs",
   "src/components/site/account-wiring.test.mjs", "src/lib/media-upload-client.test.ts", "src/server/media/disk.test.ts", "src/server/media/sanitize-image.test.ts", "src/server/auth/auth.test.ts",
-  "src/server/auth/throttle.integration.test.ts", "src/server/admin/access-control.test.ts",
+  "src/server/auth/admin-password.test.ts", "src/server/auth/throttle.integration.test.ts", "src/server/admin/access-control.test.ts",
   "src/server/commerce/pricing.test.ts", "src/server/commerce/integrity.test.ts", "src/server/catalog/rules.test.ts",
   "src/server/offers/rules.test.ts", "src/server/db/migration-0501.test.ts", "src/server/env/runtime.test.ts", "src/server/oil-encyclopedia/client.test.ts",
   "src/server/sms/payping-providers.test.ts",
 ];
 const migrationTests = [
   "src/server/db/migration-0502.test.ts", "src/server/db/migration-release-0019.test.ts",
+  "src/server/db/migration-financial-invariants.test.ts",
   "src/server/db/seed-safety.test.ts", "src/server/db/baseline-public.test.ts",
   "src/server/completion/flow.test.ts", "src/server/commerce/checkout-safety.test.ts", "src/server/commerce/batch02.test.ts",
   "src/server/commerce/correction.test.ts", "src/server/auth/admin-bootstrap.test.ts", "src/server/auth/customer-otp.test.ts",

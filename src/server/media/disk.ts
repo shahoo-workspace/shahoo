@@ -201,3 +201,15 @@ export function objectNameForStorageKey(storageKey: string): string | null {
 export function localObjectName(storageKey: string): string | null {
   return storageKey.startsWith("local:") ? objectNameForStorageKey(storageKey) : null;
 }
+
+/** Read only the recorded provider; upload selection and missing/error handling stay separate. */
+export function openStorageForKey(storageKey: string, env: NodeJS.ProcessEnv = process.env): ObjectStorage | null {
+  const name = objectNameForStorageKey(storageKey);
+  if (!name) return null;
+  const current = openStorage(env);
+  if (!current) return null; // Do not conceal an invalid current configuration.
+  if (current.storageKey(name) === storageKey) return current;
+  const provider = storageKey.slice(0, storageKey.indexOf(":"));
+  const recorded = openStorage({ ...env, STORAGE_PROVIDER: provider });
+  return recorded?.storageKey(name) === storageKey ? recorded : null;
+}

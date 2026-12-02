@@ -12,6 +12,8 @@ import { seedAccessControl } from "../db/access-seed.ts";
 import { adminUserRoles, adminUsers } from "../db/schema.ts";
 import * as schema from "../db/schema.ts";
 
+import { hashAdminPassword } from "./admin-password.mjs";
+
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const migrations = [
   "0002_shahoo_foundation.sql",
@@ -109,4 +111,17 @@ test("bootstrap creates once and does not revive a suspended admin", async () =>
   } finally {
     restore();
   }
+});
+
+
+test("bootstrap accepts a versioned operator hash without implicitly rotating an existing legacy credential", async () => {
+  const db = await open(); const legacy = hashSecret("synthetic-legacy-only"); const current = await hashAdminPassword("synthetic-current-only");
+  const restore = useEnv({ SHAHOO_ADMIN_EMAIL: "versioned@example.test", SHAHOO_ADMIN_PASSWORD_HASH: current, SHAHOO_ADMIN_ROTATE: undefined, SHAHOO_ADMIN_RECOVER: undefined });
+  try {
+    await ensureAdminFromEnv(db);
+    const [created] = await db.select().from(adminUsers).where(eq(adminUsers.email, "versioned@example.test")); assert.equal(created.passwordHash, current);
+    await db.update(adminUsers).set({ passwordHash: legacy }).where(eq(adminUsers.id, created.id));
+    await ensureAdminFromEnv(db);
+    const [unchanged] = await db.select().from(adminUsers).where(eq(adminUsers.id, created.id)); assert.equal(unchanged.passwordHash, legacy);
+  } finally { restore(); }
 });
