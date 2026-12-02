@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/server/db/client";
 import { mediaAssets } from "@/server/db/schema";
-import { objectNameForStorageKey, openStorage } from "@/server/media/storage";
+import { objectNameForStorageKey, openStorageForKey } from "@/server/media/storage";
 
 export const Route = createFileRoute("/media/file/$assetId")({
   server: {
@@ -14,7 +14,7 @@ export const Route = createFileRoute("/media/file/$assetId")({
         const [row] = await db.select().from(mediaAssets).where(eq(mediaAssets.id, id)).limit(1);
         if (!row || row.deletedAt) return new Response("not found", { status: 404 });
         const name = objectNameForStorageKey(row.storageKey);
-        const storage = openStorage();
+        const storage = openStorageForKey(row.storageKey);
         if (!name || !storage) return new Response("not found", { status: 404 });
         let bytes: Uint8Array | null;
         try {
