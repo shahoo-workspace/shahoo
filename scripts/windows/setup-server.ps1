@@ -9,7 +9,9 @@
 [CmdletBinding()]
 param(
     [switch]$ConfigureFirewall = $true,
-    [switch]$CreateScheduledTasks = $true
+    [switch]$CreateScheduledTasks = $true,
+    [string]$PostgresBin = "C:\Program Files\PostgreSQL\16\bin",
+    [switch]$DatabaseRunsOutsideWindowsService
 )
 
 $ErrorActionPreference = "Stop"
@@ -50,6 +52,10 @@ if ($ConfigureFirewall -and $isAdmin) {
 if ($CreateScheduledTasks -and $isAdmin) {
     Write-Host "`n[2/3] ایجاد تسک‌های خودکار در Windows Task Scheduler..." -ForegroundColor Gray
 
+    if ($PostgresBin -match '["\r\n]' -or -not [IO.Path]::IsPathRooted($PostgresBin)) { throw "Use a reviewed absolute PostgreSQL client directory." }
+    foreach ($tool in @("pg_dump.exe", "pg_restore.exe")) {
+        if (-not (Test-Path -LiteralPath (Join-Path $PostgresBin $tool) -PathType Leaf)) { throw "Required PostgreSQL backup client is missing." }
+    }
     $workerScript = Join-Path $ScriptDir "release-expired-holds.ps1"
     $workerAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$workerScript`""
     $workerTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
@@ -61,7 +67,7 @@ if ($CreateScheduledTasks -and $isAdmin) {
     $MediaBackupScript = Join-Path $ScriptDir "backup-media.ps1"
 
     # تسک بکاپ شبانه ساعت ۰۳:۰۰ بامداد
-    $backupAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$BackupScript`" -EnvFile .env.backup"
+    $backupAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$BackupScript`" -EnvFile .env.backup -PostgresBin `"$PostgresBin`""
     $backupTrigger = New-ScheduledTaskTrigger -Daily -At "03:00AM"
     Register-ShahooLimitedTask -TaskName "SHAHOO_Daily_Database_Backup" -Action $backupAction -Trigger $backupTrigger -Description "بکاپ‌گیری خودکار شبانه دیتابیس شاهو" -Account "ShahooDbBackup" | Out-Null
     Write-Host "تسک زمان‌بندی‌شده بکاپ دیتابیس (SHAHOO_Daily_Database_Backup) ثبت شد." -ForegroundColor Green
@@ -73,7 +79,8 @@ if ($CreateScheduledTasks -and $isAdmin) {
     Write-Host "تسک بکاپ رسانه (SHAHOO_Daily_Media_Backup) ثبت شد." -ForegroundColor Green
 
     # تسک مانیتورینگ سلامت هر ۵ دقیقه
-    $monitorAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$MonitorScript`" -EnvFile .env.monitor"
+    $monitorMode = if ($DatabaseRunsOutsideWindowsService) { " -DatabaseRunsOutsideWindowsService" } else { "" }
+    $monitorAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$MonitorScript`" -EnvFile .env.monitor$monitorMode"
     $monitorTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
     Register-ShahooLimitedTask -TaskName "SHAHOO_Health_Monitor_5min" -Action $monitorAction -Trigger $monitorTrigger -Description "پایش پیوسته سلامت سایت و منابع سرور ویندوز" -Account "ShahooMonitor" | Out-Null
     Write-Host "تسک زمان‌بندی‌شده پایش سلامت ۵ دقیقه‌ای (SHAHOO_Health_Monitor_5min) با موفقیت ثبت شد." -ForegroundColor Green

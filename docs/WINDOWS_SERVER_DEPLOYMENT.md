@@ -137,6 +137,8 @@ powershell -File scripts\windows\backup-db.ps1
 powershell -File scripts\windows\monitor-health.ps1
 ```
 
+Scheduled backup selects an explicit `-PostgresBin` (default `C:\Program Files\PostgreSQL\16\bin`); it does not inherit the administrator shell's PATH. Pass the compatible client directory to `setup-server.ps1` and direct backup calls when different. For a managed database or pg_ctl process with no applicable Windows DB service, use `setup-server.ps1 -DatabaseRunsOutsideWindowsService`; application readiness/DB checks remain mandatory, while the unrelated Windows DB-service probe is inapplicable. The local-service probe remains the default.
+
 The backup script validates its dump with `pg_restore --list`. Media restore preserves the prepared destination ACL, makes the retained pre-restore tree administrator-only and rejects reparse points; a missing/unprepared media destination fails closed. This ACL preservation is not the independent scratch-validation/controlled-swap acceptance tracked in #28. Restore is destructive and requires typing `RESTORE`:
 
 ```powershell

@@ -5,7 +5,8 @@ param(
     [string]$TelegramBotToken = "",
     [string]$TelegramChatId = "",
     [string]$BaleWebhookUrl = "",
-    [string]$EnvFile = ".env.monitor"
+    [string]$EnvFile = ".env.monitor",
+    [switch]$DatabaseRunsOutsideWindowsService
 )
 $ErrorActionPreference = "Stop"
 
@@ -71,11 +72,16 @@ if ($service -and $service.Status -ne "Running") {
     Log-Health "ShahooStore service is running."
 }
 
+# A managed DB or pg_ctl fixture is verified by readiness, not an unrelated
+# preinstalled Windows service. The default local-service check is preserved.
+if (-not $DatabaseRunsOutsideWindowsService) {
 $pgService = Get-Service -Name "postgresql*" -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($pgService -and $pgService.Status -ne "Running") {
     $issues += "PostgreSQL service is not running ($($pgService.Status))."
 } elseif ($pgService) {
     Log-Health "PostgreSQL service is running."
+}
+
 }
 
 $drive = Get-PSDrive -Name C -ErrorAction SilentlyContinue

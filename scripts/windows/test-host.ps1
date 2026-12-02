@@ -122,7 +122,8 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
     & "$PSScriptRoot\install-service.ps1"
     $serviceEnv = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\ShahooStore\Parameters" -Name AppEnvironmentExtra).AppEnvironmentExtra
     if (@($serviceEnv | Where-Object { $_ -match '^(RESTORE_DATABASE_URL|POSTGRES_PASSWORD|APP_DB_PASSWORD|MIGRATION_DB_ROLE)=' }).Count -ne 0) { throw "Administrative setting reached the service registry environment." }
-    & "$PSScriptRoot\setup-server.ps1" -ConfigureFirewall:$false
+    & "$PSScriptRoot\setup-server.ps1" -ConfigureFirewall:$false -PostgresBin $bin -DatabaseRunsOutsideWindowsService
+    & pg_dump.exe --version
     $workerTask = Get-ScheduledTask -TaskName "SHAHOO_Release_Expired_Holds"
     $repeat = $workerTask.Triggers[0].Repetition
     if ([Xml.XmlConvert]::ToTimeSpan($repeat.Interval).TotalMinutes -ne 5 -or
@@ -178,7 +179,7 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
     Set-Content "$media\sample.txt" "changed"
     & "$PSScriptRoot\restore-media.ps1" -ArchiveFile (Get-ChildItem "$backup\full\*.zip").FullName -Force
     if ((Get-FileHash "$media\sample.txt").Hash -ne $expected) { throw "Media bytes differ" }
-    & "$PSScriptRoot\backup-db.ps1" -BackupDir $backup
+    & "$PSScriptRoot\backup-db.ps1" -BackupDir $backup -PostgresBin $bin
     & "$PSScriptRoot\restore-db.ps1" -BackupDir $backup -Force
     Assert-Ready
     Test-ShahooServiceAccess -Media $media
@@ -188,6 +189,9 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
     & "$PSScriptRoot\restore-media.ps1" -ArchiveFile $empty.FullName -Force
     if (@(Get-ChildItem $media).Count) { throw "Empty archive restore failed" }
 } catch {
+    foreach ($file in @("logs/db-backup/backup.log", "logs/monitor/health-monitor.log")) {
+        if (Test-Path $file) { Get-Content $file -Tail 8 }
+    }
     if (Test-Path "logs/caddy/caddy-service-stderr.log") { Get-Content "logs/caddy/caddy-service-stderr.log" -Tail 8 }
     throw
 } finally {
