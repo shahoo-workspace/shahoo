@@ -18,6 +18,32 @@ export function payPingAttemptBelongsToCustomer(attemptOrderId: string, orderId:
   return attemptOrderId.length > 0 && attemptOrderId === orderId && orderCustomerId === customerId;
 }
 
+/** Local hold validity is not proof of any provider outcome. */
+export function payPingOrderPayable(order: { status: string; paymentStatus: string; stockState: string; stockHoldUntil: Date | string | null }, now = Date.now()): boolean {
+  const until = order.stockHoldUntil === null ? NaN : new Date(order.stockHoldUntil).getTime();
+  return order.status === "awaiting_payment" && order.paymentStatus === "unpaid" && order.stockState === "held" && until > now;
+}
+
+export type RecoveryAttempt = {
+  state: string; provider: string; amountIrr: number; providerAmountToman: number;
+  currency: string; providerPaymentCode: string | null; expiresAt: Date | string | null;
+  reconciliationRequired: boolean; verifiedAt: Date | null; providerReferenceId: string | null;
+};
+
+export function payPingAttemptCanResume(attempt: RecoveryAttempt, amountIrr: number, now = Date.now()): boolean {
+  return attempt.provider === "payping" && attempt.state === "redirect_pending" &&
+    attempt.amountIrr === amountIrr && attempt.providerAmountToman === amountIrr / 10 && attempt.currency === "IRR" &&
+    Boolean(attempt.providerPaymentCode) && !attempt.reconciliationRequired && !attempt.verifiedAt && !attempt.providerReferenceId &&
+    attempt.expiresAt !== null && new Date(attempt.expiresAt).getTime() > now;
+}
+
+/** Only already-recorded terminal rows without reconciliation/evidence are inactive.
+ * This does not classify callback cancellation, timeout or HTTP errors as terminal. */
+export function payPingAttemptBlocksNew(attempt: RecoveryAttempt): boolean {
+  return !["failed", "cancelled", "expired"].includes(attempt.state) || attempt.reconciliationRequired ||
+    Boolean(attempt.verifiedAt || attempt.providerReferenceId);
+}
+
 function validReturnUrl(value: string): boolean {
   try {
     const u = new URL(value);

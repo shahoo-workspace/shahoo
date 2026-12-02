@@ -7,8 +7,8 @@ import { eq } from "drizzle-orm";
 import { getPglite } from "../../lib/db.ts";
 import { getDb } from "../db/client.ts";
 import { ensureSeed } from "../db/seed.ts";
-import { auditLogs, orders, paymentAttempts, payments, paymentLogs } from "../db/schema.ts";
-import { handlePayPingCallback, retryPayPingVerificationAttempt } from "./payping-lifecycle.ts";
+import { customers, auditLogs, orders, paymentAttempts, payments, paymentLogs } from "../db/schema.ts";
+import { handlePayPingCallback, retryPayPingVerificationAttempt, initiatePayPingPaymentForCustomer } from "./payping-lifecycle.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 let db: Awaited<ReturnType<typeof getDb>>;
@@ -286,4 +286,149 @@ test("manual-review PayPing attempts can be safely retried without creating a ne
     assert.equal(after.state, "settled");
     assert.equal((await db.select().from(paymentAttempts).where(eq(paymentAttempts.orderId, fixture.orderId))).length, 1);
   } finally { globalThis.fetch = old; }
+});
+
+// Synthetic owned orders; all provider traffic in these tests is replaced in-process.
+async function retryOrder() {
+  sequence += 1;
+  const id = `retry-order-${sequence}`;
+  const customerId = `retry-customer-${sequence}`;
+  await db.insert(customers).values({ id: customerId, fullName: "Synthetic retry owner" });
+  await db.insert(orders).values({
+    id, publicCode: `RETRY-${sequence}`, customerId, fullName: "Synthetic", mobile: "09120000000",
+    province: "Test", city: "Test", addressLine: "Synthetic", subtotalIrr: 1000, totalIrr: 1000,
+    status: "awaiting_payment", paymentStatus: "unpaid", stockState: "held", stockHoldUntil: new Date(Date.now() + 60_000),
+  });
+  return { id, customerId, key: crypto.randomUUID() };
+}
+
+async function mockCreation<T>(action: (calls: () => number) => Promise<T>, response?: () => Promise<Response>) {
+  const old = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async (_url, init) => {
+    calls += 1;
+    assert.equal(String(_url), "https://api.payping.ir/v3/pay");
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.amount, 100, "amount comes from the order, in Toman");
+    return response ? response() : Response.json({ paymentCode: `synthetic-${body.clientRefId}`, amount: 100, url: `https://api.payping.ir/v3/pay/start/synthetic-${body.clientRefId}` });
+  }) as typeof fetch;
+  try { return await action(() => calls); } finally { globalThis.fetch = old; }
+}
+
+test("owned order starts once; fresh browser key resumes the same durable attempt", async () => {
+  const f = await retryOrder();
+  await mockCreation(async (calls) => {
+    const first = await initiatePayPingPaymentForCustomer(db, f.customerId, f.id, f.key);
+    const replay = await initiatePayPingPaymentForCustomer(db, f.customerId, f.id, f.key);
+    const newBrowser = await initiatePayPingPaymentForCustomer(db, f.customerId, f.id, crypto.randomUUID());
+    assert.deepEqual(replay, first);
+    assert.deepEqual(newBrowser, first);
+    assert.equal(calls(), 1);
+    assert.equal((await db.select().from(paymentAttempts).where(eq(paymentAttempts.orderId, f.id))).length, 1);
+  });
+});
+
+test("wrong owner, expired/missing hold, paid/released orders and invalid key never call provider", async () => {
+  const f = await retryOrder();
+  await mockCreation(async (calls) => {
+    await assert.rejects(() => initiatePayPingPaymentForCustomer(db, "other-owner", f.id, f.key), /order_not_found/);
+    await assert.rejects(() => initiatePayPingPaymentForCustomer(db, f.customerId, f.id, "invalid"), /payment_key_invalid/);
+    for (const patch of [
+      { stockHoldUntil: null }, { stockHoldUntil: new Date(Date.now() - 1) },
+      { paymentStatus: "verified", stockHoldUntil: new Date(Date.now() + 60_000) },
+      { paymentStatus: "unpaid", stockState: "released" },
+    ]) {
+      await db.update(orders).set(patch).where(eq(orders.id, f.id));
+      await assert.rejects(() => initiatePayPingPaymentForCustomer(db, f.customerId, f.id, f.key), /order_not_payable/);
+    }
+    assert.equal(calls(), 0);
+    assert.equal((await db.select().from(paymentAttempts).where(eq(paymentAttempts.orderId, f.id))).length, 0);
+  });
+});
+
+test("concurrent starts create one intent; in-flight creation blocks a replacement", async () => {
+  const f = await retryOrder();
+  let release!: () => void;
+  let entered!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  const started = new Promise<void>((resolve) => { entered = resolve; });
+  await mockCreation(async (calls) => {
+    const first = initiatePayPingPaymentForCustomer(db, f.customerId, f.id, f.key);
+    await started;
+    try {
+      await assert.rejects(() => initiatePayPingPaymentForCustomer(db, f.customerId, f.id, crypto.randomUUID()), /payment_reconciliation_required/);
+    } finally { release(); }
+    await first;
+    assert.equal(calls(), 1);
+  }, async () => {
+    entered(); await gate;
+    return Response.json({ paymentCode: `concurrent-${f.key}`, amount: 100, url: `https://api.payping.ir/v3/pay/start/concurrent-${f.key}` });
+  });
+});
+
+test("timeout and ambiguous creation rejection persist unknown/reconciliation and block fresh keys", async () => {
+  for (const status of [0, 400, 408, 429, 502]) {
+    const f = await retryOrder();
+    await mockCreation(async (calls) => {
+      await assert.rejects(() => initiatePayPingPaymentForCustomer(db, f.customerId, f.id, f.key), /payment_reconciliation_required/);
+      await assert.rejects(() => initiatePayPingPaymentForCustomer(db, f.customerId, f.id, crypto.randomUUID()), /payment_reconciliation_required/);
+      const [row] = await db.select().from(paymentAttempts).where(eq(paymentAttempts.orderId, f.id));
+      assert.equal(row.state, "provider_outcome_unknown");
+      assert.equal(row.reconciliationRequired, true);
+      assert.equal(calls(), 1);
+    }, async () => { if (!status) throw new DOMException("Synthetic timeout", "TimeoutError"); return new Response("synthetic rejection", { status }); });
+  }
+});
+
+test("unverified cancel callback and verified/settlement states cannot redirect or create a new intent", async () => {
+  const f = await retryOrder();
+  await mockCreation(async (calls) => {
+    const intent = await initiatePayPingPaymentForCustomer(db, f.customerId, f.id, f.key);
+    const [row] = await db.select().from(paymentAttempts).where(eq(paymentAttempts.id, intent.attemptId));
+    await handlePayPingCallback(failedCallback({ clientRefId: f.key, paymentCode: row.providerPaymentCode!, errorCode: "cancelled" }));
+    for (const state of ["provider_outcome_unknown", "manual_review", "provider_verified", "local_settlement_pending", "settling", "settled", "unexpected_state"]) {
+      await db.update(paymentAttempts).set({ state }).where(eq(paymentAttempts.id, row.id));
+      for (const key of [f.key, crypto.randomUUID()]) await assert.rejects(() => initiatePayPingPaymentForCustomer(db, f.customerId, f.id, key), /payment_reconciliation_required/);
+    }
+    assert.equal(calls(), 1);
+  });
+});
+
+test("hold expiry during creation persists provider reference for reconciliation without redirect", async () => {
+  const f = await retryOrder();
+  await mockCreation(async (calls) => {
+    await assert.rejects(() => initiatePayPingPaymentForCustomer(db, f.customerId, f.id, f.key), /payment_reconciliation_required/);
+    const [row] = await db.select().from(paymentAttempts).where(eq(paymentAttempts.orderId, f.id));
+    assert.equal(row.providerPaymentCode, `expired-${f.key}`);
+    assert.equal(row.state, "provider_outcome_unknown");
+    assert.equal(row.reconciliationRequired, true);
+    assert.equal(calls(), 1);
+  }, async () => {
+    await db.update(orders).set({ stockHoldUntil: new Date(Date.now() - 1) }).where(eq(orders.id, f.id));
+    return Response.json({ paymentCode: `expired-${f.key}`, amount: 100, url: `https://api.payping.ir/v3/pay/start/expired-${f.key}` });
+  });
+});
+
+test("terminal history permits a fresh intent only without unresolved reconciliation", async () => {
+  for (const state of ["failed", "cancelled", "expired"]) {
+    const f = await retryOrder();
+    await db.insert(paymentAttempts).values({ id: `terminal-${f.key}`, orderId: f.id, provider: "payping", amountIrr: 1000, providerAmountToman: 100, currency: "IRR", idempotencyKey: crypto.randomUUID(), state, reconciliationRequired: true });
+    await mockCreation(async (calls) => {
+      await assert.rejects(() => initiatePayPingPaymentForCustomer(db, f.customerId, f.id, f.key), /payment_reconciliation_required/);
+      await db.update(paymentAttempts).set({ reconciliationRequired: false }).where(eq(paymentAttempts.id, `terminal-${f.key}`));
+      await initiatePayPingPaymentForCustomer(db, f.customerId, f.id, f.key);
+      assert.equal(calls(), 1);
+    });
+  }
+});
+
+test("expired redirect and cross-order key reuse never call provider again", async () => {
+  const f = await retryOrder(); const other = await retryOrder();
+  await mockCreation(async (calls) => {
+    const intent = await initiatePayPingPaymentForCustomer(db, f.customerId, f.id, f.key);
+    await assert.rejects(() => initiatePayPingPaymentForCustomer(db, other.customerId, other.id, f.key), /payment_key_conflict/);
+    await db.update(paymentAttempts).set({ expiresAt: new Date(Date.now() - 1) }).where(eq(paymentAttempts.id, intent.attemptId));
+    await assert.rejects(() => initiatePayPingPaymentForCustomer(db, f.customerId, f.id, f.key), /payment_reconciliation_required/);
+    assert.equal(calls(), 1);
+  });
 });

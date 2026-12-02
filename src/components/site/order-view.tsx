@@ -1,10 +1,11 @@
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { OrderView } from "@/lib/commerce-types";
 import { formatTomanFromIrr, toPersianNum } from "@/lib/format";
 import { cancelUnpaidOrderFn } from "@/server/offers/api";
-import { retryPayPingSettlementForAdminFn, retryPayPingVerificationForAdminFn } from "@/server/payments/api";
+import { initiatePayPingPaymentFn, retryPayPingSettlementForAdminFn, retryPayPingVerificationForAdminFn } from "@/server/payments/api";
 import { buttonGhost, buttonPrimary, pageKicker, pageTitle, panelClass } from "./ui";
+import { useGuardedAction } from "./use-guarded-action";
 import { OrderActions } from "./order-actions";
 import { OrderInvoice } from "./order-invoice";
 import { resolveCarrierTracking } from "@/lib/carrier-tracking";
@@ -78,6 +79,7 @@ export function OrderDetail({ order }: { order: OrderView | null }) {
           </section>
         );
       })() : null}
+      {order.customerPayment ? <CustomerPayment payment={order.customerPayment} /> : null}
       <OrderActions order={order} />
       {order.canManagePayments && order.paymentRecovery?.length ? <PaymentRecovery attempts={order.paymentRecovery} /> : null}
       <p className="mt-4 rounded-3xl border border-gold/40 bg-cream p-4 text-sm leading-8">{order.paymentNote} <Link className="underline" to="/contact">تماس و راهنمای پیگیری</Link></p>
@@ -143,6 +145,27 @@ export function OrderDetail({ order }: { order: OrderView | null }) {
       <OrderInvoice order={order} />
     </div>
   );
+}
+
+
+function CustomerPayment({ payment }: { payment: NonNullable<OrderView["customerPayment"]> }) {
+  const key = useRef<string | null>(null);
+  const { pending, message, run } = useGuardedAction();
+  return <section className={`${panelClass} mt-4 p-5`}>
+    <h2 className="font-bold text-forest">پرداخت سفارش</h2>
+    {payment.mode === "blocked" ? <p className="mt-2 text-sm leading-7">نتیجهٔ تلاش قبلی نیاز به بررسی دارد. برای جلوگیری از پرداخت تکراری، پرداخت تازه‌ای ایجاد نمی‌شود. با پشتیبانی پیگیری کنید.</p> : <>
+      <p className="mt-2 text-sm leading-7">مبلغ و اعتبار رزرو پیش از انتقال دوباره بررسی می‌شود. ادامهٔ تلاش قبلی، پرداخت تازه‌ای ایجاد نمی‌کند.</p>
+      <button type="button" className={`mt-3 ${buttonPrimary}`} disabled={pending} onClick={() => void run(async () => {
+        key.current ??= crypto.randomUUID();
+        const intent = await initiatePayPingPaymentFn({ data: { orderId: payment.orderId, idempotencyKey: key.current } });
+        return { ok: true, ...intent };
+      }, {
+        failure: "انتقال انجام نشد و نتیجهٔ پرداخت ممکن است نامشخص باشد. وضعیت سفارش را تازه کنید یا با پشتیبانی پیگیری کنید.",
+        onOk: (intent) => window.location.assign(intent.redirectUrl),
+      })}>{pending ? "در حال بررسی" : payment.mode === "resume" ? "ادامهٔ پرداخت قبلی" : "پرداخت آنلاین سفارش"}</button>
+    </>}
+    {message ? <p role="alert" className="mt-3 text-sm">{message.text}</p> : null}
+  </section>;
 }
 
 

@@ -6,7 +6,7 @@ import { writeAudit } from "../auth/audit.ts";
 import type { AppDatabase } from "../db/client.ts";
 import { paymentAttempts, orders } from "../db/schema.ts";
 import { captureVerifiedPayment, type PaymentProvider } from "./service.ts";
-import { createPayPingIntent, payPingAttemptBelongsToCustomer, payPingConfigured, verifyPayPingPayment } from "./payping.ts";
+import { createPayPingIntent, payPingAttemptBelongsToCustomer, payPingConfigured, verifyPayPingPayment, paymentAmountToPayPingToman, payPingOrderPayable, payPingAttemptCanResume, payPingAttemptBlocksNew } from "./payping.ts";
 
 const MAX_CALLBACK_BYTES = 32 * 1024;
 const SETTLEMENT_LEASE_MS = 5 * 60 * 1000;
@@ -33,47 +33,63 @@ function payPingConfig(): { apiKey: string; returnUrl: string } {
 
 export async function initiatePayPingPayment(orderId: string, idempotencyKey: string) {
   const { db, customer } = await requireCustomer();
+  return initiatePayPingPaymentForCustomer(db, customer.id, orderId, idempotencyKey);
+}
+
+/** Internal business operation; the public server function always authenticates first. */
+export async function initiatePayPingPaymentForCustomer(db: AppDatabase, customerId: string, orderId: string, idempotencyKey: string) {
   if (!payPingConfigured(process.env)) throw new Error("payping_disabled");
-  const [order] = await db.select().from(orders).where(and(eq(orders.id, orderId), eq(orders.customerId, customer.id))).limit(1);
-  if (!order) throw new Error("order_not_found");
-  if (order.status !== "awaiting_payment" || order.paymentStatus !== "unpaid" || order.stockState !== "held") throw new Error("order_not_payable");
   if (!z.string().uuid().safeParse(idempotencyKey).success) throw new Error("payment_key_invalid");
-
-  const [existing] = await db.select().from(paymentAttempts).where(eq(paymentAttempts.idempotencyKey, idempotencyKey)).limit(1);
-  if (existing) {
-    if (existing.orderId !== order.id || existing.amountIrr !== order.totalIrr || existing.provider !== "payping") throw new Error("payment_key_conflict");
-    if (existing.state === "provider_outcome_unknown") throw new Error("payment_reconciliation_required");
-    if (existing.state === "manual_review") throw new Error("payment_manual_review_required");
-    if (existing.state === "initiated") throw new Error("payment_initiation_pending");
-    if (existing.providerPaymentCode && ["redirect_pending", "provider_verified", "local_settlement_pending"].includes(existing.state)) {
-      return { attemptId: existing.id, redirectUrl: `https://api.payping.ir/v3/pay/start/${existing.providerPaymentCode}` };
+  const prepared = await db.transaction(async (tx) => {
+    // Serialize competing starts with each other and with hold release/cancellation.
+    const [order] = await tx.select().from(orders).where(and(eq(orders.id, orderId), eq(orders.customerId, customerId))).for("update").limit(1);
+    if (!order) throw new Error("order_not_found");
+    if (!payPingOrderPayable(order)) throw new Error("order_not_payable");
+    const providerAmountToman = paymentAmountToPayPingToman(order.totalIrr);
+    const [existing] = await tx.select().from(paymentAttempts).where(eq(paymentAttempts.idempotencyKey, idempotencyKey)).limit(1);
+    if (existing && (existing.orderId !== order.id || existing.amountIrr !== order.totalIrr || existing.provider !== "payping")) throw new Error("payment_key_conflict");
+    if (existing) {
+      if (!payPingAttemptCanResume(existing, order.totalIrr)) throw new Error("payment_reconciliation_required");
+      return { order, attemptId: existing.id, redirectUrl: `https://api.payping.ir/v3/pay/start/${encodeURIComponent(existing.providerPaymentCode!)}` };
     }
-    throw new Error("payment_attempt_not_retryable");
-  }
-
-  const [active] = await db.select({ id: paymentAttempts.id }).from(paymentAttempts)
-    .where(and(eq(paymentAttempts.orderId, order.id), sql`${paymentAttempts.state} IN ('initiated', 'redirect_pending', 'provider_outcome_unknown', 'provider_verified', 'local_settlement_pending', 'settling', 'manual_review')`)).limit(1);
-  if (active) throw new Error("payment_attempt_active");
-
-  const attemptId = `patt-${crypto.randomUUID()}`;
-  const providerAmountToman = Math.trunc(order.totalIrr / 10);
-  if (!Number.isSafeInteger(providerAmountToman) || providerAmountToman <= 0 || order.totalIrr % 10 !== 0) throw new Error("payment_amount_invalid");
-  try {
-    await db.insert(paymentAttempts).values({
+    const previous = await tx.select().from(paymentAttempts).where(eq(paymentAttempts.orderId, order.id));
+    const blockers = previous.filter(payPingAttemptBlocksNew);
+    if (blockers.length) {
+      const active = blockers[0];
+      if (blockers.length !== 1 || !payPingAttemptCanResume(active, order.totalIrr)) throw new Error("payment_reconciliation_required");
+      // A new browser key resumes the same durable intent, never creates a second one.
+      return { order, attemptId: active.id, redirectUrl: `https://api.payping.ir/v3/pay/start/${encodeURIComponent(active.providerPaymentCode!)}` };
+    }
+    const attemptId = `patt-${crypto.randomUUID()}`;
+    await tx.insert(paymentAttempts).values({
       id: attemptId, orderId: order.id, provider: "payping", amountIrr: order.totalIrr,
       providerAmountToman, currency: "IRR", idempotencyKey, state: "initiated", expiresAt: order.stockHoldUntil,
     });
-  } catch {
-    throw new Error("payment_attempt_active");
-  }
-
+    await writeAudit(tx, { actorType: "customer", actorId: customerId, action: "payment.initiated", entityType: "payment_attempt", entityId: attemptId, metadata: { orderId: order.id, provider: "payping" } });
+    return { order, attemptId, redirectUrl: null };
+  });
+  if (prepared.redirectUrl) return { attemptId: prepared.attemptId, redirectUrl: prepared.redirectUrl };
+  const { order, attemptId } = prepared;
   try {
     const intent = await createPayPingIntent(payPingConfig(), { amountIrr: order.totalIrr, clientRefId: idempotencyKey, description: order.publicCode });
-    await db.update(paymentAttempts).set({ providerPaymentCode: intent.paymentCode, providerRequestRef: idempotencyKey, state: "redirect_pending", updatedAt: new Date() }).where(and(eq(paymentAttempts.id, attemptId), eq(paymentAttempts.state, "initiated")));
+    const ready = await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(orders).where(eq(orders.id, order.id)).for("update").limit(1);
+      const payable = current && payPingOrderPayable(current) && current.totalIrr === order.totalIrr;
+      const [updated] = await tx.update(paymentAttempts).set({
+        providerPaymentCode: intent.paymentCode, providerRequestRef: idempotencyKey,
+        state: payable ? "redirect_pending" : "provider_outcome_unknown",
+        reconciliationRequired: !payable, settlementError: payable ? null : "payment_hold_expired_during_initiation", updatedAt: new Date(),
+      }).where(and(eq(paymentAttempts.id, attemptId), eq(paymentAttempts.state, "initiated"))).returning({ id: paymentAttempts.id });
+      return payable && Boolean(updated);
+    });
+    if (!ready) throw new Error("payment_reconciliation_required");
     return { attemptId, redirectUrl: intent.url };
-  } catch (error) {
-    await db.update(paymentAttempts).set({ state: "provider_outcome_unknown", settlementError: "payping_intent_outcome_unknown", updatedAt: new Date() }).where(eq(paymentAttempts.id, attemptId));
-    throw error;
+  } catch {
+    // Even creation errors may have reached the provider. Never release the active slot.
+    // Do not downgrade concurrent callback/settlement evidence.
+    await db.update(paymentAttempts).set({ state: "provider_outcome_unknown", reconciliationRequired: true, settlementError: "payping_intent_outcome_unknown", updatedAt: new Date() })
+      .where(and(eq(paymentAttempts.id, attemptId), eq(paymentAttempts.state, "initiated")));
+    throw new Error("payment_reconciliation_required");
   }
 }
 

@@ -17,6 +17,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "../src/server/db/schema.ts";
 import { commitCheckout } from "../src/server/commerce/checkout.ts";
 import { releaseExpiredHolds } from "../src/server/commerce/holds.ts";
+import { initiatePayPingPaymentForCustomer } from "../src/server/payments/payping-lifecycle.ts";
 import { captureVerifiedPayment } from "../src/server/payments/service.ts";
 import { moveOrderStatus } from "../src/server/commerce/fulfillment.ts";
 
@@ -223,6 +224,39 @@ async function main() {
         cancelled.cancel_events !== 1 || cancelled.release_logs !== 1 ||
         cancelled.status_audits !== 1 || cancelled.status_notices !== 1) {
       throw new Error('Concurrent order cancellation left inconsistent state: ' + JSON.stringify(cancelled));
+    }
+    // Actual independent connections, synthetic owned order and in-process provider.
+    // Existing loopback/shahoo_test guard and scratch clone apply to this probe too.
+    await appPool.query(`INSERT INTO orders (id, public_code, customer_id, status, full_name, mobile, province, city, address_line, subtotal_irr, total_irr, payment_status, stock_state, stock_hold_until)
+      VALUES ('ci-retry-order', 'CI-RETRY', 'ci-customer-a', 'awaiting_payment', 'Synthetic', '09120000001', 'Test', 'Test', 'Test', 1000, 1000, 'unpaid', 'held', now() + interval '5 minutes')`);
+    const priorFetch = globalThis.fetch;
+    const providerNames = ['NODE_ENV', 'PAYMENT_PROVIDER', 'PAYPING_LIVE', 'PAYPING_API_KEY', 'PAYPING_RETURN_URL', 'APP_URL'];
+    const priorEnv = Object.fromEntries(providerNames.map((name) => [name, process.env[name]]));
+    let creationCalls = 0;
+    try {
+      Object.assign(process.env, { NODE_ENV: 'production', PAYMENT_PROVIDER: 'payping', PAYPING_LIVE: '1', PAYPING_API_KEY: 'synthetic-only', PAYPING_RETURN_URL: 'https://shop.example/api/payment/payping/callback', APP_URL: 'https://shop.example' });
+      globalThis.fetch = async (url, init) => {
+        if (String(url) !== 'https://api.payping.ir/v3/pay') throw new Error('Unexpected mocked provider URL');
+        creationCalls += 1;
+        const body = JSON.parse(String(init?.body));
+        if (body.amount !== 100) throw new Error('Retry amount was not derived from stored order');
+        return Response.json({ paymentCode: 'ci-retry-code', amount: 100, url: 'https://api.payping.ir/v3/pay/start/ci-retry-code' });
+      };
+      const starts = await Promise.allSettled(Array.from({ length: 4 }, () =>
+        initiatePayPingPaymentForCustomer(appDb, 'ci-customer-a', 'ci-retry-order', randomUUID())));
+      if (!starts.some((r) => r.status === 'fulfilled') || creationCalls !== 1) throw new Error('Concurrent payment retry created duplicate intents or no usable result');
+      for (const result of starts) {
+        if (result.status === 'rejected' && result.reason?.message !== 'payment_reconciliation_required') throw result.reason;
+      }
+      const replay = await initiatePayPingPaymentForCustomer(appDb, 'ci-customer-a', 'ci-retry-order', randomUUID());
+      if (replay.redirectUrl !== 'https://api.payping.ir/v3/pay/start/ci-retry-code' || creationCalls !== 1) throw new Error('New browser key did not resume original intent');
+      const retryRows = await appPool.query("SELECT state FROM payment_attempts WHERE order_id='ci-retry-order'");
+      const retryAudits = await appPool.query("SELECT count(*)::int AS count FROM audit_logs WHERE action='payment.initiated' AND metadata->>'orderId'='ci-retry-order'");
+      if (retryRows.rows.length !== 1 || retryRows.rows[0].state !== 'redirect_pending' || retryAudits.rows[0].count !== 1) throw new Error('Retry attempt/audit was duplicated or inconsistent');
+      console.log('[postgres-payment-retry] PASS — four independent-connection starts created one durable intent/audit and resumed it without another provider call');
+    } finally {
+      globalThis.fetch = priorFetch;
+      for (const name of providerNames) { if (priorEnv[name] === undefined) delete process.env[name]; else process.env[name] = priorEnv[name]; }
     }
     const otpNow = Date.now();
     await appPool.query("INSERT INTO otp_request_buckets(scope,subject_hash,window_started_at,hits) VALUES ('otp_send_day','all',$1,0),('otp_send_burst','all',$1,$2)", [new Date(otpNow), OTP_SEND_BURST_MAX - 1]);
