@@ -24,3 +24,18 @@ function Set-ShahooServiceReleaseBinding {
         if ((Get-ItemPropertyValue -Path $key -Name $property -ErrorAction Stop) -cne $values[$property]) { throw 'NSSM release binding readback failed; leave the service stopped and inspect configuration.' }
     }
 }
+
+# Some NSSM builds canonicalize even a supplied service key via its display name.
+# Reject ambiguous legacy labels before NSSM sees the name; change labels through
+# the exact-key SCM cmdlet, never through NSSM display-name resolution.
+function Assert-ShahooServiceDisplayName {
+    [CmdletBinding()]
+    param([string]$Name, [string]$DisplayName)
+    if ([string]::IsNullOrWhiteSpace($DisplayName) -or $DisplayName.Length -gt 256 -or $DisplayName -match '[\r\n]' -or $DisplayName -cne $DisplayName.Trim()) { throw 'Choose a nonempty single-line service display name.' }
+    $services = @(Get-Service -ErrorAction Stop)
+    $others = @($services | Where-Object { $_.Name -ine $Name })
+    $current = $services | Where-Object { $_.Name -ieq $Name }
+    if (@($others | Where-Object { $_.DisplayName -ieq $Name }).Count) { throw 'Service key is another service display name; resolve the ambiguity before NSSM.' }
+    if (@($others | Where-Object { $_.DisplayName -ieq $DisplayName -or $_.Name -ieq $DisplayName }).Count) { throw 'Service display name belongs to another service; choose a unique label.' }
+    if ($current -and @($others | Where-Object { $_.DisplayName -ieq $current.DisplayName -or $_.Name -ieq $current.DisplayName }).Count) { throw 'Existing service display name is ambiguous; use a separately reviewed exact-key SCM repair before NSSM.' }
+}

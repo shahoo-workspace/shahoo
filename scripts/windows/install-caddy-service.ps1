@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [string]$ServiceName = "Caddy",
+    [string]$DisplayName = "Caddy HTTPS Reverse Proxy",
     [string]$NssmPath = "nssm.exe",
     [string]$CaddyPath = "caddy.exe",
     [string]$EnvFile = ".env",
@@ -56,6 +57,10 @@ $env:APP_DOMAIN = $domain
 if ($LASTEXITCODE -ne 0) { throw "Caddy configuration validation failed." }
 
 Get-ShahooServiceReleaseBinding -Name $ServiceName -Application $CaddyPath -Directory $ProjectRoot -Arguments "run --config `"$ConfigPath`" --adapter caddyfile" | Out-Null
+if (-not $PSBoundParameters.ContainsKey('DisplayName') -and $ServiceName -ine 'Caddy') {
+    $DisplayName = "Caddy HTTPS Reverse Proxy ($ServiceName)"
+}
+Assert-ShahooServiceDisplayName -Name $ServiceName -DisplayName $DisplayName
 $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($existing -and -not $Force) {
     throw "Service '$ServiceName' already exists. Review it and rerun with -Force to replace its configuration."
@@ -73,9 +78,10 @@ if ($existing -and $existing.Status -ne "Stopped") {
 if (-not $existing) {
     Invoke-Nssm @("install", $ServiceName, $CaddyPath)
 }
+Set-Service -Name $ServiceName -DisplayName $DisplayName -ErrorAction Stop
+if ((Get-Service -Name $ServiceName).DisplayName -cne $DisplayName) { throw "Service display-name readback failed." }
 Invoke-Nssm @("set", $ServiceName, "ObjectName", "NT SERVICE\$ServiceName", "")
 Set-ShahooServiceReleaseBinding -Name $ServiceName -Application $CaddyPath -Directory $ProjectRoot -Arguments "run --config `"$ConfigPath`" --adapter caddyfile"
-Invoke-Nssm @("set", $ServiceName, "DisplayName", "Caddy HTTPS Reverse Proxy")
 Invoke-Nssm @("set", $ServiceName, "Description", "SHAHOO Caddy reverse proxy and automatic HTTPS")
 Invoke-Nssm @("set", $ServiceName, "Start", "SERVICE_AUTO_START")
 Invoke-Nssm @("set", $ServiceName, "AppExit", "Default", "Restart")

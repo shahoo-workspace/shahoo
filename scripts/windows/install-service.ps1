@@ -59,6 +59,10 @@ function Invoke-Nssm([string[]]$Arguments) {
 }
 
 Get-ShahooServiceReleaseBinding -Name $ServiceName -Application $nodeExe -Directory $ProjectRoot -Arguments "`"$serverMjs`"" | Out-Null
+if (-not $PSBoundParameters.ContainsKey('DisplayName') -and $ServiceName -ine 'ShahooStore') {
+    $DisplayName = "SHAHOO eCommerce Store Service ($ServiceName)"
+}
+Assert-ShahooServiceDisplayName -Name $ServiceName -DisplayName $DisplayName
 $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 # Complete validation/build before downtime, then stop before mutating any NSSM
 # setting. A failed configuration must never restart a partially rebound service.
@@ -69,9 +73,11 @@ if ($existing -and $existing.Status -ne "Stopped") {
 if (-not $existing) {
     Invoke-Nssm @("install", $ServiceName, $nodeExe, "`"$serverMjs`"")
 }
+# SCM selects the exact key. Do not use NSSM to change a possibly shared label.
+Set-Service -Name $ServiceName -DisplayName $DisplayName -ErrorAction Stop
+if ((Get-Service -Name $ServiceName).DisplayName -cne $DisplayName) { throw "Service display-name readback failed." }
 Invoke-Nssm @("set", $ServiceName, "ObjectName", "NT SERVICE\$ServiceName", "")
 Set-ShahooServiceReleaseBinding -Name $ServiceName -Application $nodeExe -Directory $ProjectRoot -Arguments "`"$serverMjs`""
-Invoke-Nssm @("set", $ServiceName, "DisplayName", $DisplayName)
 Invoke-Nssm @("set", $ServiceName, "Description", "SHAHOO self-hosted storefront")
 Invoke-Nssm @("set", $ServiceName, "Start", "SERVICE_AUTO_START")
 Invoke-Nssm @("set", $ServiceName, "AppExit", "Default", "Restart")

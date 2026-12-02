@@ -74,6 +74,9 @@ function Assert-Binding([string]$Name,[string]$Directory,[string]$Application,[s
     $service=Get-CimInstance Win32_Service -Filter "Name='$Name'"
     if ($service.StartName -ine "NT SERVICE\$Name") { throw 'Release change lost virtual account identity.' }
 }
+$mainBinding=@{}
+$mainKey='HKLM:\SYSTEM\CurrentControlSet\Services\ShahooStore\Parameters'
+foreach ($field in @('Application','AppDirectory','AppParameters')) { $mainBinding[$field]=Get-ItemPropertyValue $mainKey -Name $field }
 try {
     $a=New-ReleaseFixture 'A'; $b=New-ReleaseFixture 'B'; $bad=New-ReleaseFixture 'unhealthy' $false
     Install-AppFixture $a; Assert-Response $appPort 'release-A'
@@ -100,6 +103,11 @@ try {
     Assert-Binding $appName $a (Get-Command node.exe).Source "`"$(Join-Path $a '.output/server/index.mjs')`""
     Assert-Binding $proxyName $a (Join-Path $a 'tools/caddy.exe') "run --config `"$(Join-Path $a 'Caddyfile.windows')`" --adapter caddyfile"
     Write-Host 'PASS native release: unhealthy candidate detected and explicit code rollback returns A'
+    foreach ($field in $mainBinding.Keys) {
+        if ((Get-ItemPropertyValue $mainKey -Name $field) -cne $mainBinding[$field]) { throw 'Release fixture changed another service binding.' }
+    }
+    Write-Host 'PASS native release: original application bindings unchanged'
+
 } finally {
     $cleanupFailed=$false
     foreach ($name in @($appName,$proxyName)) {
