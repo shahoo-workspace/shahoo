@@ -43,6 +43,8 @@ import {
 } from "../db/schema";
 import { orderStatusLabel, paymentStatusLabel } from "../commerce/pricing";
 
+import { paymentReconciliationQueue } from "../payments/reconciliation";
+
 const PAGE = 20;
 
 const ACTION_LABELS: Record<string, string> = {
@@ -195,6 +197,8 @@ export async function loadDashboard(rangeInput: string): Promise<DashboardData |
 }
 
 export async function loadAdminOrders(input: {
+  paymentQ?: string;
+  paymentPage?: number;
   q: string;
   status: string;
   paymentStatus?: string;
@@ -237,8 +241,10 @@ export async function loadAdminOrders(input: {
       .limit(PAGE)
       .offset((safePage - 1) * PAGE);
     const summaries = await withCounts(db, rows);
+    const reconciliation = has(admin, "orders.write") ? await paymentReconciliationQueue(db, input.paymentQ, input.paymentPage) : undefined;
     return {
       denied: false,
+      reconciliation,
       rows: summaries.map((row, index) => ({
         ...row,
         shippingTitle: rows[index]?.shippingTitle ?? "",

@@ -4,11 +4,10 @@ Owner-authorized continuity ledger, established 2026-12-02. **Recorded checkpoin
 
 ## Current checkpoint
 
-- **Verified baseline:** main `ef53bc9f164436fbefcdf9c22824d3ac2de9dbbc`; [PR #74](https://github.com/shahoo-workspace/shahoo/pull/74) merged, [PR CodeQL](https://github.com/shahoo-workspace/shahoo/actions/runs/46877410888) and [main CodeQL](https://github.com/shahoo-workspace/shahoo/actions/runs/46877759835) passed; #47 accepted/closed. No open PR at task start. Prior W-001 retains its dated pre-publication evidence.
-- **Owner request / actors:** O-OWNER requests continuation; A-ORIGIN-73 executes the existing #20 workstream. Identity provenance and scoped grant below remain unchanged.
-- **Active work:** #20; branch `codex/issue20-safe-payment-retry`. Inspecting authenticated order-page payment recovery, initiation locking/idempotency and expired-hold guards; deterministic local mocks only.
-- **Safety boundary:** no unverified callback/timeout/HTTP response becomes definitive failure or releases an ambiguous active attempt. #18/#21 provider contract/Sandbox remains external; #13/#23 stay open for recorded operational gaps. No live provider/database/secret/host operation planned.
-- **Next:** eleven-file coherent source/test/docs batch implemented and locally verified; publish once, review exact-head CI and merge if successful. Preserve #20’s unresolved external acceptance criteria.
+- **Baseline:** main `d253c08a95b15e8b9dca87e6176a47f603cf0a8d`, #75 merged; main CI 46882602899 and CodeQL 46882601677 independently verified successful. #20 remains open for its documented external criteria; no open PR at task start.
+- **Owner request / actors:** O-OWNER requests continuation with quota discipline; A-ORIGIN-73 executes existing #22, branch `codex/issue22-reconciliation-queue`.
+- **Active work:** bounded permission-protected reconciliation queue in the existing order desk and deduplicated internal diagnostics in existing maintenance. No new schema/dependency/provider service. #21 callback contract/Sandbox remains externally unverified.
+- **Next:** local implementation/review/full verification complete; publish once, verify configured exact-head CI and merge under existing originating-assistant grant; no live payment/refund or DB action.
 
 ## Sources of truth and reading boundaries
 
@@ -68,6 +67,16 @@ All times below are **recorded-at** times unless evidence supplies the actual ev
 - **Progress:** owner recovery UI/DTO, owned-order row lock, valid hold/amount guards, same-intent resume, one creation audit and conditional unknown-outcome persistence implemented. EXECUTED — PASS: 18 focused lifecycle tests; disposable PostgreSQL 16.16 four independent connections produced exactly one intent/audit and replay resumed it; existing checkout/capture/hold/OTP/backup-restore probes passed. First container socket probe failed; switched the temporary invocation to explicit TCP and passed. EXECUTED — PASS: `npm run test:project` — scripts 166 passed/2 Windows-only skipped; application 248 passed; migration-integration 165 passed (579 passed, 0 failed, 2 skipped overall). `npm run typecheck` (including pretypecheck build), final `tsc --noEmit`, `npm run lint` (0 errors/11 existing warnings), changed-file ESLint, final `npm run build`, script syntax and `git diff --check` passed. Documentation validation: 55 local links/fragments and master headings 1–16 passed. Exact-head CI/publication is pending; no claim that local mocks establish provider/Sandbox or hosted browser acceptance. No live service action.
 - **External gap:** provider-confirmed terminal rejection/cancellation/expiry contract and actual Sandbox are not established. Do not invent terminal transitions or mark all #20 complete from mocks.
 - **Next:** local full verification/review complete; publish one meaningfully titled/labeled multifile PR, wait for configured exact-head checks and merge under the existing originating-assistant grant. Keep #20 open for terminal/abandoned-attempt policy and provider evidence.
+
+- **Later verified W-002 outcome:** #75 merged as `d253c08a95b15e8b9dca87e6176a47f603cf0a8d`; main CI 46882602899 and CodeQL 46882601677 passed. #20 remains open; its prior publication next action is complete and #22 is now active.
+
+### `W-003` — reconciliation operations (#22)
+
+- **Recorded:** 2026-12-02 UTC; requester O-OWNER; executor/routine decision maker A-ORIGIN-73.
+- **Evidence / plan:** #75 main CI and CodeQL passed; #22 live criteria read, #21/#18 provider acceptance remains open. Existing order desk has no cross-order financial exception queue; existing maintenance and ops_diagnostics support bounded internal alerting without a new service.
+- **Decision:** add a safe paginated search queue only for orders.read + orders.write; reuse ops_diagnostics for one new/one aged-attempt diagnostic, no raw provider errors/payloads. Thirty-minute age is an operational queue threshold, not proof of provider expiry or continuous reconciliation duration. No provider refund endpoint invented; real refund execution remains blocked.
+- **Progress:** thirteen-file source/test/docs implementation and full diff review complete. EXECUTED — PASS: `npm run test:project` — scripts 166 passed/2 Windows-only skips, application 248 passed, migration-integration 169 passed (583 passed, zero failed, two skipped overall). All four new reconciliation cases passed; initial focused admin desk command passed eight tests before adding the final age/lease case. `npm run typecheck` (including build), full lint (zero errors/11 existing warnings), changed-file lint, final build, script syntax, `git diff --check` and 57 local Markdown links/fragments/master headings 1–16 passed. Disposable PostgreSQL 16.16 four-worker alert deduplication and existing concurrency/backup-restore probes passed; temporary DBs/container/dump/image alias cleaned. Actual CI/publication is pending, not claimed passed. Initial SQL alias typing error and request-context denial fixture failure were corrected without weakening guards. No live service action.
+- **Next:** publish the reviewed batch, verify exact-head CI, and record merge/acceptance in #22/the PR. Keep #22 open for actual delivery/scheduling/provider-refund acceptance.
 
 ## Roadmap at this checkpoint
 

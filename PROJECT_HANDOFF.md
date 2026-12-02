@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Reconciliation queue checkpoint — 2026-12-02
+
+Starting main `d253c08a95b15e8b9dca87e6176a47f603cf0a8d` (#75 merged); final main CI 46882602899 and CodeQL 46882601677 passed. A-ORIGIN-73 executes O-OWNER's continuation request on `codex/issue22-reconciliation-queue` for existing #22. It adds a safe paginated search queue to the existing order desk (orders.read + orders.write), deduplicated bounded internal diagnostics in existing maintenance and stock-shortfall/idempotent local-settlement regression evidence. No schema, provider refund API, external alert service or Vercel schedule is introduced. See [operator procedure](docs/PAYPING_CONFIGURATION_CHECKLIST.md#reconciliation-operations--issue-22-2026-12-02) and memory W-003.
+
+Keep #20/#21/#22 open for remaining contract/Sandbox, terminal/expiry, hosted browser, real alert delivery/scheduling and provider-refund acceptance. Queue age is attempt age, not proof of provider expiry or time continuously unresolved; internal diagnostics/ledger entries do not prove external delivery/refund. No live provider/database/credential/owner-host action. Full local suite passed 583 tests (zero failures/two Windows-only skips); typecheck/build/lint and focused documentation checks passed. Exact-head CI/publication/merge status is recorded in the linked Issue/PR as completed; preserve quota discipline and the originating-only authorization boundary.
+
 ## Customer payment recovery — 2026-12-02
 
 Verified starting main `ef53bc9f164436fbefcdf9c22824d3ac2de9dbbc`; #74 merged, PR/main CodeQL passed and #47 accepted/closed. Originating executor A-ORIGIN-73 continues the owner's request on `codex/issue20-safe-payment-retry` for existing #20; no new Issue. This batch adds an authenticated owner order-page start/resume action, locks the order before claiming an attempt, checks hold/amount server-side, persists one creation audit and retains unknown outcomes for reconciliation. Never redirect a verified/settlement attempt or replace an ambiguous one. See [recovery boundaries/evidence](docs/PAYPING_CONFIGURATION_CHECKLIST.md#customer-payment-recovery--issue-20-2026-12-02) and [memory W-002](docs/MEMORY.md#w-002--continue-safe-customer-payment-recovery-20).

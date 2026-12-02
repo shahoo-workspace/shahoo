@@ -25,6 +25,9 @@ import {
   customers,
   inventory,
   inventoryLogs,
+  opsDiagnostics,
+  paymentAttempts,
+  payments,
   orderItems,
   orders,
   productCategories,
@@ -32,6 +35,9 @@ import {
   products,
 } from "../db/schema.ts";
 import { loadAdminOrders, loadCustomer, loadCustomers, loadInventoryDesk, loadReports, revokeAdminSessions, setCustomerStatus } from "./desk.ts";
+
+import { paymentReconciliationQueue, recordPaymentReconciliationAlerts, RECONCILIATION_AGE_MS } from "../payments/reconciliation.ts";
+import { handlePayPingCallback, retryPayPingSettlementForAdmin } from "../payments/payping-lifecycle.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const tokens = {
@@ -381,4 +387,112 @@ test("admin session revocation requires admins.write, revokes every active sessi
   const [audit] = await db.select().from(auditLogs).where(eq(auditLogs.action, "admin.sessions_revoked"));
   assert.equal(audit?.actorId, "admin-super-test");
   assert.deepEqual(audit?.metadata, { revokedCount: 1 });
+});
+
+
+test("reconciliation queue is permission-protected, searchable, paginated and excludes private provider evidence", async () => {
+  const now = Date.now();
+  const fixtures = Array.from({ length: 106 }, (_, i) => ({
+    id: `recon-order-${i}`, publicCode: `SH-20261202-R${String(i).padStart(3, "0")}`, customerId: targetCustomerId,
+    fullName: "Synthetic reconciliation", mobile: "09120000000", province: "Test", city: "Test", addressLine: "Synthetic",
+    subtotalIrr: 1000, totalIrr: 1000,
+  }));
+  await db.insert(orders).values(fixtures);
+  await db.insert(paymentAttempts).values(fixtures.map((order, i) => ({
+    id: `recon-attempt-${i}`, orderId: order.id, provider: "payping", amountIrr: 1000, providerAmountToman: 100,
+    idempotencyKey: crypto.randomUUID(), state: "provider_outcome_unknown", reconciliationRequired: true,
+    settlementError: "SYNTHETIC_PRIVATE_ERROR_DO_NOT_RETURN", providerPaymentCode: `private-code-${i}`,
+    createdAt: new Date(now - RECONCILIATION_AGE_MS - 60_000),
+  })));
+  const denied = await inRequest(() => loadAdminOrders({ ...emptyOrderFilters, paymentQ: "recon-attempt" }), tokens.contentOnly);
+  assert.equal(denied.denied, true);
+  const limited = await inRequest(() => loadAdminOrders(emptyOrderFilters), tokens.ordersOnly);
+  assert.equal(limited.denied, false); if (!limited.denied) assert.equal(limited.reconciliation, undefined);
+  const first = await inRequest(() => loadAdminOrders({ ...emptyOrderFilters, paymentQ: "recon-attempt-", paymentPage: 1 }), tokens.superAdmin);
+  assert.equal(first.denied, false);
+  if (first.denied) return;
+  assert.equal(first.reconciliation?.total, 106);
+  assert.equal(first.reconciliation?.rows.length, 20);
+  assert.equal(first.reconciliation?.pages, 6);
+  const last = await paymentReconciliationQueue(db, "recon-attempt-", 999);
+  assert.equal(last.page, 6); assert.equal(last.rows.length, 6);
+  const searched = await paymentReconciliationQueue(db, fixtures[0].publicCode);
+  assert.equal(searched.rows.length, 1);
+  assert.equal(searched.rows[0].id, "recon-attempt-0");
+  const serialized = JSON.stringify(first.reconciliation);
+  for (const privateValue of ["SYNTHETIC_PRIVATE_ERROR", "private-code", "idempotencyKey", "providerReference", "fullName", "mobile"]) assert.equal(serialized.includes(privateValue), false);
+});
+
+test("bounded concurrent maintenance deduplicates new/aged diagnostics and does not starve later attempts", async () => {
+  const [a, b] = await Promise.all([recordPaymentReconciliationAlerts(db), recordPaymentReconciliationAlerts(db)]);
+  assert.equal(a + b, 200);
+  assert.equal(await recordPaymentReconciliationAlerts(db), 12);
+  assert.equal(await recordPaymentReconciliationAlerts(db), 0);
+  const rows = await db.select().from(opsDiagnostics).where(eq(opsDiagnostics.kind, "payment.reconciliation"));
+  assert.equal(rows.length, 212);
+  assert.equal(JSON.stringify(rows).includes("SYNTHETIC_PRIVATE_ERROR"), false);
+  assert.equal(JSON.stringify(rows).includes("private-code"), false);
+  await db.update(paymentAttempts).set({ state: "settled", reconciliationRequired: false }).where(eq(paymentAttempts.id, "recon-attempt-0"));
+  assert.equal((await paymentReconciliationQueue(db, "SH-20261202-R000")).rows.length, 0);
+});
+
+test("verified charge with stock shortfall remains recoverable; authorized settlement retry is idempotent", async () => {
+  const [source] = await db.select().from(productVariants).where(eq(productVariants.id, variantId));
+  const retryVariant = "recon-short-stock";
+  await db.insert(productVariants).values({ id: retryVariant, productId: source.productId, sku: retryVariant, label: "Synthetic", priceIrr: 1000, status: "active" });
+  await db.insert(inventory).values({ variantId: retryVariant, onHand: 0, reserved: 0 });
+  await db.insert(orders).values({ id: "recon-stock-order", publicCode: "SH-20261202-RSTK", customerId: targetCustomerId, fullName: "Synthetic", mobile: "09120000000", province: "Test", city: "Test", addressLine: "Synthetic", status: "expired", stockState: "released", paymentStatus: "unpaid", subtotalIrr: 1000, totalIrr: 1000 });
+  await db.insert(orderItems).values({ id: "recon-stock-line", orderId: "recon-stock-order", variantId: retryVariant, productName: "Synthetic", variantLabel: "Synthetic", sku: retryVariant, quantity: 1, unitPriceIrr: 1000, lineTotalIrr: 1000 });
+  const key = crypto.randomUUID();
+  await db.insert(paymentAttempts).values({ id: "recon-stock-attempt", orderId: "recon-stock-order", provider: "payping", amountIrr: 1000, providerAmountToman: 100, idempotencyKey: key, providerPaymentCode: "recon-stock-code", state: "redirect_pending" });
+  const priorFetch = globalThis.fetch;
+  const names = ["NODE_ENV", "PAYPING_API_KEY"]; const prior = Object.fromEntries(names.map((name) => [name, process.env[name]]));
+  let calls = 0;
+  try {
+    process.env.NODE_ENV = "production"; process.env.PAYPING_API_KEY = "synthetic-only";
+    globalThis.fetch = (async () => { calls += 1; return Response.json({ amount: 100, paymentRefId: 889, clientRefId: key, code: "recon-stock-code" }); }) as typeof fetch;
+    const request = () => new Request("https://shop.example/api/payment/payping/callback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: 1, amount: 100, paymentRefId: 889, clientRefId: key, paymentCode: "recon-stock-code" }) });
+    assert.equal((await handlePayPingCallback(request())).status, 202);
+    const [pending] = await db.select().from(paymentAttempts).where(eq(paymentAttempts.id, "recon-stock-attempt"));
+    assert.equal(pending.state, "local_settlement_pending"); assert.equal(pending.reconciliationRequired, true);
+    assert.equal(pending.providerReferenceId, "889"); assert.equal(pending.verifiedAmountIrr, 1000);
+    assert.equal((await paymentReconciliationQueue(db, "recon-stock-attempt")).rows[0].category, "settlement");
+    const deniedRetry = await inRequest(async () => {
+      try { await retryPayPingSettlementForAdmin(pending.id); return "unexpected-success"; } catch { return "denied"; }
+    }, tokens.ordersOnly);
+    assert.equal(deniedRetry, "denied");
+    await db.update(inventory).set({ onHand: 1 }).where(eq(inventory.variantId, retryVariant));
+    const retried = await inRequest(() => retryPayPingSettlementForAdmin(pending.id), tokens.superAdmin);
+    assert.equal(retried.ok, true);
+    assert.equal((await handlePayPingCallback(request())).status, 200);
+    const [stock] = await db.select().from(inventory).where(eq(inventory.variantId, retryVariant));
+    assert.equal(stock.onHand, 0); assert.equal(stock.reserved, 0);
+    assert.equal((await db.select().from(payments).where(eq(payments.orderId, "recon-stock-order"))).filter((p) => p.status === "verified").length, 1);
+    assert.equal(calls, 1, "local settlement retry and duplicate callback do not call provider again");
+    assert.equal((await paymentReconciliationQueue(db, "recon-stock-attempt")).rows.length, 0);
+  } finally {
+    globalThis.fetch = priorFetch;
+    for (const name of names) { if (prior[name] === undefined) delete process.env[name]; else process.env[name] = prior[name]; }
+  }
+});
+
+test("maintenance ages a fresh case once, skips resolved cases and recognizes stalled leases/expired redirects", async () => {
+  const now = Date.now();
+  const id = "recon-fresh-attempt";
+  await db.insert(paymentAttempts).values({ id, orderId: "recon-order-0", provider: "payping", amountIrr: 1000, providerAmountToman: 100, idempotencyKey: crypto.randomUUID(), state: "provider_outcome_unknown", createdAt: new Date(now), updatedAt: new Date(now) });
+  assert.equal(await recordPaymentReconciliationAlerts(db, now), 1);
+  assert.equal(await recordPaymentReconciliationAlerts(db, now), 0);
+  assert.equal(await recordPaymentReconciliationAlerts(db, now + RECONCILIATION_AGE_MS + 1), 1);
+  assert.equal(await recordPaymentReconciliationAlerts(db, now + RECONCILIATION_AGE_MS + 2), 0);
+  for (const [state, updatedAt, expiresAt, expected] of [
+    ["initiated", now, null, false], ["initiated", now - 5 * 60_000 - 1, null, true],
+    ["settling", now - 5 * 60_000 - 1, null, true],
+    ["redirect_pending", now, now - 1, true], ["redirect_pending", now, now + 60_000, false],
+    ["provider_verified", now, null, true], ["local_settlement_pending", now, null, true],
+    ["manual_review", now, null, true], ["settled", now, null, false],
+  ] as const) {
+    await db.update(paymentAttempts).set({ state, updatedAt: new Date(updatedAt), expiresAt: expiresAt === null ? null : new Date(expiresAt), reconciliationRequired: false }).where(eq(paymentAttempts.id, id));
+    assert.equal((await paymentReconciliationQueue(db, id, 1, now)).rows.length > 0, expected, state);
+  }
+  assert.equal(await recordPaymentReconciliationAlerts(db, now + RECONCILIATION_AGE_MS * 2), 0);
 });

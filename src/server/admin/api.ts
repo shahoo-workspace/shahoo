@@ -14,6 +14,8 @@ import {
 } from "./desk";
 
 const orderQuery = z.object({
+  paymentQ: z.string().max(80).default(""),
+  paymentPage: z.number().int().min(1).max(500).default(1),
   q: z.string().max(40).default(""),
   status: z.string().max(40).default(""),
   paymentStatus: z.string().max(40).default(""),
