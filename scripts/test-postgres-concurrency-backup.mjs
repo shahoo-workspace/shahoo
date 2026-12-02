@@ -17,6 +17,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "../src/server/db/schema.ts";
 import { commitCheckout } from "../src/server/commerce/checkout.ts";
 import { releaseExpiredHolds } from "../src/server/commerce/holds.ts";
+import { paymentReconciliationQueue, recordPaymentReconciliationAlerts } from "../src/server/payments/reconciliation.ts";
 import { initiatePayPingPaymentForCustomer } from "../src/server/payments/payping-lifecycle.ts";
 import { captureVerifiedPayment } from "../src/server/payments/service.ts";
 import { moveOrderStatus } from "../src/server/commerce/fulfillment.ts";
@@ -258,6 +259,12 @@ async function main() {
       globalThis.fetch = priorFetch;
       for (const name of providerNames) { if (priorEnv[name] === undefined) delete process.env[name]; else process.env[name] = priorEnv[name]; }
     }
+    await appPool.query("UPDATE payment_attempts SET state='provider_outcome_unknown', reconciliation_required=true, created_at=now()-interval '1 hour', settlement_error='synthetic-private-diagnostic' WHERE order_id='ci-retry-order'");
+    const alertRace = await Promise.all(Array.from({ length: 4 }, () => recordPaymentReconciliationAlerts(appDb)));
+    if (alertRace.reduce((sum, n) => sum + n, 0) !== 2 || await recordPaymentReconciliationAlerts(appDb) !== 0) throw new Error('Concurrent reconciliation diagnostics duplicated or were lost');
+    const reconciliation = await paymentReconciliationQueue(appDb, 'CI-RETRY');
+    if (reconciliation.rows.length !== 1 || JSON.stringify(reconciliation).includes('synthetic-private-diagnostic') || JSON.stringify(reconciliation).includes('ci-retry-code')) throw new Error('Reconciliation queue lost a case or leaked private evidence');
+    console.log('[postgres-reconciliation] PASS — four independent workers recorded exactly one new/aged diagnostic pair and queue omitted private provider evidence');
     const otpNow = Date.now();
     await appPool.query("INSERT INTO otp_request_buckets(scope,subject_hash,window_started_at,hits) VALUES ('otp_send_day','all',$1,0),('otp_send_burst','all',$1,$2)", [new Date(otpNow), OTP_SEND_BURST_MAX - 1]);
     const sendRace = await Promise.all(Array.from({ length: 4 }, (_, i) => reserveOtpSend(appDb, { mobileHash: `ci-otp-mobile-${i}`, ipHash: `ci-otp-ip-${i}`, now: otpNow })));

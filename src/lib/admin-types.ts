@@ -20,6 +20,7 @@ export type AdminOrderRow = OrderSummary & {
   customerMobile: string;
 };
 export type AdminOrderList = {
+  reconciliation?: { q: string; page: number; pages: number; total: number; rows: Array<{ id: string; publicCode: string; amountIrr: number; category: "settlement" | "verification"; ageMinutes: number }> };
   denied: false;
   rows: AdminOrderRow[];
   page: number;

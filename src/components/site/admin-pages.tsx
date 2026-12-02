@@ -97,6 +97,21 @@ export function OrdersView({ data }: { data: AdminOrderList | DeskDenied | null 
   if (isDenied(data)) return <Note text={data.message} />;
   return <div>
     <h1 className="text-3xl font-bold text-forest">سفارش‌ها</h1>
+    {data.reconciliation ? <section className={`${panelClass} mt-4 p-4`}>
+      <h2 className="font-bold text-forest">صف تطبیق مالی · {toPersianNum(data.reconciliation.total)} تلاش</h2>
+      <p className="mt-2 text-sm leading-7">نتیجهٔ این تلاش‌ها نیاز به بررسی دارد. سن تلاش، زمان برداشت وجه یا مدت ماندگاری در این وضعیت را اثبات نمی‌کند. برای بازیابی امن وارد سفارش شوید؛ ثبت استرداد داخلی وجهی به بانک برنمی‌گرداند.</p>
+      <form method="get" action="/admin/orders" className="mt-3 flex gap-2">
+        <input name="paymentQ" defaultValue={data.reconciliation.q} maxLength={80} aria-label="جستجوی صف تطبیق با کد سفارش یا شناسه تلاش" placeholder="کد سفارش یا شناسه تلاش" className={fieldClass} />
+        <button type="submit" className={buttonPrimary}>جستجوی تطبیق</button>
+      </form>
+      <ul className="mt-3 space-y-3">{data.reconciliation.rows.map((row) => <li key={row.id} className="border-t border-line pt-3 text-sm">
+        <a href={`/admin/orders/${encodeURIComponent(row.publicCode)}`} className="font-bold underline" dir="ltr">{row.publicCode}</a>
+        <span className="block" dir="ltr">{row.id}</span>
+        <span>{formatTomanFromIrr(row.amountIrr)} · {row.category === "settlement" ? "نیازمند بررسی تسویه" : "نیازمند بررسی نتیجهٔ درگاه"} · سن تلاش: {toPersianNum(row.ageMinutes)} دقیقه</span>
+      </li>)}</ul>
+      {!data.reconciliation.rows.length ? <p className="mt-3 text-sm">موردی با این جست‌وجو نیست.</p> : null}
+      <Pager page={data.reconciliation.page} pages={data.reconciliation.pages} href={(page) => `/admin/orders?paymentQ=${encodeURIComponent(data.reconciliation!.q)}&paymentPage=${page}`} />
+    </section> : null}
     <AdminHelp title="سفارش‌ها" example="برای پیدا کردن سفارش، کد سفارش را بدون فاصله در جست‌وجو وارد کنید و سپس وضعیت پرداخت یا تاریخ را محدود کنید.">این فهرست برای پیگیری چرخه سفارش است؛ فیلتر وضعیت سفارش با فیلتر وضعیت پرداخت فرق دارد. برای دیدن اقلام، نشانی، رویدادها و اقدامات مجاز روی کد سفارش بزنید. تأیید پرداخت از این صفحه انجام نمی‌شود و ثبت استرداد داخلی به معنی برگشت وجه در بانک نیست.</AdminHelp>
     <p className="mt-2 text-sm leading-7 text-muted">پرداخت از این صفحه تأیید نمی‌شود. استردادها فقط در دفتر داخلی ثبت می‌شوند و به معنی بازگشت وجه بانکی نیستند.</p>
     <form method="get" action="/admin/orders" className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
