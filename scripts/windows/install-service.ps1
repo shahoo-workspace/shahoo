@@ -30,6 +30,7 @@ if (-not (Test-Path $NssmPath) -and -not (Get-Command $NssmPath -ErrorAction Sil
 
 . (Join-Path $ScriptDir "runtime-env.ps1")
 . (Join-Path $ScriptDir "identity.ps1")
+. (Join-Path $ScriptDir "service-release.ps1")
 $sid = (Get-ShahooServiceSid $ServiceName).Value
 if (-not (Get-Acl -LiteralPath $ProjectRoot).AreAccessRulesProtected) { throw "Run prepare-identities.ps1 for this service name before installation." }
 $null = Read-ShahooProtectedEnv $EnvPath @($sid)
@@ -57,13 +58,26 @@ function Invoke-Nssm([string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "NSSM operation failed with exit code $LASTEXITCODE." }
 }
 
+Get-ShahooServiceReleaseBinding -Name $ServiceName -Application $nodeExe -Directory $ProjectRoot -Arguments "`"$serverMjs`"" | Out-Null
+if (-not $PSBoundParameters.ContainsKey('DisplayName') -and $ServiceName -ine 'ShahooStore') {
+    $DisplayName = "SHAHOO eCommerce Store Service ($ServiceName)"
+}
+Assert-ShahooServiceDisplayName -Name $ServiceName -DisplayName $DisplayName
 $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+# Complete validation/build before downtime, then stop before mutating any NSSM
+# setting. A failed configuration must never restart a partially rebound service.
+if ($existing -and $existing.Status -ne "Stopped") {
+    Stop-Service -Name $ServiceName -Force -ErrorAction Stop
+    $existing.WaitForStatus("Stopped", [TimeSpan]::FromSeconds(30))
+}
 if (-not $existing) {
     Invoke-Nssm @("install", $ServiceName, $nodeExe, "`"$serverMjs`"")
 }
+# SCM selects the exact key. Do not use NSSM to change a possibly shared label.
+Set-Service -Name $ServiceName -DisplayName $DisplayName -ErrorAction Stop
+if ((Get-Service -Name $ServiceName).DisplayName -cne $DisplayName) { throw "Service display-name readback failed." }
 Invoke-Nssm @("set", $ServiceName, "ObjectName", "NT SERVICE\$ServiceName", "")
-Invoke-Nssm @("set", $ServiceName, "AppDirectory", $ProjectRoot)
-Invoke-Nssm @("set", $ServiceName, "DisplayName", $DisplayName)
+Set-ShahooServiceReleaseBinding -Name $ServiceName -Application $nodeExe -Directory $ProjectRoot -Arguments "`"$serverMjs`""
 Invoke-Nssm @("set", $ServiceName, "Description", "SHAHOO self-hosted storefront")
 Invoke-Nssm @("set", $ServiceName, "Start", "SERVICE_AUTO_START")
 Invoke-Nssm @("set", $ServiceName, "AppExit", "Default", "Restart")
@@ -76,9 +90,6 @@ Invoke-Nssm @("set", $ServiceName, "AppRotateBytes", "10485760")
 $envArgs = @($envMap.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" })
 Invoke-Nssm (@("set", $ServiceName, "AppEnvironmentExtra") + $envArgs)
 
-if ($existing -and $existing.Status -eq "Running") {
-    Stop-Service -Name $ServiceName -Force
-}
 Protect-ShahooServiceRegistry $ServiceName
 Invoke-Nssm @("start", $ServiceName)
 Write-Host "Service '$ServiceName' registered with its dedicated virtual account. Verify readiness and scoped access."

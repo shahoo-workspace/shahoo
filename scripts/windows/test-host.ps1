@@ -190,6 +190,8 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
     Assert-Ready
     $count = & psql.exe $env:DATABASE_URL -Atc "SELECT COUNT(*) FROM _migrations"
     if ($LASTEXITCODE -or [int]$count -ne @(Get-ChildItem migrations\*.sql).Count) { throw "Restored migration history differs" }
+    & "$PSScriptRoot\test-release-bindings.ps1"
+    Assert-Ready
     & "$PSScriptRoot\restore-media.ps1" -ArchiveFile $empty.FullName -Force
     if (@(Get-ChildItem $media).Count) { throw "Empty archive restore failed" }
 } catch {
