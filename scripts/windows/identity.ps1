@@ -107,3 +107,54 @@ function Grant-ShahooBatchLogon([string]$Name) {
     Initialize-ShahooLogonRights
     [Shahoo.LogonRights]::Grant($sid.Value)
 }
+
+# Microsoft requires authentication when an administrator registers another user's
+# S4U task. The scheduler does not retain the password; DPAPI protects re-registration.
+function Register-ShahooLimitedTask {
+    param([string]$TaskName, $Action, $Trigger, $Settings, [string]$Account, [string]$Description = "SHAHOO limited scheduled task")
+    if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw "Register tasks from the provisioning administrator session." }
+    $sid = Get-ShahooTaskSid $Account
+    $project = (Resolve-Path "$PSScriptRoot\..\..").Path
+    $values = Read-ShahooProtectedEnv (Join-Path $project ".env.tasks")
+    if (-not $values[$Account]) { throw "Missing protected task registration credential." }
+    $secure = ConvertTo-SecureString $values[$Account]
+    $name = "$env:COMPUTERNAME\$Account"
+    $scheduler = New-Object -ComObject "Schedule.Service"
+    $scheduler.Connect()
+    $definition = $scheduler.NewTask(0)
+    $definition.RegistrationInfo.Description = $Description
+    $definition.Principal.UserId = $name
+    $definition.Principal.LogonType = 2 # S4U; no password retained by Task Scheduler.
+    $definition.Principal.RunLevel = 0 # LeastPrivilege, never Highest.
+    $exec = $definition.Actions.Create(0)
+    $exec.Path = $Action.Execute
+    $exec.Arguments = $Action.Arguments
+    $exec.WorkingDirectory = $project
+    if ($Trigger) {
+        $type = switch ($Trigger.CimClass.CimClassName) {
+            "MSFT_TaskTimeTrigger" { 1 }
+            "MSFT_TaskDailyTrigger" { 2 }
+            default { throw "Unsupported SHAHOO schedule; registration refused." }
+        }
+        $registeredTrigger = $definition.Triggers.Create($type)
+        $registeredTrigger.StartBoundary = $Trigger.StartBoundary
+        $registeredTrigger.Enabled = $true
+        if ($type -eq 2) { $registeredTrigger.DaysInterval = $Trigger.DaysInterval }
+        if ($Trigger.Repetition.Interval) { $registeredTrigger.Repetition.Interval = $Trigger.Repetition.Interval }
+        if ($Trigger.Repetition.Duration) { $registeredTrigger.Repetition.Duration = $Trigger.Repetition.Duration }
+    }
+    $definition.Settings.MultipleInstances = 2 # IgnoreNew.
+    if ($Settings) {
+        $definition.Settings.ExecutionTimeLimit = $Settings.ExecutionTimeLimit
+        $definition.Settings.StartWhenAvailable = $Settings.StartWhenAvailable
+    }
+    $plain = $null
+    try {
+        $plain = [PSCredential]::new($name, $secure).GetNetworkCredential().Password
+        $null = $scheduler.GetFolder("\").RegisterTaskDefinition($TaskName, 6, $definition, $name, $plain, 2, $null)
+    } catch { throw ("Dedicated S4U registration failed (HRESULT 0x{0:X8}); verify provisioning identity, credentials and policy. No privileged fallback." -f $_.Exception.HResult) }
+    finally { $plain = $null; $secure.Dispose() }
+    $principal = (Get-ScheduledTask -TaskName $TaskName).Principal
+    $actual = if ($principal.UserId -like "S-1-*") { $principal.UserId } else { ([Security.Principal.NTAccount]::new($principal.UserId)).Translate([Security.Principal.SecurityIdentifier]).Value }
+    if ($actual -ne $sid.Value -or $principal.LogonType -ne "S4U" -or $principal.RunLevel -ne "Limited") { throw "Registered task does not match the limited identity/logon policy." }
+}

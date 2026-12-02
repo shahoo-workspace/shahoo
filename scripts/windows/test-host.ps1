@@ -1,6 +1,7 @@
 # Disposable GitHub-hosted Windows runner only. Uses a dedicated local database and media directory.
 $ErrorActionPreference = "Stop"
 if ($env:GITHUB_ACTIONS -ne "true" -or ((Test-Path ".env") -or (Test-Path ".env.admin") -or (Test-Path ".env.monitor"))) { throw "A clean CI runner is required." }
+if (Test-Path ".env.tasks") { throw "Disposable runner must not contain task registration credentials." }
 $identityNames = @("ShahooWorker", "ShahooDbBackup", "ShahooMediaBackup", "ShahooMonitor")
 foreach ($name in $identityNames) { if (Get-LocalUser -Name $name -ErrorAction SilentlyContinue) { throw "Disposable runner must not contain SHAHOO task accounts." } }
 if (Test-Path "C:\shahoo-backups") { throw "Disposable runner must not contain SHAHOO backups." }
@@ -208,7 +209,7 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
     Remove-Item .env -ErrorAction SilentlyContinue
     Remove-Item .env.admin -ErrorAction SilentlyContinue
     Remove-Item .env.monitor -ErrorAction SilentlyContinue
-    Remove-Item .env.worker, .env.backup, .env.media -ErrorAction SilentlyContinue
+    Remove-Item .env.worker, .env.backup, .env.media, .env.tasks -ErrorAction SilentlyContinue
     . "$PSScriptRoot\identity.ps1"
     foreach ($name in $identityNames) {
         $user = Get-LocalUser -Name $name -ErrorAction SilentlyContinue

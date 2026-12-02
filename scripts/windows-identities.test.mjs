@@ -7,9 +7,10 @@ const read = (file) => readFileSync(new URL(`./windows/${file}.ps1`, import.meta
 test("host registrations cannot silently return to SYSTEM or elevated tasks", () => {
   const setup = read("setup-server");
   assert.doesNotMatch(setup, /-User\s+["']SYSTEM["']/i);
-  assert.match(setup, /-LogonType S4U -RunLevel Limited/);
+  assert.match(read("identity"), /Principal.LogonType = 2/);
+  assert.match(read("identity"), /Principal.RunLevel = 0/);
   for (const role of ["ShahooWorker", "ShahooDbBackup", "ShahooMediaBackup", "ShahooMonitor"]) {
-    assert.match(setup, new RegExp(`New-ShahooTaskPrincipal "${role}"`));
+    assert.match(setup, new RegExp(`-Account "${role}"`));
   }
   for (const right of [
     "SeBatchLogonRight",

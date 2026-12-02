@@ -29,7 +29,7 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 const root = process.cwd();
 const result = {};
-for (const name of [".env.admin", ".env.monitor", ".env.worker", ".env.backup", ".env.media"]) {
+for (const name of [".env.admin", ".env.monitor", ".env.worker", ".env.backup", ".env.media", ".env.tasks"]) {
   try { closeSync(openSync(join(root, name), "r")); result[name] = "READABLE"; }
   catch (error) { result[name] = error.code === "EACCES" || error.code === "EPERM" ? "DENIED" : "ERROR"; }
 }
@@ -52,7 +52,7 @@ writeFileSync(join(root, "logs", "app", "identity-result.json"), JSON.stringify(
         foreach ($attempt in 1..40) { if (Test-Path $result) { break }; Start-Sleep -Milliseconds 500 }
         if (-not (Test-Path $result)) { throw "Service access probe did not complete." }
         $data = Get-Content -Raw $result | ConvertFrom-Json
-        foreach ($name in @(".env.admin", ".env.monitor", ".env.worker", ".env.backup", ".env.media", "code")) {
+        foreach ($name in @(".env.admin", ".env.monitor", ".env.worker", ".env.backup", ".env.media", ".env.tasks", "code")) {
             if ($data.$name -ne "DENIED") { throw "Application identity isolation failed." }
         }
         if ($data.logs -ne "WRITABLE" -or $data.media -ne "WRITABLE" -or $data.sid -ne (Get-ShahooServiceSid "ShahooStore").Value) { throw "Application runtime identity/access failed." }
@@ -76,7 +76,7 @@ function Test-ShahooTaskAccess {
 param([string]$Role, [string]$Config)
 $ErrorActionPreference = "Stop"
 $project = (Resolve-Path "$PSScriptRoot\..\..").Path
-foreach ($name in @(".env", ".env.admin", ".env.monitor", ".env.worker", ".env.backup", ".env.media")) {
+foreach ($name in @(".env", ".env.admin", ".env.monitor", ".env.worker", ".env.backup", ".env.media", ".env.tasks")) {
     $read = $false
     try { $file = [IO.File]::OpenRead((Join-Path $project $name)); $file.Dispose(); $read = $true }
     catch { if ($_.Exception -isnot [UnauthorizedAccessException] -and $_.Exception.InnerException -isnot [UnauthorizedAccessException]) { throw "Unexpected probe error." } }
@@ -105,8 +105,7 @@ foreach ($file in (ConvertFrom-Json '__BACKUP_PATHS__')) {
             $sid = (Get-ShahooTaskSid $spec[1]).Value
             try {
                 $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -File `"$probe`" -Role $($spec[0]) -Config $($spec[2])"
-                $principal = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$($spec[1])" -LogonType S4U -RunLevel Limited
-                Register-ScheduledTask -TaskName $taskName -Action $action -Principal $principal -Force | Out-Null
+                Register-ShahooLimitedTask -TaskName $taskName -Action $action -Account $spec[1]
                 Invoke-ShahooTestTask $taskName
                 if ((Get-Content -Raw $output) -ne $sid) { throw "Task token SID mismatch." }
             } finally {

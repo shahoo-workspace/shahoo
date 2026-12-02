@@ -24,10 +24,7 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Resolve-Path (Join-Path $ScriptDir "..\..")
 
 . (Join-Path $ScriptDir "identity.ps1")
-function New-ShahooTaskPrincipal([string]$Account) {
-    $sid = Get-ShahooTaskSid $Account
-    return (New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\$Account" -LogonType S4U -RunLevel Limited)
-}
+. (Join-Path $ScriptDir "runtime-env.ps1")
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "   آماده‌سازی خودکار Windows Server برای فروشگاه شاهو     " -ForegroundColor Green
 Write-Host "==========================================================" -ForegroundColor Cyan
@@ -57,7 +54,7 @@ if ($CreateScheduledTasks -and $isAdmin) {
     $workerAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$workerScript`""
     $workerTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
     $workerSettings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 4) -StartWhenAvailable
-    Register-ScheduledTask -TaskName "SHAHOO_Release_Expired_Holds" -Action $workerAction -Trigger $workerTrigger -Settings $workerSettings -Principal (New-ShahooTaskPrincipal "ShahooWorker") -Force | Out-Null
+    Register-ShahooLimitedTask -TaskName "SHAHOO_Release_Expired_Holds" -Action $workerAction -Trigger $workerTrigger -Settings $workerSettings -Account "ShahooWorker" | Out-Null
 
     $BackupScript = Join-Path $ScriptDir "backup-db.ps1"
     $MonitorScript = Join-Path $ScriptDir "monitor-health.ps1"
@@ -66,19 +63,19 @@ if ($CreateScheduledTasks -and $isAdmin) {
     # تسک بکاپ شبانه ساعت ۰۳:۰۰ بامداد
     $backupAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$BackupScript`" -EnvFile .env.backup"
     $backupTrigger = New-ScheduledTaskTrigger -Daily -At "03:00AM"
-    Register-ScheduledTask -TaskName "SHAHOO_Daily_Database_Backup" -Action $backupAction -Trigger $backupTrigger -Description "بکاپ‌گیری خودکار شبانه دیتابیس شاهو" -Principal (New-ShahooTaskPrincipal "ShahooDbBackup") -Force | Out-Null
+    Register-ShahooLimitedTask -TaskName "SHAHOO_Daily_Database_Backup" -Action $backupAction -Trigger $backupTrigger -Description "بکاپ‌گیری خودکار شبانه دیتابیس شاهو" -Account "ShahooDbBackup" | Out-Null
     Write-Host "تسک زمان‌بندی‌شده بکاپ دیتابیس (SHAHOO_Daily_Database_Backup) ثبت شد." -ForegroundColor Green
 
     # تسک بکاپ رسانه ساعت ۰۴:۰۰ بامداد
     $mediaAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$MediaBackupScript`" -EnvFile .env.media"
     $mediaTrigger = New-ScheduledTaskTrigger -Daily -At "04:00AM"
-    Register-ScheduledTask -TaskName "SHAHOO_Daily_Media_Backup" -Action $mediaAction -Trigger $mediaTrigger -Description "بکاپ‌گیری روزانه فایل‌های رسانه شاهو" -Principal (New-ShahooTaskPrincipal "ShahooMediaBackup") -Force | Out-Null
+    Register-ShahooLimitedTask -TaskName "SHAHOO_Daily_Media_Backup" -Action $mediaAction -Trigger $mediaTrigger -Description "بکاپ‌گیری روزانه فایل‌های رسانه شاهو" -Account "ShahooMediaBackup" | Out-Null
     Write-Host "تسک بکاپ رسانه (SHAHOO_Daily_Media_Backup) ثبت شد." -ForegroundColor Green
 
     # تسک مانیتورینگ سلامت هر ۵ دقیقه
     $monitorAction = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$MonitorScript`" -EnvFile .env.monitor"
     $monitorTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
-    Register-ScheduledTask -TaskName "SHAHOO_Health_Monitor_5min" -Action $monitorAction -Trigger $monitorTrigger -Description "پایش پیوسته سلامت سایت و منابع سرور ویندوز" -Principal (New-ShahooTaskPrincipal "ShahooMonitor") -Force | Out-Null
+    Register-ShahooLimitedTask -TaskName "SHAHOO_Health_Monitor_5min" -Action $monitorAction -Trigger $monitorTrigger -Description "پایش پیوسته سلامت سایت و منابع سرور ویندوز" -Account "ShahooMonitor" | Out-Null
     Write-Host "تسک زمان‌بندی‌شده پایش سلامت ۵ دقیقه‌ای (SHAHOO_Health_Monitor_5min) با موفقیت ثبت شد." -ForegroundColor Green
 }
 

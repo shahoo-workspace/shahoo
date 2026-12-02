@@ -20,7 +20,7 @@ if (@(Get-ScheduledTask -TaskName "SHAHOO_*" -ErrorAction SilentlyContinue | Whe
 # Traverse first; do not follow junctions/symlinks or grant access to an ancestor drive.
 Assert-ShahooPlainTree $project
 foreach ($file in Get-ChildItem -LiteralPath $project -Force -File -Filter ".env*") {
-    if ($file.Name -notlike "*.example" -and $file.Name -notin @(".env", ".env.admin", ".env.monitor", ".env.worker", ".env.backup", ".env.media")) { throw "Remove unrelated private environment files from the dedicated release directory." }
+    if ($file.Name -notlike "*.example" -and $file.Name -notin @(".env", ".env.admin", ".env.monitor", ".env.worker", ".env.backup", ".env.media", ".env.tasks")) { throw "Remove unrelated private environment files from the dedicated release directory." }
 }
 $runtime = Read-ShahooRuntimeEnv "$project\.env"
 if (-not $runtime.DATABASE_URL -or $runtime.DATABASE_URL -like "*replace_with_*") { throw "Configure runtime DATABASE_URL privately before setup." }
@@ -42,6 +42,8 @@ foreach ($path in $paths[1..($paths.Count - 1)]) {
     if (Test-Path -LiteralPath $path) { Assert-ShahooPlainTree $path }
     else { New-Item -ItemType Directory -Path $path -Force | Out-Null }
 }
+$credentialPath = Join-Path $project ".env.tasks"
+$credentials = if (Test-Path -LiteralPath $credentialPath) { Read-ShahooProtectedEnv $credentialPath } else { @{} }
 $accounts = @("ShahooWorker", "ShahooDbBackup", "ShahooMediaBackup", "ShahooMonitor")
 foreach ($name in $accounts) {
     if (-not (Get-LocalUser -Name $name -ErrorAction SilentlyContinue)) {
@@ -50,8 +52,10 @@ foreach ($name in $accounts) {
         try { $rng.GetBytes($bytes); $password = ConvertTo-SecureString ([Convert]::ToBase64String($bytes) + "aA1!") -AsPlainText -Force }
         finally { $rng.Dispose(); [Array]::Clear($bytes, 0, $bytes.Length) }
         New-LocalUser -Name $name -Password $password -PasswordNeverExpires -UserMayNotChangePassword -Description "SHAHOO dedicated batch identity" | Out-Null
+        $credentials[$name] = ConvertFrom-SecureString $password
         $password.Dispose()
     }
+    if (-not $credentials[$name]) { throw "Dedicated account has no protected registration credential; use its reviewed recovery/reprovisioning plan." }
     $null = Get-ShahooTaskSid $name
     $users = Get-LocalGroup -SID "S-1-5-32-545"
     if (-not @(Get-LocalGroupMember -Group $users.Name | Where-Object { $_.SID -eq (Get-LocalUser -Name $name).SID }).Count) {
@@ -59,6 +63,9 @@ foreach ($name in $accounts) {
     }
     Grant-ShahooBatchLogon $name
 }
+if (-not (Test-Path -LiteralPath $credentialPath)) { New-Item -ItemType File -Path $credentialPath | Out-Null }
+Set-ShahooPrivateAcl $credentialPath
+$credentials.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Key)=$($_.Value)" } | Set-Content -LiteralPath $credentialPath -Encoding UTF8
 $app = (Get-ShahooServiceSid $AppService).Value
 $proxy = (Get-ShahooServiceSid $ProxyService).Value
 $worker = (Get-ShahooTaskSid "ShahooWorker").Value
