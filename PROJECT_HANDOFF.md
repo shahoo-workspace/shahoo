@@ -1,6 +1,6 @@
 # SHAHOO — Agent Handoff
 
-**Last consolidated:** 2026-11-28  
+**Last consolidated:** 2026-12-02\
 **Repository:** `shahoo-workspace/shahoo`  
 **Default / production branch:** `main`  
 **Current master report:** [docs/PROJECT_MASTER_REPORT.md](docs/PROJECT_MASTER_REPORT.md)  
@@ -33,6 +33,12 @@
 - Focused runbooks: detailed operational procedures; `docs/README.md` is their index.
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
+
+## Current integration — 2026-12-02
+
+The owner explicitly approved PRs #66/#67/#68 and their possible automatic Production deployments. #66 merged as `703363b`; #68 was retargeted only afterwards, its full diff verified, then merged as `0d00a09`. Both merge trees match their CI-verified heads. #25 and #24 are closed after their repository acceptance criteria were verified; SYSTEM identity isolation remains open in #23. The fresh [Issue index](REMAINING_ISSUES.md) contains 16 open Issues, including excluded #36.
+
+PR #67's OTP source is preserved while integrating the merged role/Windows baseline. Its master-report conflict was resolved by retaining both topic sections, using a line-based resolver with content/heading checks. Only canonical documentation is adjusted beyond the previously verified source. #30 remains open for billing/template/actual alert acceptance; #31's guest-policy choice is still pending. No live bootstrap/migration, provider activation, credential or owner-VPS operation is authorized by the merge approval. Automatic deployment status must be checked independently; do not infer it from a Git merge.
 
 ## Merge checkpoint — 2026-12-01
 
@@ -71,6 +77,10 @@ Continue resolving existing Issues, running applicable available tests and updat
 - PayPing and SMS.ir are implemented as adapters but not verified against real merchant accounts or Sandbox. Keep Live disabled.
 - Native Windows and Docker self-hosting code is present. A real owner VPS restore/reboot/production rehearsal is still outstanding.
 - The owner authorized the seven reviewed merges and their possible automatic Production deployments. Production schema, target-host and provider activation gates remain tracked in #13, #16 and #18.
+
+## OTP remediation checkpoint — 2026-12-01
+
+Branch `codex/issue30-otp-abuse-controls` (main `70d37ff`) implements #30's six-digit policy, atomic shared send-attempt ceilings, redacted budget audit signals and public request-acknowledgement parity. Focused OTP, typecheck/build/lint, real PostgreSQL multi-connection/restore and loopback Chromium sign-in checks passed; all 567 project tests passed; publication status is in [the master checkpoint](docs/PROJECT_MASTER_REPORT.md#otp-abuse-controls-checkpoint--2026-12-01). Owner pricing/capacity decisions, actual alert delivery and provider/template verification remain external. SMS stays disabled. #25 passed all eight executable CI jobs and awaits the owner merge/deployment decision in [PR #66](https://github.com/shahoo-workspace/shahoo/pull/66); preserve both branches' documentation when integrating. Local #31 probes confirmed simultaneous IP/cart rotation and two guests exhausting two units until fixture expiry; the owner decision on guest duration/login/remaining-stock protection is pending. Do not treat this reproduced limitation as fixed.
 
 ## Newly tracked work
 

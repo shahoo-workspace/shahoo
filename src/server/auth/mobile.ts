@@ -1,3 +1,5 @@
+import { OTP_LENGTH } from "./policy.ts";
+
 const PERSIAN = "۰۱۲۳۴۵۶۷۸۹";
 const ARABIC = "٠١٢٣٤٥٦٧٨٩";
 
@@ -29,7 +31,7 @@ export function normalizeOtpCode(input: string): string | null {
     else if (arabic >= 0) digits += String(arabic);
     else if (char >= "0" && char <= "9") digits += char;
   }
-  return /^\d{5}$/.test(digits) ? digits : null;
+  return digits.length === OTP_LENGTH ? digits : null;
 }
 
 export function maskMobile(mobile: string): string {

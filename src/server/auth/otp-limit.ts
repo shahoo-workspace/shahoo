@@ -2,10 +2,18 @@ import { and, eq } from "drizzle-orm";
 import { nextOtpBucket, type OtpBucket, type OtpBucketDecision } from "@/lib/otp-bucket";
 import type { AppDatabase } from "../db/client";
 import { otpRequestBuckets } from "../db/schema";
+import { writeAudit } from "./audit";
 import { OTP_MAX_IN_WINDOW, OTP_RESEND_MS, OTP_WINDOW_MS } from "./policy";
 
 export const OTP_IP_WINDOW_MS = 30 * 60 * 1000;
 export const OTP_IP_MAX = 20;
+
+// Fixed, shared send-attempt ceilings also cover simultaneous IP/mobile rotation.
+// These are message-count budgets, not a provider-confirmed currency allowance.
+export const OTP_SEND_DAY_MS = 24 * 60 * 60 * 1000;
+export const OTP_SEND_DAY_MAX = 500;
+export const OTP_SEND_BURST_MS = 15 * 60 * 1000;
+export const OTP_SEND_BURST_MAX = 50;
 
 type Tx = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
@@ -42,12 +50,23 @@ async function saveBucket(tx: Tx, scope: string, subjectHash: string, next: OtpB
     .where(and(eq(otpRequestBuckets.scope, scope), eq(otpRequestBuckets.subjectHash, subjectHash)));
 }
 
-/** Mobile is locked before IP. A refused request writes neither counter. */
+/** Lock day, burst, mobile, then IP consistently. Refusals consume no budget. */
 export async function reserveOtpSend(
   db: AppDatabase,
   input: { mobileHash: string; ipHash: string | null; now: number },
-): Promise<OtpBucketDecision & { scope?: "mobile" | "ip" }> {
+): Promise<OtpBucketDecision & { scope?: "mobile" | "ip" | "global" }> {
   return db.transaction(async (tx) => {
+    const budgets = [
+      { scope: "otp_send_day", windowMs: OTP_SEND_DAY_MS, max: OTP_SEND_DAY_MAX },
+      { scope: "otp_send_burst", windowMs: OTP_SEND_BURST_MS, max: OTP_SEND_BURST_MAX },
+    ];
+    const reserved: { scope: string; next: OtpBucket; max: number }[] = [];
+    for (const budget of budgets) {
+      const row = await lockBucket(tx, budget.scope, "all", input.now);
+      const decision = nextOtpBucket(input.now, asBucket(row), { ...budget, cooldownMs: 0 });
+      if (!decision.ok) return { ...decision, scope: "global" };
+      reserved.push({ scope: budget.scope, next: decision.next, max: budget.max });
+    }
     const mobileRow = await lockBucket(tx, "otp_mobile", input.mobileHash, input.now);
     const mobile = nextOtpBucket(input.now, asBucket(mobileRow), {
       windowMs: OTP_WINDOW_MS,
@@ -60,6 +79,16 @@ export async function reserveOtpSend(
       const ipRow = await lockBucket(tx, "otp_ip", input.ipHash, input.now);
       ip = nextOtpBucket(input.now, asBucket(ipRow), { windowMs: OTP_IP_WINDOW_MS, max: OTP_IP_MAX, cooldownMs: 0 });
       if (!ip.ok) return { ...ip, scope: "ip" };
+    }
+    for (const budget of reserved) {
+      await saveBucket(tx, budget.scope, "all", budget.next);
+      // Threshold crossings produce bounded, durable operational signals.
+      if (budget.next.hits === Math.floor(budget.max * 0.8) || budget.next.hits === budget.max) {
+        await writeAudit(tx, {
+          actorType: "system", action: "otp.send_budget_alert", entityType: "otp_budget",
+          metadata: { scope: budget.scope, reservedAttempts: budget.next.hits, limit: budget.max },
+        });
+      }
     }
     await saveBucket(tx, "otp_mobile", input.mobileHash, mobile.next);
     if (input.ipHash && ip?.ok) await saveBucket(tx, "otp_ip", input.ipHash, ip.next);

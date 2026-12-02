@@ -15,7 +15,7 @@ export type AccountView =
     };
 
 export type OtpRequestResult =
-  | { ok: true; sms: "sent" | "preview"; previewCode?: string; retryAfterSec: number; expiresInSec: number }
+  | { ok: true; sms: "accepted" | "preview"; previewCode?: string; retryAfterSec: number; expiresInSec: number }
   | { ok: false; message: string; retryAfterSec?: number };
 
 export type ActionResult = { ok: true } | { ok: false; message: string };

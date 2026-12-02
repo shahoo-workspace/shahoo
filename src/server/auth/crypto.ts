@@ -1,4 +1,5 @@
 import { createHash, randomBytes, randomInt, scryptSync, timingSafeEqual } from "node:crypto";
+import { OTP_LENGTH } from "./policy.ts";
 import { otpEchoAllowed } from "../env/runtime.ts";
 import { resolveSmsProvider } from "../sms/providers.ts";
 
@@ -29,7 +30,7 @@ export function verifySecret(secret: string, stored: string): boolean {
 }
 
 export function newOtpCode(): string {
-  return String(randomInt(0, 100_000)).padStart(5, "0");
+  return String(randomInt(0, 10 ** OTP_LENGTH)).padStart(OTP_LENGTH, "0");
 }
 
 export function newSessionToken(): string {

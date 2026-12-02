@@ -43,6 +43,17 @@ export async function loadCustomerAccount(): Promise<AccountView> {
   };
 }
 
+// Equal public acknowledgements avoid account-status and delivery-state body differences.
+function acceptedOtpRequest(previewCode?: string): OtpRequestResult {
+  return {
+    ok: true,
+    sms: previewCode ? "preview" : "accepted",
+    ...(previewCode ? { previewCode } : {}),
+    retryAfterSec: OTP_RESEND_MS / 1000,
+    expiresInSec: OTP_TTL_MS / 1000,
+  };
+}
+
 export async function requestCustomerOtp(rawMobile: string): Promise<OtpRequestResult> {
   const mobile = normalizeIranMobile(rawMobile);
   if (!mobile) return { ok: false, message: "شماره موبایل را با ۱۱ رقم و شروع ۰۹ وارد کنید." };
@@ -65,10 +76,6 @@ export async function requestCustomerOtp(rawMobile: string): Promise<OtpRequestR
     return { ok: false, message, retryAfterSec: decision.retryAfterSec };
   }
 
-  const [existing] = await db.select().from(customers).where(eq(customers.mobile, mobile)).limit(1);
-  if (existing && (existing.deletedAt || existing.status !== "active")) {
-    return { ok: false, message: "ورود این شماره ممکن نیست." };
-  }
   if (!shouldEchoOtp() && !smsIsConfigured()) {
     await writeAudit(db, {
       actorType: "anonymous",
@@ -80,6 +87,11 @@ export async function requestCustomerOtp(rawMobile: string): Promise<OtpRequestR
   }
 
   const code = newOtpCode();
+  const codeHash = hashSecret(code);
+  const [existing] = await db.select().from(customers).where(eq(customers.mobile, mobile)).limit(1);
+  if (existing && (existing.deletedAt || existing.status !== "active")) {
+    return acceptedOtpRequest();
+  }
   const challengeId = `otp-${crypto.randomUUID()}`;
   await db.transaction(async (tx) => {
     await tx.update(otpChallenges)
@@ -89,7 +101,7 @@ export async function requestCustomerOtp(rawMobile: string): Promise<OtpRequestR
       id: challengeId,
       mobile,
       purpose: LOGIN_PURPOSE,
-      codeHash: hashSecret(code),
+      codeHash,
       attempts: 0,
       expiresAt: new Date(Date.now() + OTP_TTL_MS),
     });
@@ -104,7 +116,7 @@ export async function requestCustomerOtp(rawMobile: string): Promise<OtpRequestR
       entityId: challengeId,
       metadata: { mobile: maskMobile(mobile), reason: "sms_delivery_unknown" },
     });
-    return { ok: false, message: "وضعیت ارسال پیامک نامشخص است. فعلاً درخواست دیگری ارسال نکنید و در صورت دریافت کد از همان استفاده کنید." };
+    return acceptedOtpRequest();
   }
   if (delivery === "failed" || delivery === "unavailable") {
     await db.update(otpChallenges).set({ consumedAt: new Date() }).where(eq(otpChallenges.id, challengeId));
@@ -115,7 +127,7 @@ export async function requestCustomerOtp(rawMobile: string): Promise<OtpRequestR
       entityId: challengeId,
       metadata: { mobile: maskMobile(mobile), reason: delivery },
     });
-    return { ok: false, message: "ارسال پیامک انجام نشد. کمی بعد دوباره تلاش کنید." };
+    return acceptedOtpRequest();
   }
 
   await writeAudit(db, {
@@ -125,13 +137,7 @@ export async function requestCustomerOtp(rawMobile: string): Promise<OtpRequestR
     entityId: challengeId,
     metadata: { mobile: maskMobile(mobile), sms: delivery },
   });
-  return {
-    ok: true,
-    sms: delivery === "preview" ? "preview" : "sent",
-    previewCode: delivery === "preview" && shouldEchoOtp() ? code : undefined,
-    retryAfterSec: OTP_RESEND_MS / 1000,
-    expiresInSec: OTP_TTL_MS / 1000,
-  };
+  return acceptedOtpRequest(delivery === "preview" && shouldEchoOtp() ? code : undefined);
 }
 
 export async function verifyCustomerOtp(rawMobile: string, rawCode: string): Promise<ActionResult> {

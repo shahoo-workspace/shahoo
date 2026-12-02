@@ -47,7 +47,7 @@ function SignIn() {
       setMessage(
         result.sms === "preview"
           ? "پیامک وصل نیست. این کد فقط در پیش‌نمایش داخلی دیده می‌شود."
-          : `کد تا ${toPersianNum(result.expiresInSec)} ثانیه معتبر است.`,
+          : `اگر ارسال برای این شماره مجاز باشد، کد تا ${toPersianNum(result.expiresInSec)} ثانیه معتبر است. در صورت دریافت کد، از همان استفاده کنید.`,
       );
     } catch {
       setError("ارتباط با سرور برقرار نشد.");
@@ -59,8 +59,8 @@ function SignIn() {
   async function verifyCode(event: FormEvent) {
     event.preventDefault();
     setError("");
-    if (code.trim().length < 5) {
-      setError("کد پنج‌رقمی را وارد کنید.");
+    if (code.trim().length < 6) {
+      setError("کد شش‌رقمی را وارد کنید.");
       return;
     }
     setPending(true);

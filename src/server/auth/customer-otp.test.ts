@@ -7,11 +7,11 @@ import { requestHandler } from "@tanstack/react-start/server";
 import { eq } from "drizzle-orm";
 import { getPglite } from "../../lib/db.ts";
 import { getDb } from "../db/client.ts";
-import { auditLogs, customerSessions, customers, otpChallenges } from "../db/schema.ts";
+import { auditLogs, customerSessions, customers, notifications, otpChallenges, otpRequestBuckets } from "../db/schema.ts";
 import { ensureSeed } from "../db/seed.ts";
 import { requestCustomerOtp, verifyCustomerOtp } from "./customer.ts";
 import { hashSecret } from "./crypto.ts";
-import { reserveOtpVerifyAttempt } from "./otp-limit.ts";
+import { OTP_SEND_BURST_MAX, OTP_SEND_BURST_MS, OTP_SEND_DAY_MAX, OTP_SEND_DAY_MS, reserveOtpSend, reserveOtpVerifyAttempt } from "./otp-limit.ts";
 import { LOGIN_PURPOSE, OTP_MAX_ATTEMPTS, OTP_RESEND_MS, OTP_TTL_MS } from "./policy.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -68,8 +68,8 @@ function interceptAttempts(onReserved: () => Promise<void>) {
 test("concurrent redemption of one OTP creates only one session", { timeout: 15_000 }, async () => {
   const mobile = "09120000111";
   await customer("otp-race-customer", mobile);
-  await challenge("otp-race-old", mobile, "11111", new Date(Date.now() - OTP_RESEND_MS - 1_000));
-  await challenge("otp-race-new", mobile, "12345", new Date());
+  await challenge("otp-race-old", mobile, "111111", new Date(Date.now() - OTP_RESEND_MS - 1_000));
+  await challenge("otp-race-new", mobile, "123455", new Date());
   let reservations = 0;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
@@ -80,7 +80,7 @@ test("concurrent redemption of one OTP creates only one session", { timeout: 15_
   });
   let results: Awaited<ReturnType<typeof redeem>>[];
   try {
-    results = await Promise.all([redeem(mobile, "12345"), redeem(mobile, "12345")]);
+    results = await Promise.all([redeem(mobile, "123455"), redeem(mobile, "123455")]);
   } finally {
     restore();
     release();
@@ -92,7 +92,7 @@ test("concurrent redemption of one OTP creates only one session", { timeout: 15_
   assert.equal((await db.select().from(auditLogs).where(eq(auditLogs.action, "customer.login"))).filter((row) => row.actorId === "otp-race-customer").length, 1);
   const rows = await db.select().from(otpChallenges).where(eq(otpChallenges.mobile, mobile));
   assert.equal(rows.every((row) => row.consumedAt !== null), true, "success retains the existing bulk invalidation");
-  const replay = await redeem(mobile, "12345");
+  const replay = await redeem(mobile, "123455");
   assert.equal(replay.result.ok, false);
   assert.equal(replay.cookie, null);
   assert.equal((await db.select().from(customerSessions).where(eq(customerSessions.customerId, "otp-race-customer"))).length, 1);
@@ -101,8 +101,8 @@ test("concurrent redemption of one OTP creates only one session", { timeout: 15_
 test("a different consumed row is not evidence that the checked OTP was consumed", async () => {
   const mobile = "09120000112";
   await customer("otp-stale-customer", mobile);
-  await challenge("otp-stale-old", mobile, "11111", new Date(Date.now() - OTP_RESEND_MS - 1_000));
-  await challenge("otp-stale-new", mobile, "12345", new Date());
+  await challenge("otp-stale-old", mobile, "111111", new Date(Date.now() - OTP_RESEND_MS - 1_000));
+  await challenge("otp-stale-new", mobile, "123455", new Date());
   let reservations = 0;
   const restore = interceptAttempts(async () => {
     reservations += 1;
@@ -110,7 +110,7 @@ test("a different consumed row is not evidence that the checked OTP was consumed
   });
   let result: Awaited<ReturnType<typeof redeem>>;
   try {
-    result = await redeem(mobile, "12345");
+    result = await redeem(mobile, "123455");
   } finally {
     restore();
   }
@@ -123,7 +123,7 @@ test("a different consumed row is not evidence that the checked OTP was consumed
 test("issuing a new OTP atomically invalidates the previous challenge", async () => {
   const mobile = "09120000115";
   await customer("otp-latest-customer", mobile);
-  await challenge("otp-latest-old", mobile, "11111", new Date(Date.now() - OTP_RESEND_MS - 1_000));
+  await challenge("otp-latest-old", mobile, "111111", new Date(Date.now() - OTP_RESEND_MS - 1_000));
   const previous = { NODE_ENV: process.env.NODE_ENV, ECHO_OTP: process.env.ECHO_OTP, SMS_MODE: process.env.SMS_MODE };
   process.env.NODE_ENV = "development";
   process.env.ECHO_OTP = "1";
@@ -132,8 +132,8 @@ test("issuing a new OTP atomically invalidates the previous challenge", async ()
     const issued = await requestCustomerOtp(mobile);
     assert.equal(issued.ok, true);
     if (!issued.ok) return;
-    assert.match(issued.previewCode ?? "", /^\d{5}$/);
-    assert.equal((await redeem(mobile, "11111")).result.ok, false);
+    assert.match(issued.previewCode ?? "", /^\d{6}$/);
+    assert.equal((await redeem(mobile, "111111")).result.ok, false);
     assert.equal((await redeem(mobile, issued.previewCode!)).result.ok, true);
   } finally {
     if (previous.NODE_ENV === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous.NODE_ENV;
@@ -145,8 +145,8 @@ test("issuing a new OTP atomically invalidates the previous challenge", async ()
 test("the correct code still succeeds on the last permitted attempt", async () => {
   const mobile = "09120000114";
   await customer("otp-last-customer", mobile);
-  await challenge("otp-last", mobile, "12345", new Date(), OTP_MAX_ATTEMPTS - 1);
-  const result = await redeem(mobile, "12345");
+  await challenge("otp-last", mobile, "123455", new Date(), OTP_MAX_ATTEMPTS - 1);
+  const result = await redeem(mobile, "123455");
   assert.equal(result.result.ok, true);
   const [row] = await db.select().from(otpChallenges).where(eq(otpChallenges.id, "otp-last"));
   assert.equal(row.attempts, OTP_MAX_ATTEMPTS);
@@ -156,11 +156,11 @@ test("the correct code still succeeds on the last permitted attempt", async () =
 test("an older challenge cannot reappear after the newest challenge is exhausted", async () => {
   const mobile = "09120000113";
   await customer("otp-fallback-customer", mobile);
-  await challenge("otp-fallback-old", mobile, "11111", new Date(Date.now() - OTP_RESEND_MS - 1_000));
-  await challenge("otp-fallback-new", mobile, "12345", new Date(), OTP_MAX_ATTEMPTS - 1);
-  const failed = await redeem(mobile, "99999");
+  await challenge("otp-fallback-old", mobile, "111111", new Date(Date.now() - OTP_RESEND_MS - 1_000));
+  await challenge("otp-fallback-new", mobile, "123455", new Date(), OTP_MAX_ATTEMPTS - 1);
+  const failed = await redeem(mobile, "999999");
   assert.equal(failed.result.ok, false);
-  const older = await redeem(mobile, "11111");
+  const older = await redeem(mobile, "111111");
   assert.equal(older.result.ok, false);
 });
 
@@ -174,4 +174,89 @@ test("OTP verification throttle accumulates across separate challenge IDs", asyn
   const blocked = await reserveOtpVerifyAttempt(db, { mobileHash, ipHash: null, now: 1_800_000_000_100 });
   assert.equal(blocked.ok, false);
   if (!blocked.ok) assert.ok(blocked.retryAfterSec > 0);
+});
+
+
+async function resetSendBudgets(now: number, dayHits = 0, burstHits = 0) {
+  await pg.exec("DELETE FROM otp_request_buckets WHERE scope IN ('otp_send_day','otp_send_burst')");
+  await db.insert(otpRequestBuckets).values([
+    { scope: "otp_send_day", subjectHash: "all", windowStartedAt: new Date(now), hits: dayHits },
+    { scope: "otp_send_burst", subjectHash: "all", windowStartedAt: new Date(now), hits: burstHits },
+  ]);
+}
+
+test("rotating mobiles and IPs cannot exceed the shared burst budget; expiry permits a new reservation", async () => {
+  const now = 1_900_000_000_000;
+  await resetSendBudgets(now, 0, OTP_SEND_BURST_MAX - 2);
+  for (let i = 0; i < 2; i += 1) {
+    assert.equal((await reserveOtpSend(db, { mobileHash: `rotate-mobile-${i}`, ipHash: `rotate-ip-${i}`, now })).ok, true);
+  }
+  const blocked = await reserveOtpSend(db, { mobileHash: "rotate-mobile-next", ipHash: "rotate-ip-next", now });
+  assert.equal(blocked.ok, false);
+  if (!blocked.ok) assert.equal(blocked.scope, "global");
+  assert.equal((await reserveOtpSend(db, { mobileHash: "rotate-mobile-next", ipHash: "rotate-ip-next", now: now + OTP_SEND_BURST_MS })).ok, true);
+});
+
+test("daily send budget survives IP/mobile rotation, alerts once per crossing, and resets at expiry", async () => {
+  const now = 1_910_000_000_000;
+  await resetSendBudgets(now, OTP_SEND_DAY_MAX - 1);
+  const before = (await db.select().from(auditLogs).where(eq(auditLogs.action, "otp.send_budget_alert"))).length;
+  assert.equal((await reserveOtpSend(db, { mobileHash: "day-last", ipHash: null, now })).ok, true);
+  for (let i = 0; i < 3; i += 1) assert.equal((await reserveOtpSend(db, { mobileHash: `day-refused-${i}`, ipHash: `day-ip-${i}`, now: now + OTP_SEND_BURST_MS })).ok, false);
+  const alerts = await db.select().from(auditLogs).where(eq(auditLogs.action, "otp.send_budget_alert"));
+  assert.equal(alerts.length, before + 1);
+  assert.ok(alerts.some(({ metadata }) => metadata?.scope === "otp_send_day" && metadata.reservedAttempts === OTP_SEND_DAY_MAX && metadata.limit === OTP_SEND_DAY_MAX && Object.keys(metadata).length === 3));
+  assert.equal((await reserveOtpSend(db, { mobileHash: "day-after-expiry", ipHash: null, now: now + OTP_SEND_DAY_MS })).ok, true);
+});
+
+test("mobile resend refusal does not consume shared budget and warning crossings are bounded", async () => {
+  const now = 1_920_000_000_000;
+  await resetSendBudgets(now, Math.floor(OTP_SEND_DAY_MAX * 0.8) - 1);
+  const before = (await db.select().from(auditLogs).where(eq(auditLogs.action, "otp.send_budget_alert"))).length;
+  assert.equal((await reserveOtpSend(db, { mobileHash: "resend-budget", ipHash: null, now })).ok, true);
+  assert.equal((await reserveOtpSend(db, { mobileHash: "resend-budget", ipHash: null, now: now + 1 })).ok, false);
+  const [day] = await db.select().from(otpRequestBuckets).where(eq(otpRequestBuckets.scope, "otp_send_day"));
+  assert.equal(day.hits, Math.floor(OTP_SEND_DAY_MAX * 0.8));
+  assert.equal((await db.select().from(auditLogs).where(eq(auditLogs.action, "otp.send_budget_alert"))).length, before + 1);
+});
+
+test("non-preview request acknowledgements match for new, active and blocked accounts without disclosing delivery", async () => {
+  await resetSendBudgets(Date.now());
+  await customer("otp-ack-active", "09120000181");
+  await customer("otp-ack-blocked", "09120000182");
+  await db.update(customers).set({ status: "suspended" }).where(eq(customers.id, "otp-ack-blocked"));
+  const keys = ["NODE_ENV", "SMS_PROVIDER", "SMS_MODE", "ECHO_OTP", "ALLOW_MOCK_SMS"] as const;
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => { throw new Error("Outbound networking forbidden by OTP test"); };
+  Object.assign(process.env, { NODE_ENV: "test", SMS_PROVIDER: "mock", SMS_MODE: "sandbox", ECHO_OTP: "0", ALLOW_MOCK_SMS: "1" });
+  try {
+    const active = await requestCustomerOtp("09120000181");
+    const fresh = await requestCustomerOtp("09120000183");
+    const count = (await db.select().from(notifications)).length;
+    const blocked = await requestCustomerOtp("09120000182");
+    assert.equal(active.ok, true);
+    assert.deepEqual(active, fresh);
+    assert.deepEqual(active, blocked);
+    assert.equal(active.ok && active.sms, "accepted");
+    assert.equal("previewCode" in active, false);
+    assert.equal((await db.select().from(notifications)).length, count);
+    assert.equal((await db.select().from(otpChallenges).where(eq(otpChallenges.mobile, "09120000182"))).length, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; }
+  }
+});
+
+test("verification IP limit survives mobile/challenge rotation without consuming refused mobile attempts", async () => {
+  const now = 1_930_000_000_000;
+  const ipHash = "verify-rotating-mobile-ip";
+  await db.insert(otpRequestBuckets).values({ scope: "otp_verify_ip", subjectHash: ipHash, windowStartedAt: new Date(now), hits: 59 });
+  assert.equal((await reserveOtpVerifyAttempt(db, { mobileHash: "verify-ip-last", ipHash, now })).ok, true);
+  const refused = await reserveOtpVerifyAttempt(db, { mobileHash: "verify-ip-new-mobile", ipHash, now });
+  assert.equal(refused.ok, false);
+  if (!refused.ok) assert.equal(refused.scope, "ip");
+  const [mobile] = await db.select().from(otpRequestBuckets).where(eq(otpRequestBuckets.subjectHash, "verify-ip-new-mobile"));
+  assert.equal(mobile.hits, 0);
+  assert.equal((await reserveOtpVerifyAttempt(db, { mobileHash: "verify-ip-new-mobile", ipHash, now: now + 30 * 60 * 1000 })).ok, true);
 });
