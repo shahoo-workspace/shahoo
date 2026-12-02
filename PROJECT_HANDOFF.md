@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Admin password policy checkpoint — 2026-12-02
+
+A-ORIGIN-73 executes O-OWNER's next-step request from main `ba69d3b0cc2cc696ecedd92e9029adffc9923cce` on `codex/issue32-versioned-admin-password`. Existing #32 requires focused tracking of confirmed independent defects; duplicate searches found no match beyond #32, so #78 tracks the admin KDF policy fix. It adds a shared bounded/versioned async scrypt admin policy using existing node:crypto, legacy verification, per-process KDF admission and private stdin generation. OTP/session hashing and stored credentials remain unchanged. See [migration/rollback boundary](docs/SECURITY_HARDENING.md#versioned-admin-passwords--issue-78).
+
+PR #77 for #21 remains independently open at 4500eb2 with no CI/checks recorded at recheck; do not retarget/bypass/merge it without exact-head verification. Auth work is based on main, not stacked on #77. Focused unit/OTP and bootstrap/login checks passed; the full prescribed runner exited 0 with 590 passed/zero failed/two Windows-only skips. Typecheck/build/lint and focused documentation checks passed; exact-head CI/publication remains pending. Final results/publication go in memory/master and #78/the PR. No live credential access/rotation, database migration, provider/host operation or deployment performed. Existing legacy hashes remain a protected operator migration task; older binaries cannot read s3. #32's other topics remain open; #36 excluded and #29/#33 closed.
+
 ## Reconciliation queue checkpoint — 2026-12-02
 
 Starting main `d253c08a95b15e8b9dca87e6176a47f603cf0a8d` (#75 merged); final main CI 46882602899 and CodeQL 46882601677 passed. A-ORIGIN-73 executes O-OWNER's continuation request on `codex/issue22-reconciliation-queue` for existing #22. It adds a safe paginated search queue to the existing order desk (orders.read + orders.write), deduplicated bounded internal diagnostics in existing maintenance and stock-shortfall/idempotent local-settlement regression evidence. No schema, provider refund API, external alert service or Vercel schedule is introduced. See [operator procedure](docs/PAYPING_CONFIGURATION_CHECKLIST.md#reconciliation-operations--issue-22-2026-12-02) and memory W-003.

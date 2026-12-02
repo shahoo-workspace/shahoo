@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { requestHandler } from "@tanstack/react-start/server";
 import { eq } from "drizzle-orm";
 import { updateCustomerProfile } from "../auth/customer.ts";
-import { hashSessionToken } from "../auth/crypto.ts";
+import { hashSecret, hashSessionToken } from "../auth/crypto.ts";
 import { ADMIN_COOKIE, CUSTOMER_COOKIE } from "../auth/cookies.ts";
 import { adjustInventory } from "../catalog/admin.ts";
 import { loadOrder } from "../commerce/orders.ts";
@@ -38,6 +38,9 @@ import { loadAdminOrders, loadCustomer, loadCustomers, loadInventoryDesk, loadRe
 
 import { paymentReconciliationQueue, recordPaymentReconciliationAlerts, RECONCILIATION_AGE_MS } from "../payments/reconciliation.ts";
 import { handlePayPingCallback, retryPayPingSettlementForAdmin } from "../payments/payping-lifecycle.ts";
+
+import { hashAdminPassword } from "../auth/admin-password.mjs";
+import { loginAdmin } from "../auth/admin.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const tokens = {
@@ -495,4 +498,22 @@ test("maintenance ages a fresh case once, skips resolved cases and recognizes st
     assert.equal((await paymentReconciliationQueue(db, id, 1, now)).rows.length > 0, expected, state);
   }
   assert.equal(await recordPaymentReconciliationAlerts(db, now + RECONCILIATION_AGE_MS * 2), 0);
+});
+
+
+test("legacy and versioned admin login preserve stored credentials; wrong/disabled users receive no new session", async () => {
+  const secret = "synthetic-admin-login-only";
+  for (const version of ["legacy", "current"]) {
+    const id = `password-${version}`; const email = `${id}@example.test`;
+    const stored = version === "legacy" ? hashSecret(secret) : await hashAdminPassword(secret);
+    await db.insert(adminUsers).values({ id, email, fullName: "Synthetic password test", passwordHash: stored, status: "active" });
+    const wrong = await inRequest(() => loginAdmin(email, "wrong-synthetic-password")); assert.equal(wrong.ok, false);
+    assert.equal((await db.select().from(adminSessions).where(eq(adminSessions.adminUserId, id))).length, 0);
+    const right = await inRequest(() => loginAdmin(email, secret)); assert.equal(right.ok, true);
+    assert.equal((await db.select().from(adminSessions).where(eq(adminSessions.adminUserId, id))).length, 1);
+    const [unchanged] = await db.select().from(adminUsers).where(eq(adminUsers.id, id)); assert.equal(unchanged.passwordHash, stored);
+    await db.update(adminUsers).set({ status: "disabled" }).where(eq(adminUsers.id, id));
+    const disabled = await inRequest(() => loginAdmin(email, secret)); assert.equal(disabled.ok, false);
+    assert.equal((await db.select().from(adminSessions).where(eq(adminSessions.adminUserId, id))).length, 1);
+  }
 });

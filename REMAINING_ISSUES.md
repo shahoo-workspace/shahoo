@@ -1,6 +1,6 @@
 # SHAHOO — Current issue index
 
-**Last reconciled:** 2026-12-02 (16 open Issues after #71 merge and #70 acceptance verification)
+**Last reconciled:** 2026-12-02 (17 open Issues; #78 is the focused admin-password follow-up to #32)
 
 GitHub Issues are the sole live issue tracker. This file is only a compact navigation index; do not copy full descriptions, status discussions or test results here. Update the GitHub Issue and [Project Master Report](docs/PROJECT_MASTER_REPORT.md) when the release posture or verified evidence materially changes.
 
@@ -25,6 +25,7 @@ GitHub Issues are the sole live issue tracker. This file is only a compact navig
 - [#30 — OTP hardening and SMS-pumping controls](https://github.com/shahoo-workspace/shahoo/issues/30)
 - [#31 — Guest stock-hold abuse review](https://github.com/shahoo-workspace/shahoo/issues/31)
 - [#32 — Lower-priority hardening review](https://github.com/shahoo-workspace/shahoo/issues/32)
+- [#78 — Versioned admin-password policy and legacy compatibility](https://github.com/shahoo-workspace/shahoo/issues/78)
 - [#35 — DDoS, bot-abuse, WAF/edge protection and bounded Staging verification](https://github.com/shahoo-workspace/shahoo/issues/35)
 - [#36 — Repository licensing, third-party notices and asset-rights evidence](https://github.com/shahoo-workspace/shahoo/issues/36)
 
