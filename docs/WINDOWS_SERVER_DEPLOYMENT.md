@@ -2,7 +2,7 @@
 # SHAHOO — Native Windows Server Deployment Guide
 
 **Target:** Windows Server 2022/2025 or Windows 10/11 Pro on a dedicated VPS.  
-**Status:** source instructions and PowerShell scripts are provided; no Windows host was configured or tested.
+**Status:** the merged baseline passed disposable native Windows CI. The Issue #23 identity changes below require their own exact-head Windows CI; owner-host installation/reboot remains unverified.
 
 ## 1. Required components
 
@@ -35,11 +35,35 @@ Set at minimum:
 - `SHAHOO_TRUST_PROXY=1` when using the supplied Caddy reverse proxy.
 - A strong PostgreSQL password in the connection string. Use a hex-generated password to avoid URL-encoding ambiguity.
 
-The [Windows runtime template](../.env.windows.example) deliberately excludes database-administrator, migration and host-monitor credentials. The [operator template](../.env.windows.admin.example) contains explicit runtime/admin URLs for the same database with distinct users. Protect `.env.admin` before bootstrap, DB backup or restore. Keep optional host-alert credentials in the separate protected [monitor template](../.env.windows.monitor.example), copied to `.env.monitor`; it contains no database credentials. The helper removes inherited ACLs and permits only SYSTEM and built-in Administrators; readers verify that ACL/owner before reading values. Missing/unprotected files, duplicate keys, conflicting targets and a combined runtime/operator file fail closed. Runtime media must use a fully qualified drive or UNC path; Docker `/app/storage/media` and relative paths are rejected by the native media tools.
+The [Windows runtime template](../.env.windows.example) deliberately excludes database-administrator, migration and host-monitor credentials. The [operator template](../.env.windows.admin.example) contains explicit runtime/admin URLs for the same database with distinct users. Protect `.env.admin` before bootstrap or restore. Scheduled backup uses only the runtime database credential in `.env.backup`. Keep optional host-alert credentials in the separate protected [monitor template](../.env.windows.monitor.example), copied to `.env.monitor`; it contains no database credentials. The operator-file helper removes inherited ACLs and permits only SYSTEM and built-in Administrators. Identity preparation additionally gives the dedicated monitor account read-only access to `.env.monitor`; readers verify the protected ACL/administrator owner before reading values. Missing/unprotected files, duplicate keys, conflicting targets and a combined runtime/operator file fail closed. Runtime media must use a fully qualified drive or UNC path; Docker `/app/storage/media` and relative paths are rejected by the native media tools.
 
-For an existing installation, privately split the existing approved values into these two files and verify both destinations before upgrading scripts. This procedure does not rotate credentials. Do not copy the Docker template into the Windows runtime file. DB bootstrap/backup/restore now default to `.env.admin` and the monitor to `.env.monitor`; web/worker/Caddy/local-media operations use `.env`. Scheduled DB-backup/monitor actions select their own files explicitly. Review existing task bindings and re-register only on the authorized host.
+For an existing installation, privately split the existing approved values and verify destinations before upgrading scripts. This procedure does not rotate provider/database credentials. Do not copy the Docker template into the Windows runtime file. Bootstrap/restore default to `.env.admin`; web uses `.env`; monitor uses `.env.monitor`. The explicit identity preparation below generates `.env.worker` and `.env.backup` with only the runtime `DATABASE_URL`, and `.env.media` with only the local-media selection/path. Re-run preparation with services stopped and tasks disabled after changing those source values; task copies do not refresh themselves. Do not print their contents or commit them.
 
-**Identity boundary:** this Issue #24 change does not change service/task identities. A service still running as SYSTEM can read the operator file. [#23](https://github.com/shahoo-workspace/shahoo/issues/23)'s least-privilege accounts and broader ACL work remain a release gate. Restricted file ACLs and runtime environment filtering alone do not prove isolation from SYSTEM or a target-VPS rehearsal.
+### Dedicated identities and ACL preparation (Issue #23)
+
+Build first, then prepare a dedicated **physical** release directory from an elevated administrator session on an authorized host. Review/save the existing ACLs and service/task bindings for recovery first. Stop the application and Caddy and disable/drain all SHAHOO scheduled tasks. Stop any manually launched SHAHOO processes too. The script refuses running services, non-disabled tasks, reparse points, drive roots, overlapping release/media/backup roots and unrelated private `.env*` files. Do not run it against a shared development tree, a `current` junction, a system directory or a live host without its approved maintenance window.
+
+```powershell
+powershell -File scripts\windows\prepare-identities.ps1 -Apply
+powershell -File scripts\windows\install-service.ps1
+powershell -File scripts\windows\install-caddy-service.ps1 -CaddyPath "C:\caddy\caddy.exe"
+powershell -File scripts\windows\setup-server.ps1
+```
+
+If using a different service name, pass the same `-AppService`/`-ProxyService` to preparation and `-ServiceName` to its installer. Existing service/task accounts are not silently adopted: dedicated task accounts must have the expected provisioning marker, be enabled and have no local group memberships other than optional Users. Preparation creates four local batch accounts with random, undisclosed passwords; no password is supplied/stored in task registration. Tasks use S4U, Limited run level and their own identity. Domain policy can deny batch logon; resolve that explicitly on the authorized host, never fall back to SYSTEM/Highest. S4U does not provide Windows-integrated remote/UNC credentials. Local NTFS media is supported; UNC media requires a separate identity/ACL review. S3 web configuration remains supported, but local media backup/restore still refuses S3; use the approved object-storage recovery path instead.
+
+| Identity | Configuration readable | Write scope |
+| --- | --- | --- |
+| `NT SERVICE\ShahooStore` | `.env` and its protected NSSM Parameters key | `logs/app`, local media |
+| `NT SERVICE\Caddy` | no private env file; installer injects hostname and state paths only | `logs/caddy`, including certificate/config state |
+| `ShahooWorker` | `.env.worker` (runtime DB only) | `logs/worker` |
+| `ShahooDbBackup` | `.env.backup` (runtime DB only, no owner/admin role) | `logs/db-backup`, `C:\shahoo-backups\database` |
+| `ShahooMediaBackup` | `.env.media` (media selection/path only) | `logs/media-backup`, `C:\shahoo-backups\media`; media itself is read-only |
+| `ShahooMonitor` | `.env.monitor` (alert credentials only) | `logs/monitor`; worker heartbeat is readable; backups expose directory metadata, not content |
+
+SYSTEM and built-in Administrators retain control. Code/dependencies are read/execute only for these identities. `.env.admin` and legacy log files stay administrator-only. NSSM Parameters registry ACLs exclude the other runtime/task accounts. Protect the release/data ancestors and external Node, PowerShell, NSSM, PostgreSQL and Caddy binaries against non-administrator replacement too; sealing child ACLs does not establish parent/binary integrity or full host isolation. Record target-host policy, ACL and access checks before approving release.
+
+The native CI harness now runs actual virtual-service/S4U tokens, checks denied unrelated-secret/code/registry access and allowed scoped writes, runs the real worker/backup/monitor tasks and restarts the service. This does not prove a real reboot, target VPS access, DNS/ACME renewal or external alert delivery. Keep [#23](https://github.com/shahoo-workspace/shahoo/issues/23) open until its remaining host acceptance is independently verified.
 
 PayPing and SMS.ir remain disabled. Do not enable them until the merchant account, approved SMS template, callback URL and sandbox tests are verified.
 
@@ -90,7 +114,7 @@ The service installer expects NSSM to be installed separately; it no longer down
 powershell -File scripts\windows\install-service.ps1
 ```
 
-The installer passes the configured `.env` values to NSSM. Restrict ACLs on the project directory, `.env`, NSSM service configuration and log directory. Verify the service account has write access to persistent media and logs.
+The installer explicitly selects `NT SERVICE\<ServiceName>`, passes runtime settings to NSSM, and seals the Parameters registry key. Run identity preparation first. Only the application identity can read `.env`; its writes are limited to `logs/app` and configured local media. The service must not run as SYSTEM.
 
 ## 6. Caddy reverse proxy and HTTPS
 
@@ -113,36 +137,37 @@ powershell -File scripts\windows\backup-db.ps1
 powershell -File scripts\windows\monitor-health.ps1
 ```
 
-The backup script validates its dump with `pg_restore --list`. Restore is destructive and requires typing `RESTORE`:
+The backup script validates its dump with `pg_restore --list`. Media restore preserves the prepared destination ACL, makes the retained pre-restore tree administrator-only and rejects reparse points; a missing/unprepared media destination fails closed. This ACL preservation is not the independent scratch-validation/controlled-swap acceptance tracked in #28. Restore is destructive and requires typing `RESTORE`:
 
 ```powershell
 powershell -File scripts\windows\restore-db.ps1
 ```
 
-Use `-Force` only when an operator deliberately chooses to bypass the interactive confirmation. The monitor can send alerts if `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` or `BALE_WEBHOOK_URL` are configured in `.env`.
+Use `-Force` only when an operator deliberately chooses to bypass the interactive confirmation. The monitor can send alerts if `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` or `BALE_WEBHOOK_URL` are configured in `.env.monitor`. Never test with live alert credentials in the disposable harness.
 
 ### Versioned upgrades and rollback on a rehearsal host
 
 Use this procedure on a disposable Windows host with synthetic data before requesting a target-host window. Record the results in [#27](https://github.com/shahoo-workspace/shahoo/issues/27) and [#16](https://github.com/shahoo-workspace/shahoo/issues/16).
 
-1. Stage each reviewed commit in its own directory, for example `C:\Shahoo\releases\<commit>`. Keep the prior directory intact. Use a stable `C:\Shahoo\current` junction for service and task entry points. Keep media, backups and protected operator settings outside both releases. Provision runtime-only settings at the location the candidate scripts read. Preserve ACLs and persistent log/heartbeat paths across the switch.
+1. Stage each reviewed commit in its own directory, for example `C:\Shahoo\releases\<commit>`. Keep the prior directory intact. A `C:\Shahoo\current` junction may identify the selected release, but run ACL preparation against its physical release directory; validate all resolved service/task bindings. Keep media, backups and protected operator settings outside both releases. Provision runtime-only settings at the location the candidate scripts read. Preserve ACLs and persistent log/heartbeat paths across the switch.
 2. Build the candidate before taking the old service offline. Check its server entry, Node version and migration file list. Record the old and new SHAs, current junction target, migration ledger and expected schema compatibility. Inspect NSSM's application, arguments and working directory and each scheduled task's action. If any points directly to an old release, the junction switch alone will leave mixed versions running. Correct and verify those bindings on the isolated host first. The installer starts the service and its install-time arguments depend on the resolved project path.
 3. Quiesce writes and disable and drain the inventory worker before the final backup. Stop the web service. Capture database and media together, record file sizes and checksums, and validate both in independent scratch destinations. Verify migration ledger, representative synthetic orders, inventory and media reads. An archive listing alone is insufficient. Preserve the originals and both release directories.
 4. With all writers stopped, apply only the approved forward migration plan to the intended rehearsal database. Verify the resulting ledger before switching code. On an error, keep the service and worker stopped, retain the previous junction target and record which migrations actually committed. Never infer schema state from the exit status alone.
 5. Switch only the junction to the prepared candidate while the site is quiescent. Verify its resolved target, service settings, task actions, access permissions and persistent media path. Start the web service, check HTTPS readiness and a synthetic order read, then enable and observe a successful worker run. Record elapsed downtime. Keep external providers disabled throughout the rehearsal.
 6. Rehearse a failed health check as well as a successful upgrade. If the prior binary is verified compatible with the current schema, quiesce writers, return the junction to the prior directory, verify bindings, then repeat readiness and worker checks. Switching code leaves the database ledger unchanged. If compatibility is unknown or data recovery is required, keep writers stopped and validate the saved database and media in scratch. Replacing a live destination or losing writes since backup requires a separate owner decision and recovery plan. See the [backup and restore runbook](BACKUP_RESTORE_RUNBOOK.md).
 
-## 8. Not yet verified
+## 8. External acceptance still required
 
-- Native Windows build and service startup
-- NSSM service restart and secret ACLs
-- Caddy service registration, certificate issuance and renewal
-- PostgreSQL migration and concurrent workload on Windows
-- Backup/restore drill and media backup
+The pre-identity baseline passed build/service/recovery checks on disposable Windows CI. Repeat on the exact identity PR head before claiming its native checks pass. Regardless of CI results, the following remain unverified on the owner host:
+
+- Installation, local/domain policy, least-privilege ACLs and actual reboot
+- Service/task restart, DB/media/log access after reboot and external executable/ancestor integrity
+- Public DNS, HTTPS certificate issuance and renewal
+- Target-host database workload and independently validated backup/restore recovery
 - Real PayPing, SMS.ir, shipping-provider and Torob integrations
 
 ### Windows operator settings
 
-Keep the app account limited to its database, logs and media directory. Put restore/bootstrap credentials in an administrator-only file and pass its name with `-EnvFile` to the corresponding scripts. The web service imports only runtime settings. Set the local media path to an absolute Windows directory. Run `scripts/windows/setup-server.ps1` to schedule the independent inventory worker. Its five-minute task ignores overlapping runs, allows missed starts, and limits each invocation to four minutes. The trigger repeats for 3,650 days from registration, like the monitor trigger. Re-register both before that period expires. The worker account needs write access to `logs/worker-heartbeat`. Only a successful invocation refreshes it. The host monitor reports a missing heartbeat or one older than fourteen minutes (two intervals plus one task timeout). A missing heartbeat is expected until the first successful run. A failed database restore leaves the worker disabled and the web service stopped until an operator verifies recovery.
+Keep the app account limited to its database, logs and media directory. Put restore/bootstrap credentials in an administrator-only file and pass its name with `-EnvFile` to the corresponding scripts. The web service imports only runtime settings. Set the local media path to an absolute Windows directory. Run `scripts/windows/setup-server.ps1` to schedule the independent inventory worker. Its five-minute task ignores overlapping runs, allows missed starts, and limits each invocation to four minutes. The trigger repeats for 3,650 days from registration, like the monitor trigger. Re-register both before that period expires. The worker account needs write access to `logs/worker/worker-heartbeat`. Only a successful invocation refreshes it. The host monitor reports a missing heartbeat or one older than fourteen minutes (two intervals plus one task timeout). A missing heartbeat is expected until the first successful run. A failed database restore leaves the worker disabled and the web service stopped until an operator verifies recovery.
 
 In the content panel enter public contact details, support hours, order follow-up and telephone return instructions when known. Empty details are valid. In the offers panel set delivery methods, charges and delivery estimates (method description). Publish the shipping, terms, returns and privacy pages from the content panel. Online return submissions and online return processing are disabled. Product specifications can hold verified ingredients, allergens, origin, lot information and shelf-life details from the actual label. Use the natural-product filter only for the corresponding catalog classification.

@@ -15,7 +15,7 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
 $EnvPath = Join-Path $ProjectRoot $EnvFile
 $ConfigPath = Join-Path $ProjectRoot "Caddyfile.windows"
-$LogsPath = Join-Path $ProjectRoot "logs"
+$LogsPath = Join-Path $ProjectRoot "logs\caddy"
 if (-not (Test-Path $EnvPath)) { throw "Configure $EnvFile before installing Caddy." }
 if (-not (Test-Path $ConfigPath)) { throw "Caddyfile.windows is missing." }
 
@@ -39,6 +39,9 @@ if (-not (Test-Path $NssmPath) -and -not (Get-Command $NssmPath -ErrorAction Sil
 }
 
 . (Join-Path $ScriptDir "runtime-env.ps1")
+. (Join-Path $ScriptDir "identity.ps1")
+$sid = (Get-ShahooServiceSid $ServiceName).Value
+if (-not (Get-Acl -LiteralPath $ProjectRoot).AreAccessRulesProtected) { throw "Run prepare-identities.ps1 for this service name before installation." }
 $envMap = Read-ShahooRuntimeEnv $EnvPath
 $domain = [string]$envMap["APP_DOMAIN"]
 if (-not $domain -or $domain -notmatch '^(?=.{1,253}$)([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(\.([A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*$') {
@@ -57,7 +60,7 @@ if ($existing -and -not $Force) {
 
 function Invoke-Nssm([string[]]$Arguments) {
     & $NssmPath @Arguments
-    if ($LASTEXITCODE -ne 0) { throw "NSSM command failed: $($Arguments -join ' ')" }
+    if ($LASTEXITCODE -ne 0) { throw "NSSM operation failed." }
 }
 
 if ($existing -and $existing.Status -eq "Running") {
@@ -67,6 +70,7 @@ if ($existing -and $existing.Status -eq "Running") {
 if (-not $existing) {
     Invoke-Nssm @("install", $ServiceName, $CaddyPath)
 }
+Invoke-Nssm @("set", $ServiceName, "ObjectName", "NT SERVICE\$ServiceName", "")
 Invoke-Nssm @("set", $ServiceName, "AppDirectory", $ProjectRoot)
 Invoke-Nssm @("set", $ServiceName, "AppParameters", "run --config `"$ConfigPath`" --adapter caddyfile")
 Invoke-Nssm @("set", $ServiceName, "DisplayName", "Caddy HTTPS Reverse Proxy")
@@ -79,7 +83,8 @@ Invoke-Nssm @("set", $ServiceName, "AppStderr", (Join-Path $LogsPath "caddy-serv
 Invoke-Nssm @("set", $ServiceName, "AppRotateFiles", "1")
 Invoke-Nssm @("set", $ServiceName, "AppRotateOnline", "1")
 Invoke-Nssm @("set", $ServiceName, "AppRotateBytes", "10485760")
-Invoke-Nssm @("set", $ServiceName, "AppEnvironmentExtra", "APP_DOMAIN=$domain")
+Invoke-Nssm @("set", $ServiceName, "AppEnvironmentExtra", "APP_DOMAIN=$domain", "XDG_DATA_HOME=$LogsPath\data", "XDG_CONFIG_HOME=$LogsPath\config")
+Protect-ShahooServiceRegistry $ServiceName
 Invoke-Nssm @("start", $ServiceName)
 $service = Get-Service -Name $ServiceName
 $service.WaitForStatus("Running", [TimeSpan]::FromSeconds(30))

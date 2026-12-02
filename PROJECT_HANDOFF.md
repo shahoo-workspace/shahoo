@@ -34,6 +34,10 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Active follow-up — Issue #23 (2026-12-02)
+
+Branch `codex/issue23-windows-least-privilege` starts from merged main `c6ca7cc`. Its baseline [CI](https://github.com/shahoo-workspace/shahoo/actions/runs/46807195419) and [CodeQL](https://github.com/shahoo-workspace/shahoo/actions/runs/46807194541) passed. There are 16 live open Issues and no duplicate identity PR at start. The Windows change explicitly assigns virtual app/proxy accounts and four limited S4U task accounts, scoped env files, read-only release code and separate writable paths. See [the Windows guide](docs/WINDOWS_SERVER_DEPLOYMENT.md#dedicated-identities-and-acl-preparation-issue-23). Local full suite (568), final script group (166), typecheck, lint (0 errors/11 existing warnings), build and focused syntax/docs checks passed. Exact-head native identity CI was pending at publication (consult #23/its PR); owner-host/reboot acceptance remains unverified; do not close #23 or apply these host scripts to a real VPS. No additional Production merge/deployment approval is inferred from the three earlier approved PRs. #30 external acceptance and #31 policy choice remain open.
+
 ## Current integration — 2026-12-02
 
 The owner explicitly approved PRs #66/#67/#68 and their possible automatic Production deployments. #66 merged as `703363b`; #68 was retargeted only afterwards, its full diff verified, then merged as `0d00a09`. Both merge trees match their CI-verified heads. #25 and #24 are closed after their repository acceptance criteria were verified; SYSTEM identity isolation remains open in #23. The fresh [Issue index](REMAINING_ISSUES.md) contains 16 open Issues, including excluded #36.

@@ -28,9 +28,12 @@ test("Windows worker and monitor share a success-only heartbeat in the logs dire
     worker,
     /release-expired-holds\.mjs\s+if \(\$LASTEXITCODE -ne 0\) \{ exit \$LASTEXITCODE \}/,
   );
-  assert.match(worker, /"logs"[\s\S]*WriteAllText\(\(Join-Path \$logDir "worker-heartbeat"\)/);
+  assert.match(
+    worker,
+    /"logs\\worker"[\s\S]*WriteAllText\(\(Join-Path \$logDir "worker-heartbeat"\)/,
+  );
   assert.match(
     monitor,
-    /Join-Path \$LogDir "worker-heartbeat"[\s\S]*if \(-not \$heartbeat\)[\s\S]*LastWriteTimeUtc\)\.TotalMinutes -gt 14/,
+    /Join-Path \$ProjectRoot "logs\\worker\\worker-heartbeat"[\s\S]*if \(-not \$heartbeat\)[\s\S]*LastWriteTimeUtc\)\.TotalMinutes -gt 14/,
   );
 });

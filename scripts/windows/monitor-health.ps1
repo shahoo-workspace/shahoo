@@ -7,11 +7,11 @@ param(
     [string]$BaleWebhookUrl = "",
     [string]$EnvFile = ".env.monitor"
 )
-$ErrorActionPreference = "Continue"
+$ErrorActionPreference = "Stop"
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = (Resolve-Path (Join-Path $ScriptDir "..\..")).Path
-$LogDir = Join-Path $ProjectRoot "logs"
+$LogDir = Join-Path $ProjectRoot "logs\monitor"
 New-Item -ItemType Directory -Path $LogDir -Force | Out-Null
 $LogFile = Join-Path $LogDir "health-monitor.log"
 
@@ -57,7 +57,7 @@ try {
     $issues += "Application readiness endpoint is unavailable."
 }
 
-$heartbeat = Get-Item -LiteralPath (Join-Path $LogDir "worker-heartbeat") -ErrorAction SilentlyContinue
+$heartbeat = Get-Item -LiteralPath (Join-Path $ProjectRoot "logs\worker\worker-heartbeat") -ErrorAction SilentlyContinue
 if (-not $heartbeat) {
     $issues += "Expired-hold worker has no successful heartbeat."
 } elseif (([DateTime]::UtcNow - $heartbeat.LastWriteTimeUtc).TotalMinutes -gt 14) {
