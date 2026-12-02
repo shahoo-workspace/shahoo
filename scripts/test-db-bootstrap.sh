@@ -35,6 +35,13 @@ app_sql() { docker_local exec -e PGPASSWORD="$app_password" "$name" psql -h 127.
 configure_roles() {
   admin_sql -d "$1" -f /docker-entrypoint-initdb.d/10-shahoo-init.sql >/dev/null
 }
+# Compare exact root migration names; do not pin the ledger to a historical count.
+expected_migrations="$(node --input-type=module -e "import { readdirSync } from 'node:fs'; console.log(readdirSync('migrations').filter(name => name.endsWith('.sql')).sort().join('\n'))")"
+assert_migration_inventory() {
+  local actual
+  actual="$(app_sql -d "$1" -c 'SELECT name FROM _migrations ORDER BY name COLLATE "C"')"
+  [[ "$actual" == "$expected_migrations" ]] || { echo 'Migration ledger differs from exact root inventory' >&2; exit 1; }
+}
 migrate_as_owner() {
   DATABASE_URL="postgresql://shahoo_admin:$admin_password@127.0.0.1:$port/$1" \
     MIGRATION_DB_ROLE=shahoo_migrator NODE_ENV=test node scripts/migrate.mjs
@@ -66,7 +73,7 @@ for statement in \
  'DELETE FROM public._migrations'; do
   assert_denied shahoo_bootstrap_test "$statement"
 done
-[[ "$(app_sql -d shahoo_bootstrap_test -c 'SELECT count(*) FROM _migrations')" == 19 ]]
+assert_migration_inventory shahoo_bootstrap_test
 echo 'PASS: fresh migrations, DML/identity privileges, NOLOGIN owner and denied DDL/ledger writes'
 
 # Model the previous supported bootstrap: app owned the database, schema and
@@ -80,7 +87,7 @@ admin_sql -d postgres -c 'CREATE DATABASE shahoo_unrelated_test OWNER shahoo_app
 configure_roles shahoo_legacy_test
 app_sql -d shahoo_legacy_test -c 'INSERT INTO legacy_preserved(value) VALUES (43); DELETE FROM legacy_preserved WHERE value=43;' >/dev/null
 [[ "$(app_sql -d shahoo_legacy_test -c 'SELECT value FROM legacy_preserved')" == 42 ]]
-[[ "$(app_sql -d shahoo_legacy_test -c 'SELECT count(*) FROM _migrations')" == 19 ]]
+assert_migration_inventory shahoo_legacy_test
 [[ "$(admin_sql -d postgres -c "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='shahoo_legacy_test'")" == shahoo_migrator ]]
 [[ "$(admin_sql -d postgres -c "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='shahoo_unrelated_test'")" == shahoo_app ]]
 assert_denied shahoo_legacy_test 'DROP TABLE legacy_preserved'

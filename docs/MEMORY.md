@@ -1,13 +1,14 @@
 # SHAHOO — Project Memory
 
-Owner-authorized continuity ledger, established 2026-12-02. **Recorded checkpoint: 2026-12-02 (W-002; UTC check times in linked evidence).** Related governance: [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47). This is the one approved memory file; future work updates it in place.
+Owner-authorized continuity ledger, established 2026-12-02. **Recorded checkpoint: 2026-12-02 (W-007; UTC check times in linked evidence).** Related governance: [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47). This is the one approved memory file; future work updates it in place.
 
 ## Current checkpoint
 
-- **Baseline:** main `d253c08a95b15e8b9dca87e6176a47f603cf0a8d`, #75 merged; main CI 46882602899 and CodeQL 46882601677 independently verified successful. #20 remains open for its documented external criteria; no open PR at task start.
-- **Owner request / actors:** O-OWNER requests continuation with quota discipline; A-ORIGIN-73 executes existing #22, branch `codex/issue22-reconciliation-queue`.
-- **Active work:** bounded permission-protected reconciliation queue in the existing order desk and deduplicated internal diagnostics in existing maintenance. No new schema/dependency/provider service. #21 callback contract/Sandbox remains externally unverified.
-- **Next:** local implementation/review/full verification complete; publish once, verify configured exact-head CI and merge under existing originating-assistant grant; no live payment/refund or DB action.
+- **Baseline:** main `ba69d3b0cc2cc696ecedd92e9029adffc9923cce`, #76 merged; its main CI/CodeQL passed. #20/#21/#22 retain external acceptance gaps.
+- **Owner request / actors:** O-OWNER requests continuation; A-ORIGIN-73 executes #82 under #32, branch `codex/issue32-database-invariants`.
+- **Active work:** additive 0021 scalar order/payment constraints and safe atomic legacy preflight, matching schema, shared PGlite/disposable-PostgreSQL regressions, exact bootstrap ledger inventory and existing canonical/DB guidance. Candidate has 20 root migrations; verified main 19. No live migration, data repair or service/credential change.
+- **Pending review:** #77 no checks; #79 eight CI successes but aggregate CodeQL queued; #81 two CodeQL analysis successes but aggregate queued/no executable CI listed. Heads/evidence are in W-007; do not bypass or manually rerun workflows. Unmerged source is not part of this main baseline.
+- **Next:** full local verification passed (590 passed, zero failed/three explained skips; separate real PostgreSQL eight passed). Publish one coherent #82 PR, then require applicable exact-head checks. Preserve #13's 0019 upgrade target; provider/owner-host/Production acceptance is still external.
 
 ## Sources of truth and reading boundaries
 
@@ -78,6 +79,19 @@ All times below are **recorded-at** times unless evidence supplies the actual ev
 - **Progress:** thirteen-file source/test/docs implementation and full diff review complete. EXECUTED — PASS: `npm run test:project` — scripts 166 passed/2 Windows-only skips, application 248 passed, migration-integration 169 passed (583 passed, zero failed, two skipped overall). All four new reconciliation cases passed; initial focused admin desk command passed eight tests before adding the final age/lease case. `npm run typecheck` (including build), full lint (zero errors/11 existing warnings), changed-file lint, final build, script syntax, `git diff --check` and 57 local Markdown links/fragments/master headings 1–16 passed. Disposable PostgreSQL 16.16 four-worker alert deduplication and existing concurrency/backup-restore probes passed; temporary DBs/container/dump/image alias cleaned. Actual CI/publication is pending, not claimed passed. Initial SQL alias typing error and request-context denial fixture failure were corrected without weakening guards. No live service action.
 - **Next:** publish the reviewed batch, verify exact-head CI, and record merge/acceptance in #22/the PR. Keep #22 open for actual delivery/scheduling/provider-refund acceptance.
 
+- **Later verified W-003 outcome:** #76 merged as `ba69d3b0cc2cc696ecedd92e9029adffc9923cce`; main CI 46888463755 and CodeQL 46888461779 passed. #22 remains open for external scheduling/delivery/refund acceptance; the earlier publication action is complete.
+
+### `W-007` — database scalar invariants (#82 / #32)
+
+- **Recorded:** 2026-12-02 UTC; requester O-OWNER; executor/routine decision maker A-ORIGIN-73 (exact model/mode unverified).
+- **Start / decision:** continue safe backlog while #77 has no checks and #79/#81 aggregate CodeQL results remain queued. Do not bypass checks or repeat provider/hosted/credential tests. Main remains `ba69d3b0cc2cc696ecedd92e9029adffc9923cce`. Branch `codex/issue32-database-invariants`; duplicate searches found no matching scalar order/payment correction; created #82 before implementation, as #32 requires a child for a confirmed independent defect.
+- **Executed preflight:** fresh private PGlite, all 19 root migrations through 0020; a negative order, zero-quantity negative-price order line and negative payment were accepted. Existing product price/cart quantity/inventory nonnegative CHECKs are present; do not report all constraints missing. No live data or service read/write.
+- **Plan / boundary:** additive 0021 and matching Drizzle declarations, safe legacy preflight and atomic failure, direct-write/upgrade/rollback/privacy regressions on PGlite and disposable loopback PostgreSQL. Preserve zero/NULL and refund semantics; no cross-row accounting rule invented, historical migration edited, legacy data repaired or Production migration performed. Keep #13's existing 0016→0019 scope unchanged.
+- **Prior pending source:** #77/#21 head `4500eb2`; #79/#78 head `841e24c` (590 local passes/eight CI jobs successful, queued aggregate CodeQL); #81/#80 head `116aa29` (585 local passes, two CodeQL analysis jobs successful but aggregate queued, executable CI not listed at publication). [Media verification/publication](https://github.com/shahoo-workspace/shahoo/issues/80#issuecomment-7355164750). These unmerged implementations are not part of this main baseline; preserve their independent memory/source changes when eventually integrating.
+- **Progress:** additive migration/schema and test infrastructure implemented. Initial focused PGlite seven cases and final real PostgreSQL eight cases passed, including fail-fast independent-reader locking. Actual 20-file migration/idempotence/smoke/concurrency/backup-restore and role bootstrap passed; bootstrap now compares exact ledger names. Initial port guard, historical-count assertion and fixture type/lint failures were corrected without weakening checks. See the existing PostgreSQL guide for safe operator boundaries; full local runner and final static/docs checks passed.
+- **Final verification:** EXECUTED — PASS: final `node scripts/run-tests.mjs` exited 0 — scripts 166 passed/two Windows-only skips; application 248 passed; migration-integration 176 passed/one independent-PostgreSQL-only skip (590 passed, zero failed, three skipped overall). The separate final real-PostgreSQL suite passed all eight cases, including that lock-contention case. Final `npm run typecheck` (including build), `npm run build`, post-build `tsc --noEmit`, lint (zero errors/11 existing warnings), JS/Bash syntax and whitespace checks passed. Thirteen changed Markdown links/local fragments, the exact freshly fetched 19-Issue index and unique master numbered headings passed a temporary local validator; external URL availability was not tested. Full eleven-file diff/scope reviewed; historical migrations unchanged. Scratch databases/dumps, both private PostgreSQL containers and temporary image/aliases were removed; a count-only check found no leftover scratch databases before removal.
+- **Next:** publish the reviewed eleven-file batch once and require applicable completed exact-head checks before merge; keep #82 open until merged/accepted. No new workflow dispatch/rerun or live operation.
+
 ## Roadmap at this checkpoint
 
 This sequence is an **agent-proposed implementation plan responding to owner priorities**, not authorization for protected operations. Decision maker `A-ORIGIN-73`; owner priority/order for the first step is explicit.
@@ -85,8 +99,8 @@ This sequence is an **agent-proposed implementation plan responding to owner pri
 | Order | Work / actor | Evidence boundary / next step |
 | --- | --- | --- |
 | 1 | Owner request; A-ORIGIN-73 executes #13/#23 recheck and #47 memory/PR governance | Rechecks executed, neither complete; governance #74 merged and #47 accepted/closed |
-| 2 | A-ORIGIN-73 actively implements existing #20 | Customer order-page recovery, safe hold/active-attempt checks and deterministic mocks; never turn unknown provider outcomes into failure/success without evidence |
-| 3 | Relevant executor handles #21/#22 with #18 | Contract/Sandbox/provider and operational acceptance remain explicit external gaps; simulations do not close them |
+| 2 | A-ORIGIN-73 completed safe #20/#22 source batches | #75/#76 merged; terminal/provider/Sandbox and delivery/refund acceptance remains external |
+| 3 | A-ORIGIN-73 has #77/#79/#81 pending checks; actively corrects #82 under #32 | Complete scalar-bound regressions/operator guidance and final verification, publish once, respect exact-head gates; no simulated evidence closes external criteria |
 | Parallel external gates | Owner/authorized host operator: #16/#23/#26/#27/#28; authorized release operator: #13 | Real target host/reboot/recovery and approved recoverable Production upgrade, not CI substitutes |
 | Remaining backlog | Refer to [live Issues](https://github.com/shahoo-workspace/shahoo/issues) / [compact index](../REMAINING_ISSUES.md) / master roadmap | #30/#31/#32/#35/#37 remain tracked; #31 policy choice remains unresolved; #36 excluded by owner; #29/#33 closed and not reopened |
 

@@ -60,6 +60,11 @@ function clientEnv(database) {
 }
 
 async function main() {
+  const invariantTests = await execFileAsync(process.execPath, ["--experimental-transform-types", "--import", "./scripts/ts-alias-register.mjs", "--test", "src/server/db/migration-financial-invariants.test.ts"], {
+    env: { ...process.env, NODE_ENV: "test", SHAHOO_INVARIANT_TEST_POSTGRES_URL: rawUrl },
+    timeout: 120_000,
+  });
+  console.log(invariantTests.stdout);
   await admin.connect();
   await admin.query("CREATE DATABASE " + quoteIdent(sourceDb) + " TEMPLATE " + quoteIdent(baseDatabase));
   createdSource = true;

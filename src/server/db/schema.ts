@@ -439,7 +439,9 @@ export const orders = pgTable("orders", {
   addressId: text("address_id").references(() => customerAddresses.id, { onDelete: "set null" }),
   stockState: text("stock_state").notNull().default("held"),
   ...timestamps,
-});
+}, (table) => [
+  check("orders_money_nonnegative", sql`${table.subtotalIrr} >= 0 AND ${table.discountIrr} >= 0 AND ${table.shippingIrr} >= 0 AND ${table.totalIrr} >= 0`),
+]);
 
 export const orderItems = pgTable("order_items", {
   id: text("id").primaryKey(),
@@ -453,7 +455,10 @@ export const orderItems = pgTable("order_items", {
   quantity: integer("quantity").notNull(),
   unitPriceIrr: bigint("unit_price_irr", { mode: "number" }).notNull(),
   lineTotalIrr: bigint("line_total_irr", { mode: "number" }).notNull(),
-});
+}, (table) => [
+  check("order_items_quantity_positive", sql`${table.quantity} > 0`),
+  check("order_items_money_nonnegative", sql`${table.unitPriceIrr} >= 0 AND ${table.lineTotalIrr} >= 0`),
+]);
 
 export const orderEvents = pgTable("order_events", {
   id: text("id").primaryKey(),
@@ -480,7 +485,9 @@ export const payments = pgTable("payments", {
   currency: text("currency").notNull().default("IRR"),
   refundOfPaymentId: text("refund_of_payment_id"),
   ...timestamps,
-});
+}, (table) => [
+  check("payments_amount_nonnegative", sql`${table.amountIrr} >= 0`),
+]);
 
 export const paymentAttempts = pgTable("payment_attempts", {
   id: text("id").primaryKey(),
@@ -504,6 +511,7 @@ export const paymentAttempts = pgTable("payment_attempts", {
   expiresAt: timestamp("expires_at", { withTimezone: true }),
   ...timestamps,
 }, (table) => [
+  check("payment_attempts_money_nonnegative", sql`${table.amountIrr} >= 0 AND ${table.providerAmountToman} >= 0 AND (${table.verifiedAmountIrr} IS NULL OR ${table.verifiedAmountIrr} >= 0)`),
   index("payment_attempts_order_idx").on(table.orderId),
   index("payment_attempts_state_idx").on(table.state),
   uniqueIndex("payment_attempts_one_active_order_idx").on(table.orderId).where(sql`state IN ('initiated', 'redirect_pending', 'provider_outcome_unknown', 'provider_verified', 'local_settlement_pending', 'settling', 'manual_review')`),
