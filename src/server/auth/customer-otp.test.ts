@@ -260,3 +260,78 @@ test("verification IP limit survives mobile/challenge rotation without consuming
   assert.equal(mobile.hits, 0);
   assert.equal((await reserveOtpVerifyAttempt(db, { mobileHash: "verify-ip-new-mobile", ipHash, now: now + 30 * 60 * 1000 })).ok, true);
 });
+
+function estimatedBudget(t: test.TestContext, unit: string, limit: string) {
+  const keys = ["SHAHOO_SMS_ESTIMATED_SEND_IRR", "SHAHOO_SMS_RESERVATION_BUDGET_IRR"] as const;
+  const before = keys.map((key) => process.env[key]);
+  process.env[keys[0]] = unit; process.env[keys[1]] = limit;
+  t.after(() => keys.forEach((key, i) => { if (before[i] === undefined) delete process.env[key]; else process.env[key] = before[i]; }));
+}
+
+async function estimatedReserved() {
+  const [row] = await db.select().from(otpRequestBuckets).where(eq(otpRequestBuckets.scope, "otp_send_spend_day"));
+  return row?.hits ?? 0;
+}
+
+test("explicit malformed estimated SMS policy refuses before any bucket or provider side effect", async (t) => {
+  estimatedBudget(t, "1", "");
+  const before = await db.select().from(otpRequestBuckets);
+  const denied = await reserveOtpSend(db, { mobileHash: "budget-invalid", ipHash: "budget-invalid-ip", now: Date.now() });
+  assert.equal(denied.ok, false);
+  assert.deepEqual(await db.select().from(otpRequestBuckets), before);
+});
+
+test("weighted estimated budget survives identity/price rotation, refuses excess atomically and resets", async (t) => {
+  estimatedBudget(t, "60", "100");
+  const now = 1_940_000_000_000;
+  await resetSendBudgets(now);
+  await pg.exec("DELETE FROM otp_request_buckets WHERE scope='otp_send_spend_day'");
+  const alertsBefore = (await db.select().from(auditLogs)).length;
+  assert.equal((await reserveOtpSend(db, { mobileHash: "cost-a", ipHash: "cost-ip-a", now })).ok, true);
+  process.env.SHAHOO_SMS_ESTIMATED_SEND_IRR = "40";
+  assert.equal((await reserveOtpSend(db, { mobileHash: "cost-b", ipHash: "cost-ip-b", now: now + 1 })).ok, true);
+  assert.equal(await estimatedReserved(), 100);
+  process.env.SHAHOO_SMS_ESTIMATED_SEND_IRR = "1";
+  const before = await db.select().from(otpRequestBuckets);
+  assert.equal((await reserveOtpSend(db, { mobileHash: "cost-c", ipHash: "cost-ip-c", now: now + 2 })).ok, false);
+  assert.deepEqual(await db.select().from(otpRequestBuckets), before);
+  const costAlerts = (await db.select().from(auditLogs)).slice(alertsBefore).filter((row) => row.metadata?.scope === "otp_send_spend_day");
+  assert.equal(costAlerts.length, 2);
+  assert.deepEqual(costAlerts.map((row) => row.metadata?.threshold).sort(), ["cap", "warning"]);
+  assert.ok(costAlerts.every((row) => Object.keys(row.metadata!).sort().join(",") === "limitIrr,reservedEstimatedIrr,scope,threshold"));
+  assert.equal((await reserveOtpSend(db, { mobileHash: "cost-reset", ipHash: null, now: now + OTP_SEND_DAY_MS })).ok, true);
+  assert.equal(await estimatedReserved(), 1);
+});
+
+test("mobile resend refusal consumes neither estimated IRR nor shared message budgets or alerts", async (t) => {
+  estimatedBudget(t, "60", "100");
+  const now = 1_950_000_000_000;
+  await resetSendBudgets(now); await pg.exec("DELETE FROM otp_request_buckets WHERE scope='otp_send_spend_day'");
+  assert.equal((await reserveOtpSend(db, { mobileHash: "cost-resend", ipHash: null, now })).ok, true);
+  process.env.SHAHOO_SMS_ESTIMATED_SEND_IRR = "30";
+  const before = await db.select().from(otpRequestBuckets);
+  const alerts = (await db.select().from(auditLogs)).length;
+  assert.equal((await reserveOtpSend(db, { mobileHash: "cost-resend", ipHash: null, now: now + 1 })).ok, false);
+  assert.deepEqual(await db.select().from(otpRequestBuckets), before);
+  assert.equal((await db.select().from(auditLogs)).length, alerts);
+});
+
+test("unknown synthetic SMS delivery retains its estimated reservation and prevents an over-budget send", async (t) => {
+  estimatedBudget(t, "60", "100");
+  await resetSendBudgets(Date.now()); await pg.exec("DELETE FROM otp_request_buckets WHERE scope='otp_send_spend_day'");
+  const keys = ["NODE_ENV", "SMS_PROVIDER", "SMS_MODE", "SMS_LIVE", "SMS_IR_API_KEY", "SMS_IR_OTP_TEMPLATE_ID", "ECHO_OTP"] as const;
+  const previous = keys.map((key) => process.env[key]);
+  const originalFetch = globalThis.fetch; let intercepted = 0;
+  globalThis.fetch = async () => { intercepted++; throw new Error("synthetic delivery unknown; outbound networking forbidden"); };
+  Object.assign(process.env, { NODE_ENV: "production", SMS_PROVIDER: "smsir", SMS_MODE: "live", SMS_LIVE: "1", SMS_IR_API_KEY: "synthetic_sms_test_only", SMS_IR_OTP_TEMPLATE_ID: "123", ECHO_OTP: "0" });
+  try {
+    const first = await requestCustomerOtp("09120000471");
+    assert.equal(first.ok, true); assert.equal("previewCode" in first, false);
+    assert.equal(await estimatedReserved(), 60); assert.equal(intercepted, 1);
+    const denied = await requestCustomerOtp("09120000472");
+    assert.equal(denied.ok, false); assert.equal(await estimatedReserved(), 60); assert.equal(intercepted, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+    keys.forEach((key, i) => { if (previous[i] === undefined) delete process.env[key]; else process.env[key] = previous[i]; });
+  }
+});

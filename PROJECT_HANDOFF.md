@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## OTP adapter and reservation checkpoint — 2026-12-03 (W-014)
+
+A-ORIGIN-73 continues O-OWNER's existing #30/#18 work from main99b933416ce4a4d9b80504a6426c79a79405ee03 on codex/issue30-sms-reservation-budget. #86 merged with equal tested tree after all exact-head checks; merged-main CI47062836258/CodeQL47062834969 passed. [Source/hosted evidence](https://github.com/shahoo-workspace/shahoo/issues/35#issuecomment-7371760787) supersedes older pending snapshots. #35 stays open for edge/distributed/monitoring/capacity criteria; no new WAF/plan/project setting.
+
+Candidate fixes SMS.ir's obsolete five-digit validation to follow shared six-digit policy and prepares optional estimated IRR reservation settings without changing defaults/live configuration. Twenty-eight focused cases, actual independent-writer PostgreSQL allowance/price-rotation/atomicity proof and Linux PowerShell projection/syntax passed. Final full runner630 passed/zero failed/three explained skips, typecheck/build/lint passed; initial fixture-only failure and its stronger correction are retained under #28. Exact-head CI/publication results belong in memory W-014/#30. [SMS checklist](docs/SMSIR_CONFIGURATION_CHECKLIST.md#source-adapter-and-estimated-budget-checkpoint--2026-12-03) distinguishes the application estimate from actual provider pricing/caps/delivery/alerts. Keep #30/#18 open for external acceptance; no live provider call, credential or schema operation. No new Issue or repeated hosted test/deployment.
+
 ## Bounded readiness checkpoint — 2026-12-03 (W-013)
 
 A-ORIGIN-73 continues O-OWNER's existing #35 work from main c0bbfa3647c7aa86a2c68424b39e74944ff35217 on codex/issue35-bounded-readiness. #85 and merged-main CI/CodeQL passed; [postpublication evidence](https://github.com/shahoo-workspace/shahoo/issues/35#issuecomment-7371145235) supersedes its older pending snapshots. #31/#26 stay open for external criteria; native scheduled missing/stale/recovered heartbeat tests passed. [Fresh Preview proof](https://github.com/shahoo-workspace/shahoo/issues/35#issuecomment-7371067931) independently verified Staging target/readiness, not capacity/provider acceptance. Production READ ONLY ledger still ends0016; Staging ends0020;20 source migrations do not prove applied state.

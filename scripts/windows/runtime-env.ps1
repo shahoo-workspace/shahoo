@@ -121,6 +121,8 @@ function Read-ShahooRuntimeEnv([string]$Path) {
         "PAYPING_API_KEY",
         "PAYPING_LIVE",
         "PAYPING_RETURN_URL",
+        "SHAHOO_SMS_ESTIMATED_SEND_IRR",
+        "SHAHOO_SMS_RESERVATION_BUDGET_IRR",
         "SMS_PROVIDER",
         "SMS_MODE",
         "SMS_LIVE",

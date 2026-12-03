@@ -38,3 +38,9 @@ Status: not configured; no real SMS.ir account, credential, sandbox, or handset 
 See the [threat model and verification boundaries](SECURITY_HARDENING.md#otp-threat-model-and-bounded-send-budget--2026-12-01).
 
 Local browser procedure executed on 2026-12-01: start an isolated development server on an ephemeral loopback port with no database URL/provider credentials and explicit internal `ECHO_OTP=1`; use only a synthetic mobile; request a code, confirm its six-digit format without logging it, check five-digit form rejection, redeem the correct code and verify authenticated profile/settings access. Headless Chromium passed this flow and the auth invariant. The server/browser and in-memory database were stopped; no code, session token, trace or screenshot was saved. This is local-real browser logic, not SMS delivery or a hosted acceptance test.
+
+## Source adapter and estimated-budget checkpoint — 2026-12-03
+
+Existing #30/#18: the adapter now follows the shared six-digit OTP_LENGTH instead of its obsolete five-digit-only regex. Local intercepted transport/customer-flow tests pass; the real approved template still needs the six-digit/Code/mobile/API/handset checks above. No template or provider mode was activated.
+
+Optional SHAHOO_SMS_ESTIMATED_SEND_IRR and SHAHOO_SMS_RESERVATION_BUDGET_IRR prepare a transactional estimated IRR reservation guard. Blank preserves current limits; both explicit values require approved conservative pricing/allowance, identical configuration across budget-capable writers and actual provider-side billing controls. Invalid explicit settings fail closed. Existing weighted reservations survive price changes and failed/unknown delivery; they are not actual vendor charges. See [policy/rollout/rollback and executed evidence](SECURITY_HARDENING.md#estimated-sms-reservation-budget-and-adapter-alignment--issues-3018-2026-12-03). Real pricing, delivery and externally received alerts remain unverified.

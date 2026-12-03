@@ -13,19 +13,19 @@ test("SMS.ir Verify posts normalized mobile, template parameter and accepts only
   let seen: { url: string; init?: RequestInit } | undefined;
   globalThis.fetch = (async (input, init) => { seen = { url: String(input), init }; return response(200, { status: 1, data: { messageId: 123, cost: 1 } }); }) as typeof fetch;
   try {
-    await provider.sendOtp!("09123456789", "01234");
+    await provider.sendOtp!("09123456789", "012345");
     assert.equal(seen?.url, "https://api.sms.ir/v1/send/verify");
     assert.equal(new Headers(seen?.init?.headers).get("x-api-key"), "test-key");
-    assert.deepEqual(JSON.parse(String(seen?.init?.body)), { mobile: "9123456789", templateId: 456, parameters: [{ name: "Code", value: "01234" }] });
+    assert.deepEqual(JSON.parse(String(seen?.init?.body)), { mobile: "9123456789", templateId: 456, parameters: [{ name: "Code", value: "012345" }] });
   } finally { globalThis.fetch = old; }
 });
 
 test("SMS.ir rejects invalid phone, provider status and malformed success response", async () => {
   const provider = smsIrProvider("test-key", 456);
-  await assert.rejects(provider.sendOtp!("123", "12345"), /sms_invalid_input/);
+  await assert.rejects(provider.sendOtp!("123", "123456"), /sms_invalid_input/);
   const old = globalThis.fetch;
   globalThis.fetch = (async () => response(200, { status: 10, message: "do not expose" })) as typeof fetch;
-  try { await assert.rejects(provider.sendOtp!("09123456789", "12345"), /sms_rejected/); }
+  try { await assert.rejects(provider.sendOtp!("09123456789", "123456"), /sms_rejected/); }
   finally { globalThis.fetch = old; }
 });
 
@@ -90,7 +90,7 @@ test("SMS.ir marks timeout/network failure as unknown instead of confirmed rejec
   const provider = smsIrProvider("test-key", 456);
   const old = globalThis.fetch;
   globalThis.fetch = (async () => { throw new Error("network down"); }) as typeof fetch;
-  try { await assert.rejects(provider.sendOtp!("09123456789", "12345"), /sms_delivery_unknown/); }
+  try { await assert.rejects(provider.sendOtp!("09123456789", "123456"), /sms_delivery_unknown/); }
   finally { globalThis.fetch = old; }
 });
 
@@ -101,4 +101,17 @@ test("PayPing verification pending, unauthorized, and malformed responses are ne
   await assert.rejects(verifyPayPingPayment(config, input, async () => response(202, { status: "pending" })), /payping_verify_pending/);
   await assert.rejects(verifyPayPingPayment(config, input, async () => response(401, { message: "unauthorized" })), /payping_verify_unknown/);
   await assert.rejects(verifyPayPingPayment(config, input, async () => response(200, { status: "ok" })), /payping_verify_unknown/);
+});
+
+
+test("SMS.ir rejects obsolete and malformed OTP lengths before any transport call", async () => {
+  const provider = smsIrProvider("synthetic-test-only", 456);
+  const old = globalThis.fetch; let calls = 0;
+  globalThis.fetch = async () => { calls++; throw new Error("outbound networking forbidden"); };
+  try {
+    for (const code of ["", "12345", "1234567", "abcdef", "１２３４５６", "123 56"]) {
+      await assert.rejects(provider.sendOtp!("09123456789", code), /sms_invalid_input/);
+    }
+    assert.equal(calls, 0);
+  } finally { globalThis.fetch = old; }
 });
