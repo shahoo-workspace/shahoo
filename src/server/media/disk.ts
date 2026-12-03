@@ -1,6 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, open, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { MAX_BACKING_IMAGE_BYTES } from "../../lib/media-bytes.ts";
 
 export interface ObjectStorage {
   put(name: string, bytes: Uint8Array): Promise<void>;
@@ -34,10 +35,25 @@ export class LocalDiskStorage implements ObjectStorage {
 
   async read(name: string) {
     if (!SAFE_NAME.test(name)) return null;
+    let file: Awaited<ReturnType<typeof open>> | undefined;
     try {
-      return await readFile(join(this.root, name));
+      file = await open(join(this.root, name), "r");
+      const metadata = await file.stat();
+      if (!metadata.isFile() || metadata.size > MAX_BACKING_IMAGE_BYTES) return null;
+      // The inclusive end also bounds a file that grows after the stat check.
+      const stream = file.createReadStream({ start: 0, end: MAX_BACKING_IMAGE_BYTES, highWaterMark: 64 * 1024, autoClose: false });
+      const chunks: Buffer[] = [];
+      let total = 0;
+      for await (const chunk of stream) {
+        total += chunk.byteLength;
+        if (total > MAX_BACKING_IMAGE_BYTES) return null;
+        chunks.push(chunk);
+      }
+      return Buffer.concat(chunks, total);
     } catch {
       return null;
+    } finally {
+      await file?.close().catch(() => undefined);
     }
   }
 
@@ -83,6 +99,12 @@ function hmac(key: Uint8Array | string, value: string): Buffer {
 
 function sha256(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
+}
+
+/** No provider response payload is needed outside successful object reads. */
+function discardResponseBody(response: Response) {
+  // Cancellation is best effort; never wait on an untrusted cancellation hook.
+  void response.body?.cancel().catch(() => undefined);
 }
 
 /** AWS Signature V4 adapter for S3-compatible object stores (including R2). */
@@ -146,20 +168,47 @@ export class S3ObjectStorage implements ObjectStorage {
   async put(name: string, bytes: Uint8Array) {
     const request = this.signedRequest("PUT", name, bytes);
     const response = await fetch(request.url, { method: "PUT", headers: request.headers, body: request.body, signal: AbortSignal.timeout(30_000) });
+    discardResponseBody(response);
     if (!response.ok) throw new Error(`s3_put_failed_${response.status}`);
   }
 
   async read(name: string) {
     const request = this.signedRequest("GET", name);
     const response = await fetch(request.url, { method: "GET", headers: request.headers, signal: AbortSignal.timeout(30_000) });
-    if (response.status === 404) return null;
-    if (!response.ok) throw new Error(`s3_get_failed_${response.status}`);
-    return new Uint8Array(await response.arrayBuffer());
+    if (response.status === 404) { discardResponseBody(response); return null; }
+    if (!response.ok) { discardResponseBody(response); throw new Error(`s3_get_failed_${response.status}`); }
+    const declared = response.headers.get("content-length");
+    if (declared !== null && /^\d+$/.test(declared.trim()) && Number(declared) > MAX_BACKING_IMAGE_BYTES) {
+      discardResponseBody(response);
+      throw new Error("media_read_too_large");
+    }
+    if (!response.body) return new Uint8Array();
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0, complete = false;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) { complete = true; break; }
+        if (!value?.byteLength) continue;
+        total += value.byteLength;
+        if (total > MAX_BACKING_IMAGE_BYTES) throw new Error("media_read_too_large");
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+      return bytes;
+    } finally {
+      if (!complete) void reader.cancel().catch(() => undefined);
+      reader.releaseLock();
+    }
   }
 
   async remove(name: string) {
     const request = this.signedRequest("DELETE", name);
     const response = await fetch(request.url, { method: "DELETE", headers: request.headers, signal: AbortSignal.timeout(30_000) });
+    discardResponseBody(response);
     if (!response.ok && response.status !== 404) throw new Error(`s3_delete_failed_${response.status}`);
   }
 }

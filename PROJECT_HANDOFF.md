@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Bounded media backing reads checkpoint — 2026-12-03 (W-017)
+
+A-ORIGIN-73 continues O-OWNER's existing #35 from main7bbf708f22b14d507722834b3a11c2323746cd46 on codex/issue35-bounded-media-reads. #89 merged with equal tested tree after all exact-head checks; merged-main CI47113420448/CodeQL47113409862 passed. [Final logging evidence](https://github.com/shahoo-workspace/shahoo/issues/35#issuecomment-7374267085) preserves637 local passes/zero failures/three explained skips. Older pending snapshots below are historical.
+
+Backing reads now use a derived28MiB+64KiB envelope, preserving accepted PNG rebuilds under unchanged4MiB input/24MiB decoded policies. No file is deleted/repaired or provider behavior changed. Twenty focused cases passed after five size/cleanup regression failures and an additional compatibility failure against the unpublished4MiB proposal; final compatible full runner643 passed/zero failed/three explained skips, typecheck/build/lint and targeted docs checks passed. Publication/exact-head CI follow in W-017/#35. [Media guide](docs/MEDIA_STORAGE.md#backing-object-read-bounds--issue-35-2026-12-03) explains local null/remote503, legacy over-limit assets, cancellation and memory/capacity limits. Existing S3 deadlines/signing/provider isolation remain intact; no live storage/database/configuration/credential operation. Keep #35 open for actual edge/distributed/capacity/monitoring acceptance, #37 open for missing source/import/human/hosted evidence; #36 excluded and #29/#33 closed. Reuse existing completed CI/proofs; do not create status-only PRs or repeat onboarding tests/scans.
+
 ## Error-log privacy checkpoint — 2026-12-03 (W-016)
 
 A-ORIGIN-73 continues O-OWNER's existing #35 from main e1e3d0b6e6f28c701d78c9493e1c3cc424145940 on codex/issue35-safe-error-logs. #88 merged with equal tested tree after all exact-head checks; merged-main CI47076149122/CodeQL47076147859 passed. [#37 final evidence](https://github.com/shahoo-workspace/shahoo/issues/37#issuecomment-7373529246) preserves633 local passes/zero failures/three explained skips. #37 remains open for its missing source/import/human approvals/reader/hosted criteria; do not rebuild completed questionnaire/ranking or replay old tests merely for onboarding.

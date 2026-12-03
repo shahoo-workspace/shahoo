@@ -189,3 +189,128 @@ test("recorded-provider resolution preserves upload selection and fails closed o
     assert.equal(openStorageForKey(key, env), null);
   }
 });
+
+
+test("local backing reads enforce the derived backing envelope without deleting oversized files", async (t) => {
+  const { mkdtemp, rm, stat, writeFile } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { MAX_BACKING_IMAGE_BYTES } = await import("../../lib/media-bytes.ts");
+  const root = await mkdtemp(join(tmpdir(), "shahoo-bounded-media-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const name = "med-12345678-abcd.jpg";
+  const storage = new LocalDiskStorage(root);
+  await writeFile(join(root, name), Buffer.alloc(MAX_BACKING_IMAGE_BYTES, 7));
+  const exact = await storage.read(name);
+  assert.equal(exact?.byteLength, MAX_BACKING_IMAGE_BYTES);
+  assert.equal(exact?.[MAX_BACKING_IMAGE_BYTES - 1], 7);
+  await writeFile(join(root, name), Buffer.alloc(MAX_BACKING_IMAGE_BYTES + 1, 7));
+  assert.ok(await storage.read(name) === null, "oversized local object must not be returned");
+  assert.equal((await stat(join(root, name))).size, MAX_BACKING_IMAGE_BYTES + 1);
+});
+
+test("S3 rejects advertised oversized bodies before consumption and cancels them", async (t) => {
+  const { MAX_BACKING_IMAGE_BYTES } = await import("../../lib/media-bytes.ts");
+  let pulls = 0, cancelled = false;
+  const body = new ReadableStream<Uint8Array>({
+    pull(stream) { pulls++; stream.enqueue(new Uint8Array(MAX_BACKING_IMAGE_BYTES + 1)); stream.close(); },
+    cancel() { cancelled = true; },
+  }, { highWaterMark: 0 });
+  t.mock.method(globalThis, "fetch", async () => new Response(body, { headers: { "content-length": String(MAX_BACKING_IMAGE_BYTES + 1) } }));
+  await assert.rejects(() => new S3ObjectStorage(config).read("med-12345678-abcd.jpg"), /media_read_too_large/);
+  assert.equal(pulls, 0);
+  assert.equal(cancelled, true);
+});
+
+test("S3 caps actual chunks with absent or misleading Content-Length and cancels overflow", async (t) => {
+  const { MAX_BACKING_IMAGE_BYTES } = await import("../../lib/media-bytes.ts");
+  const allowedChunks = MAX_BACKING_IMAGE_BYTES / (64 * 1024);
+  for (const declared of [null, "1"]) {
+    let pulls = 0, cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      pull(stream) {
+        pulls++; stream.enqueue(new Uint8Array(64 * 1024));
+        if (pulls === allowedChunks + 2) stream.close();
+      },
+      cancel() { cancelled = true; },
+    }, { highWaterMark: 0 });
+    const headers: Record<string, string> = declared === null ? {} : { "content-length": declared };
+    t.mock.method(globalThis, "fetch", async () => new Response(body, { headers }));
+    await assert.rejects(() => new S3ObjectStorage(config).read("med-12345678-abcd.jpg"), /media_read_too_large/);
+    assert.equal(pulls, allowedChunks + 1);
+    assert.equal(cancelled, true);
+    t.mock.restoreAll();
+  }
+});
+
+test("S3 accepts exact-limit and empty successful bodies and releases their reader", async (t) => {
+  const { MAX_BACKING_IMAGE_BYTES } = await import("../../lib/media-bytes.ts");
+  let response = new Response(new Uint8Array(MAX_BACKING_IMAGE_BYTES), { headers: { "content-length": String(MAX_BACKING_IMAGE_BYTES) } });
+  t.mock.method(globalThis, "fetch", async () => response);
+  assert.equal((await new S3ObjectStorage(config).read("med-12345678-abcd.jpg"))?.byteLength, MAX_BACKING_IMAGE_BYTES);
+  assert.equal(response.body?.locked, false);
+  response = new Response(null);
+  assert.equal((await new S3ObjectStorage(config).read("med-12345678-abcd.jpg"))?.byteLength, 0);
+});
+
+test("S3 cancels unused status/PUT/DELETE bodies without reading provider payloads", async (t) => {
+  for (const operation of ["put", "read", "remove"] as const) {
+    for (const status of [200, 404, 503]) {
+      if (operation === "read" && status === 200) continue;
+      let pulls = 0, cancelled = false;
+      const body = new ReadableStream<Uint8Array>({
+        pull(stream) { pulls++; stream.enqueue(new Uint8Array([1])); stream.close(); },
+        cancel() { cancelled = true; },
+      }, { highWaterMark: 0 });
+      t.mock.method(globalThis, "fetch", async () => new Response(body, { status }));
+      const storage = new S3ObjectStorage(config);
+      const pending = operation === "put" ? storage.put("med-12345678-abcd.jpg", new Uint8Array([1])) : storage[operation]("med-12345678-abcd.jpg");
+      await pending.catch(() => undefined); // Existing dedicated tests verify status/error semantics.
+      assert.equal(pulls, 0);
+      assert.equal(cancelled, true, `${operation}/${status} must cancel its unused body`);
+      t.mock.restoreAll();
+    }
+  }
+});
+
+test("accepted PNG rebuilds larger than the input limit remain readable in both backends", async (t) => {
+  const { crc32, deflateSync } = await import("node:zlib");
+  const { sanitizeImage } = await import("./sanitize-image.ts");
+  const { MAX_IMAGE_BYTES } = await import("../../lib/media-bytes.ts");
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  function chunk(type: string, data: Buffer) {
+    const name = Buffer.from(type), head = Buffer.alloc(4), sum = Buffer.alloc(4);
+    head.writeUInt32BE(data.length); sum.writeUInt32BE(crc32(Buffer.concat([name, data])) >>> 0);
+    return Buffer.concat([head, name, data, sum]);
+  }
+  const width = 2048, height = 2048, stride = 1 + width * 3;
+  const raw = Buffer.alloc(stride * height);
+  let seed = 123456789;
+  for (let y = 0; y < height; y++) {
+    raw[y * stride] = 1; // Valid PNG Sub filter; rebuilding uses unfiltered rows.
+    for (let x = 1; x < stride; x++) {
+      seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+      raw[y * stride + x] = (seed >>> 30) & 3;
+    }
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width); header.writeUInt32BE(height, 4); header[8] = 8; header[9] = 2;
+  const input = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header),
+    chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0)),
+  ]);
+  assert.ok(input.length <= MAX_IMAGE_BYTES);
+  const clean = sanitizeImage(input);
+  assert.ok(clean && clean.bytes.length > MAX_IMAGE_BYTES, "fixture must exercise accepted expanded PNG output");
+  const root = await mkdtemp(join(tmpdir(), "shahoo-legacy-png-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const name = "med-12345678-abcd.png", storage = new LocalDiskStorage(root);
+  await storage.put(name, clean.bytes);
+  const local = await storage.read(name);
+  assert.ok(local && Buffer.from(local).equals(Buffer.from(clean.bytes)), "accepted PNG output must remain readable locally");
+  t.mock.method(globalThis, "fetch", async () => new Response(Buffer.from(clean.bytes)));
+  const remote = await new S3ObjectStorage(config).read(name);
+  assert.ok(remote && Buffer.from(remote).equals(Buffer.from(clean.bytes)), "accepted PNG output must remain readable remotely");
+});

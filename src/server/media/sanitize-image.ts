@@ -1,9 +1,9 @@
 import { crc32, deflateSync, inflateSync } from "node:zlib";
 import { decode as decodeJpeg, encode as encodeJpeg } from "jpeg-js";
-import { MAX_IMAGE_BYTES, sniffImage } from "../../lib/media-bytes.ts";
+import { MAX_DECODED_IMAGE_BYTES, MAX_IMAGE_BYTES, sniffImage } from "../../lib/media-bytes.ts";
 
 const MAX_EDGE = 4096;
-const MAX_RAW = 24 * 1024 * 1024;
+const MAX_RAW = MAX_DECODED_IMAGE_BYTES;
 
 export type CleanImage = { mime: string; ext: "jpg" | "png" | "gif"; bytes: Uint8Array };
 
