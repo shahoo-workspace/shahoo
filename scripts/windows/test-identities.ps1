@@ -149,3 +149,61 @@ function Test-ShahooMonitorTask {
     Assert-ShahooMonitorEvidence $lines $result
     if ($result -eq 1) { Write-Host "Monitor correctly raised the unchanged low-disk alarm on this disposable runner; healthy-host/release acceptance is not established." }
 }
+
+
+function Assert-ShahooWorkerHeartbeatEvidence([string[]]$Lines, [int]$ExitCode, [string]$Expected) {
+    if ($ExitCode -ne 1 -or -not @($Lines | Where-Object { $_ -match '\[OK\] Application readiness endpoint responded with HTTP 200\.$' }).Count) { throw "Heartbeat probe lacks readiness/failure evidence." }
+    $messages = @()
+    foreach ($line in $Lines) {
+        if ($line -match '^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] \[OK\] .+$') { continue }
+        if ($line -match '^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\] \[ALERT\] (.+)$') { $messages += $Matches[1] }
+        else { $messages += $line }
+    }
+    if ($messages.Count -lt 1 -or $messages.Count -gt 2 -or $messages[0] -ne $Expected) { throw "Heartbeat probe reported an unexpected failure." }
+    if ($messages.Count -eq 2) {
+        $disk = [regex]::Match($messages[1], '^Disk C free space is low: ([0-9]+(?:\.[0-9]+)?)%\.$')
+        if (-not $disk.Success -or [double]::Parse($disk.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture) -ge 15) { throw "Heartbeat probe accepts only its expected alert and unchanged low-disk condition." }
+    }
+}
+
+function Test-ShahooWorkerHeartbeatAlerts {
+    if ($env:GITHUB_ACTIONS -ne "true") { throw "Heartbeat mutation probes require the disposable CI runner." }
+    $workerName = "SHAHOO_Release_Expired_Holds"
+    Wait-ShahooTestTaskIdle $workerName
+    $wasEnabled = (Get-ScheduledTask -TaskName $workerName).State -ne "Disabled"
+    $heartbeat = Join-Path (Get-Location).Path "logs/worker/worker-heartbeat"
+    $saved = "$heartbeat.ci-probe-original"
+    if ((Test-Path $saved) -or -not (Test-Path $heartbeat)) { throw "Unexpected disposable heartbeat fixture state." }
+    try {
+        Disable-ScheduledTask -TaskName $workerName | Out-Null
+        Wait-ShahooTestTaskIdle $workerName
+        Move-Item -LiteralPath $heartbeat -Destination $saved
+        foreach ($kind in @("missing", "stale")) {
+            if ($kind -eq "stale") {
+                [System.IO.File]::WriteAllText($heartbeat, "synthetic stale heartbeat fixture")
+                (Get-Item -LiteralPath $heartbeat).LastWriteTimeUtc = [DateTime]::UtcNow.AddMinutes(-20)
+                $expected = "Expired-hold worker heartbeat is stale."
+            } else { $expected = "Expired-hold worker has no successful heartbeat." }
+            Wait-ShahooTestTaskIdle "SHAHOO_Health_Monitor_5min"
+            $path = "logs/monitor/health-monitor.log"
+            $before = @(Get-Content $path -ErrorAction SilentlyContinue).Count
+            Invoke-ShahooTestTask "SHAHOO_Health_Monitor_5min" -AllowedResults @(1)
+            $lines = @(Get-Content $path | Select-Object -Skip $before)
+            $result = (Get-ScheduledTaskInfo -TaskName "SHAHOO_Health_Monitor_5min").LastTaskResult
+            Assert-ShahooWorkerHeartbeatEvidence $lines $result $expected
+        }
+    } finally {
+        if (Test-Path $saved) {
+            Remove-Item -LiteralPath $heartbeat -Force -ErrorAction SilentlyContinue
+            Move-Item -LiteralPath $saved -Destination $heartbeat
+        }
+        if ($wasEnabled) { Enable-ScheduledTask -TaskName $workerName | Out-Null }
+    }
+    if ($wasEnabled) {
+        $started = [DateTime]::UtcNow
+        Invoke-ShahooTestTask $workerName
+        if ((Get-Item -LiteralPath $heartbeat).LastWriteTimeUtc -lt $started) { throw "Recovered worker failed to refresh its heartbeat." }
+        Test-ShahooMonitorTask
+    }
+    Write-Host "PASS: actual dedicated Windows monitor task rejected missing/stale heartbeats and recovered after successful worker execution; external delivery/owner-host acceptance unverified."
+}

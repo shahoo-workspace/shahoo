@@ -5,7 +5,7 @@ import type { AppDatabase } from "../db/client";
 import { orderEvents, orders } from "../db/schema";
 import { recordReservationConflict, releaseHeldStock, asReservationConflict } from "./release-hold";
 
-/** Free stock held by unpaid orders whose 24-hour window has passed. No payment is recorded. */
+/** Free stock held by unpaid orders whose persisted hold deadline has passed. No payment is recorded. */
 export async function releaseExpiredHolds(db: AppDatabase): Promise<number> {
   let releasedCount = 0;
   const examinedIds: string[] = [];
@@ -55,7 +55,7 @@ export async function releaseExpiredHolds(db: AppDatabase): Promise<number> {
             id: `oev-${crypto.randomUUID()}`,
             orderId: order.id,
             status: "expired",
-            note: "مهلت ۲۴ساعته نگهداری موجودی تمام شد. پرداختی ثبت نشده است.",
+            note: "مهلت نگهداری موجودی تمام شد. پرداختی ثبت نشده است.",
             actor: "system",
           });
           await writeAudit(tx, {

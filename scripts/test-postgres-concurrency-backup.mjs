@@ -15,6 +15,7 @@ import { execFile } from "node:child_process";
 import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "../src/server/db/schema.ts";
+import { reserveGuestCheckout } from "../src/server/commerce/guest-checkout-limit.ts";
 import { commitCheckout } from "../src/server/commerce/checkout.ts";
 import { releaseExpiredHolds } from "../src/server/commerce/holds.ts";
 import { paymentReconciliationQueue, recordPaymentReconciliationAlerts } from "../src/server/payments/reconciliation.ts";
@@ -300,6 +301,48 @@ async function main() {
     const otpAlerts = await appPool.query("SELECT count(*)::int AS count FROM audit_logs WHERE action='otp.send_budget_alert'");
     if (otpAlerts.rows[0].count !== 1) throw new Error('Concurrent OTP cap alert was lost or duplicated');
     console.log('[postgres-otp-budget] PASS — independent connections and rotating identities admitted one final reservation; refused requests consumed no budget and one redacted cap alert was recorded');
+    const policyKeys = ['SHAHOO_GUEST_CHECKOUT_MODE', 'SHAHOO_GUEST_HOLD_MINUTES'];
+    const priorPolicy = policyKeys.map((key) => process.env[key]);
+    try {
+      process.env.SHAHOO_GUEST_CHECKOUT_MODE = 'guest';
+      process.env.SHAHOO_GUEST_HOLD_MINUTES = '1';
+      await appPool.query(`
+        INSERT INTO products(id,category_id,slug,sku,name,status) VALUES('ci-scarce-product','ci-cat','ci-scarce','CI-SCARCE','Synthetic scarce product','published');
+        INSERT INTO product_variants(id,product_id,sku,label,price_irr,status) VALUES('ci-scarce-var','ci-scarce-product','CI-SCARCE-V','Synthetic',100000,'active');
+        INSERT INTO inventory(variant_id,on_hand,reserved,low_stock_threshold) VALUES('ci-scarce-var',2,0,0);
+      `);
+      for (let i = 0; i < 3; i++) {
+        await appPool.query("INSERT INTO carts(id) VALUES($1)", [`ci-guest-${i}`]);
+        await appPool.query("INSERT INTO cart_items(id,cart_id,variant_id,quantity) VALUES($1,$2,'ci-scarce-var',1)", [`ci-guest-line-${i}`, `ci-guest-${i}`]);
+        const allowed = await reserveGuestCheckout(appDb, { ip: `203.0.113.${40 + i}`, cartKey: `g:ci-guest-${i}` });
+        if (!allowed.ok) throw new Error('Fresh rotated guest identity was unexpectedly blocked');
+      }
+      const started = Date.now();
+      const guestResults = await Promise.all(Array.from({ length: 3 }, (_, i) => commitCheckout(appDb,
+        { ...common, idempotencyKey: `ci-guest-order-${i}` },
+        { id: `ci-guest-${i}`, customerId: null, buyerKey: `g:ci-guest-${i}` }, null)));
+      if (guestResults.filter((r) => r.ok).length !== 2) throw new Error('Guest scarcity race did not preserve the two-unit limit');
+      const held = await appPool.query("SELECT id,stock_hold_until FROM orders WHERE idempotency_key LIKE 'ci-guest-order-%'");
+      if (held.rowCount !== 2 || held.rows.some((r) => +r.stock_hold_until < started + 60000 || +r.stock_hold_until > Date.now() + 60000)) throw new Error('Configured guest deadline was not persisted');
+      const stock = await appPool.query("SELECT on_hand,reserved FROM inventory WHERE variant_id='ci-scarce-var'");
+      if (stock.rows[0].on_hand !== 2 || stock.rows[0].reserved !== 2) throw new Error('Scarce guest stock inconsistent');
+      process.env.SHAHOO_GUEST_CHECKOUT_MODE = 'login-required';
+      const blocked = await commitCheckout(appDb, { ...common, idempotencyKey: 'ci-guest-blocked' },
+        { id: 'ci-guest-2', customerId: null, buyerKey: 'g:ci-guest-2' }, null);
+      if (blocked.ok) throw new Error('Login-required policy admitted a new guest order');
+      const winner = guestResults.findIndex((r) => r.ok);
+      const replay = await commitCheckout(appDb, { ...common, idempotencyKey: `ci-guest-order-${winner}` },
+        { id: `ci-guest-${winner}`, customerId: null, buyerKey: `g:ci-guest-${winner}` }, null);
+      if (!replay.ok || replay.orderId !== guestResults[winner].orderId) throw new Error('Policy change broke a bound replay');
+      await appPool.query("UPDATE orders SET stock_hold_until=NOW()-INTERVAL '1 second' WHERE id=ANY($1::text[])", [held.rows.map((r) => r.id)]);
+      const released = await Promise.all([releaseExpiredHolds(appDb), releaseExpiredHolds(appDb)]);
+      const releasedStock = await appPool.query("SELECT on_hand,reserved FROM inventory WHERE variant_id='ci-scarce-var'");
+      const releaseLogs = await appPool.query("SELECT count(*)::int AS n FROM inventory_logs WHERE order_id=ANY($1::text[]) AND reason='release_expired'", [held.rows.map((r) => r.id)]);
+      if (released.reduce((a,b) => a+b,0) !== 2 || releasedStock.rows[0].on_hand !== 2 || releasedStock.rows[0].reserved !== 0 || releaseLogs.rows[0].n !== 2) throw new Error('Guest expiry did not release each hold exactly once');
+      console.log('[postgres-guest-policy] PASS — rotated carts/networks can exhaust scarce inventory without oversell; opt-in minute deadlines, login guard, bound replay and concurrent exact-once release verified. Default policy remains unchanged.');
+    } finally {
+      policyKeys.forEach((key, i) => { if (priorPolicy[i] === undefined) delete process.env[key]; else process.env[key] = priorPolicy[i]; });
+    }
     console.log('[postgres-app-order-transition] PASS — concurrent cancellation requests committed one transition, one stock release, one event, one audit and one notice');
     console.log('[postgres-app-payment-capture] PASS — two concurrent verified captures for an expired order recovered stock and committed one payment, one stock decrement, one paid event and one audit');
     console.log('[postgres-app-hold-release] PASS — two concurrent workers released one expired unpaid order exactly once; reserved stock, order event and audit stayed consistent');

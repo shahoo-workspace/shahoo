@@ -31,7 +31,7 @@ import { checkoutIdempotencyKey, isLineSellable } from "../../lib/commerce-integ
 import { checkoutOwnerExpectationMatches, sameCheckoutCart } from "../../lib/checkout-cart-safety.ts";
 import { payPingConfigured } from "../payments/payping.ts";
 import { readLoginIp } from "../auth/request-ip";
-import { reserveGuestCheckout } from "./guest-checkout-limit";
+import { guestCheckoutPolicy, reserveGuestCheckout } from "./guest-checkout-limit";
 import { loadCart, resolveCart, type CartContext } from "./cart";
 import {
   cleanText,
@@ -61,7 +61,9 @@ export async function checkoutContext(): Promise<CheckoutContext> {
   const cart = await resolveCart(db, false);
   const customer = await readCustomer(db);
   if (cart && cart.customerId !== (customer?.id ?? null)) throw new Error("Checkout session changed during context read");
+  const policy = guestCheckoutPolicy();
   return {
+    guestPolicy: policy ? { allowGuest: policy.allowGuest, holdMinutes: policy.holdMs / 60_000 } : null,
     cart: cart ? await loadCart(db, cart.id) : { count: 0, lines: [], subtotalIrr: 0 },
     methods: await listMethods(db),
     paypingEnabled: Boolean(customer) && payPingConfigured(process.env),
@@ -167,7 +169,11 @@ export async function commitCheckout(
     return reopenReceipt(db, existing.id, existing.publicCode);
   }
 
+  // Snapshot policy once. Replays above retain their original hold and access checks.
+  const guestPolicy = customer ? null : guestCheckoutPolicy();
   if (!customer) {
+    if (!guestPolicy) return { ok: false, message: "ثبت سفارش مهمان موقتاً در دسترس نیست." };
+    if (!guestPolicy.allowGuest) return { ok: false, message: "برای ثبت سفارش ابتدا وارد حساب شوید." };
     const rate = await reserveGuestCheckout(db, { ip: readLoginIp(), cartKey: cart.buyerKey });
     if (!rate.ok) return { ok: false, message: `تعداد ثبت سفارش از این مرورگر یا شبکه زیاد است. ${rate.retryAfterSec} ثانیه دیگر تلاش کنید.` };
   }
@@ -175,7 +181,7 @@ export async function commitCheckout(
   try {
     const receiptToken = newSessionToken();
     const created = await db.transaction(async (tx) => {
-      const order = await insertOrder(tx, input, address, couponCode, cart, addressId, idempotencyKey, hashSessionToken(receiptToken));
+      const order = await insertOrder(tx, input, address, couponCode, cart, addressId, idempotencyKey, hashSessionToken(receiptToken), guestPolicy?.holdMs);
       await writeAudit(tx, {
         actorType: customer ? "customer" : "anonymous",
         actorId: customer?.id ?? null,
@@ -233,6 +239,7 @@ async function insertOrder(
   addressId: string | null,
   idempotencyKey: string,
   accessTokenHash: string,
+  guestHoldMs?: number,
 ): Promise<{ id: string; publicCode: string; totalIrr: number }> {
   const locked = await tx.select({ id: carts.id, customerId: carts.customerId }).from(carts).where(eq(carts.id, cart.id)).for("update");
   if (locked.length === 0) throw input.cartExpectation ? new CheckoutError(CART_CHANGED, "cart_changed") : new CheckoutError("سبد پیدا نشد.");
@@ -364,7 +371,7 @@ async function insertOrder(
     idempotencyKey,
     buyerKey: cart.buyerKey,
     accessTokenHash,
-    stockHoldUntil: new Date(holdUntil(now)),
+    stockHoldUntil: new Date(guestHoldMs === undefined ? holdUntil(now) : now + guestHoldMs),
     paymentStatus: "unpaid",
     stockState: "held",
     addressId,

@@ -112,6 +112,14 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
         Unregister-ScheduledTask -TaskName $probeTask -Confirm:$false -ErrorAction SilentlyContinue
         Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue
     }
+    # Verify optional guest policy survives the real Windows runtime projection.
+    $guestPolicyEnv = Join-Path $root "guest-policy.env"
+    try {
+        @("SHAHOO_GUEST_CHECKOUT_MODE=login-required", "SHAHOO_GUEST_HOLD_MINUTES=15", "UNRELATED_SETTING=excluded") | Set-Content -Encoding ascii $guestPolicyEnv
+        $guestPolicy = Read-ShahooRuntimeEnv $guestPolicyEnv
+        if ($guestPolicy.Count -ne 2 -or $guestPolicy.SHAHOO_GUEST_CHECKOUT_MODE -ne "login-required" -or $guestPolicy.SHAHOO_GUEST_HOLD_MINUTES -ne "15") { throw "Windows runtime dropped guest policy settings." }
+        if ($guestPolicy.ContainsKey("UNRELATED_SETTING")) { throw "Windows runtime accepted an unrelated configuration key." }
+    } finally { Remove-Item -LiteralPath $guestPolicyEnv -Force -ErrorAction SilentlyContinue }
     $config = Read-ShahooRuntimeEnv ".env"
     if ($config.ContainsKey("RESTORE_DATABASE_URL") -or $config.ContainsKey("APP_DB_PASSWORD") -or $config.ContainsKey("MIGRATION_DB_USER") -or !$config.DATABASE_URL) { throw "Invalid runtime secret scope" }
     & "$PSScriptRoot\bootstrap-db.ps1" -Force
@@ -180,6 +188,7 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
     Invoke-ShahooTestTask "SHAHOO_Daily_Database_Backup"
     Invoke-ShahooTestTask "SHAHOO_Daily_Media_Backup"
     Test-ShahooMonitorTask
+    Test-ShahooWorkerHeartbeatAlerts
     Test-ShahooTaskAccess
     & "$PSScriptRoot\backup-media.ps1" -BackupDir $backup
     $empty = Get-ChildItem "$backup\*.zip" | Select-Object -First 1

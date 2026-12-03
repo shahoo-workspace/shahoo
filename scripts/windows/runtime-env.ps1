@@ -90,6 +90,8 @@ function Read-ShahooRuntimeEnv([string]$Path) {
         "APP_URL",
         "APP_DOMAIN",
         "SHAHOO_TRUST_PROXY",
+        "SHAHOO_GUEST_CHECKOUT_MODE",
+        "SHAHOO_GUEST_HOLD_MINUTES",
         "SHAHOO_ADMIN_EMAIL",
         "SHAHOO_ADMIN_PASSWORD_HASH",
         "SHAHOO_ADMIN_NAME",
