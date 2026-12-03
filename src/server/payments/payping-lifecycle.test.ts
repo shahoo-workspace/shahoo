@@ -1,4 +1,11 @@
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { Readable } from "node:stream";
+import { requestHandler } from "@tanstack/react-start/server";
+import { Route } from "../../routes/api.payment.payping.callback.ts";
+import { loadOrder } from "../commerce/orders.ts";
+import { hashSessionToken } from "../auth/crypto.ts";
+import { CUSTOMER_COOKIE } from "../auth/cookies.ts";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,7 +14,7 @@ import { eq } from "drizzle-orm";
 import { getPglite } from "../../lib/db.ts";
 import { getDb } from "../db/client.ts";
 import { ensureSeed } from "../db/seed.ts";
-import { customers, auditLogs, orders, paymentAttempts, payments, paymentLogs } from "../db/schema.ts";
+import { customerSessions, customers, auditLogs, orders, paymentAttempts, payments, paymentLogs } from "../db/schema.ts";
 import { handlePayPingCallback, retryPayPingVerificationAttempt, initiatePayPingPaymentForCustomer } from "./payping-lifecycle.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
@@ -431,4 +438,123 @@ test("expired redirect and cross-order key reuse never call provider again", asy
     await assert.rejects(() => initiatePayPingPaymentForCustomer(db, f.customerId, f.id, f.key), /payment_reconciliation_required/);
     assert.equal(calls(), 1);
   });
+});
+
+
+test("registered callback POST over loopback HTTP negotiates safe return without granting order access", async (t) => {
+  const handlers = Route.options.server?.handlers;
+  assert.ok(handlers && typeof handlers === "object");
+  const registered = handlers.POST;
+  assert.ok(typeof registered === "function");
+  assert.deepEqual(Object.keys(handlers), ["POST"]);
+  const networkFetch = globalThis.fetch;
+  const ownerId = "http-callback-owner";
+  const ownerToken = "synthetic-http-callback-session-only";
+  await db.insert(customers).values({ id: ownerId, fullName: "Synthetic HTTP owner", mobile: "09121110000" });
+  await db.insert(customerSessions).values({ id: "http-callback-session", customerId: ownerId, tokenHash: hashSessionToken(ownerToken), expiresAt: new Date(Date.now() + 60_000) });
+  const fixtures = new Map<string, { clientRefId: string; mode: "ok" | "pending" }>();
+  let providerCalls = 0;
+  globalThis.fetch = (async (url, init) => {
+    assert.equal(String(url), "https://api.payping.ir/v3/pay/verify");
+    providerCalls += 1;
+    const body = JSON.parse(String(init?.body));
+    const fixture = fixtures.get(body.paymentCode); assert.ok(fixture);
+    if (fixture.mode === "pending") return new Response("synthetic outage", { status: 502 });
+    return Response.json({ amount: 100, paymentRefId: body.paymentRefId, clientRefId: fixture.clientRefId, code: body.paymentCode });
+  }) as typeof fetch;
+  const followedMethods: string[] = [];
+  const server = createServer(async (req, res) => {
+    try {
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(req.headers)) if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(", ") : value);
+      const method = req.method ?? "GET";
+      const web = new Request(`http://127.0.0.1${req.url}`, { method, headers,
+        ...(!["GET", "HEAD"].includes(method) ? { body: Readable.toWeb(req) as ReadableStream<Uint8Array>, duplex: "half" } : {}),
+      });
+      let response: Response;
+      if (new URL(web.url).pathname === "/api/payment/payping/callback") {
+        // Invoke the actual registered POST handler; this minimal transport's
+        // unsupported-method dispatch is not a full framework-router assertion.
+        response = method === "POST" ? await registered({ request: web } as Parameters<typeof registered>[0]) as Response : await handlePayPingCallback(web);
+      } else {
+        followedMethods.push(method);
+        response = await requestHandler(async () => {
+          const order = await loadOrder(new URL(web.url).pathname.split("/").at(-1)!);
+          return Response.json(order ? { publicCode: order.publicCode, isPaid: order.isPaid } : { denied: true }, { status: order ? 200 : 403 });
+        })(web, {});
+      }
+      res.writeHead(response.status, Object.fromEntries(response.headers));
+      res.end(Buffer.from(await response.arrayBuffer()));
+    } catch { res.writeHead(500); res.end("synthetic adapter failure"); }
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address(); assert.ok(address && typeof address !== "string");
+  const origin = `http://127.0.0.1:${address.port}`;
+  async function fixture(mode: "ok" | "pending" = "ok") {
+    const row = await attempt("redirect_pending", `http-${sequence + 1}`);
+    const publicCode = `SH-20261202-B${String(sequence).padStart(3, "0")}`;
+    await db.update(orders).set({ publicCode, customerId: ownerId }).where(eq(orders.id, row.orderId));
+    fixtures.set(row.paymentCode, { clientRefId: row.clientRefId, mode });
+    return { ...row, publicCode, paymentRefId: 1000 + sequence };
+  }
+  const form = (f: { clientRefId: string; paymentCode: string; paymentRefId: number }, status = 1, amount = 100) => new URLSearchParams({ status: String(status), errorCode: status ? "" : "cancelled", data: JSON.stringify({ clientRefId: f.clientRefId, paymentCode: f.paymentCode, paymentRefId: f.paymentRefId, amount, gatewayAmount: 120, returnTo: "https://invalid.example/steal" }) });
+  const post = (body: BodyInit, accept = "text/html", extra: Record<string, string> = {}) => networkFetch(`${origin}/api/payment/payping/callback?returnTo=https://invalid.example/steal`, { method: "POST", body, headers: { accept, ...extra }, redirect: "manual" });
+  try {
+    await t.test("HTML verified success returns only a bound relative 303; duplicate settles once", async () => {
+      const f = await fixture(); const beforeCalls = providerCalls;
+      const response = await post(form(f), "text/html, application/json;q=0.5", { "x-forwarded-host": "invalid.example", origin: "https://invalid.example" });
+      assert.equal(response.status, 303); assert.equal(response.headers.get("location"), `/order/${f.publicCode}`);
+      assert.equal(response.headers.get("cache-control"), "no-store"); assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+      assert.equal(response.headers.get("vary"), "Accept"); assert.equal(response.headers.get("set-cookie"), null);
+      assert.equal(await response.text(), "");
+      assert.equal((await post(form(f))).status, 303); assert.equal(providerCalls - beforeCalls, 1);
+      assert.equal((await db.select().from(payments).where(eq(payments.orderId, f.orderId))).length, 1);
+      const unauthorized = await networkFetch(`${origin}${response.headers.get("location")}`);
+      assert.equal(unauthorized.status, 403, "redirect must not mint receipt/session access");
+      const followed = await networkFetch(`${origin}/api/payment/payping/callback`, { method: "POST", body: form(f), headers: { accept: "text/html", cookie: `${CUSTOMER_COOKIE}=${ownerToken}` } });
+      assert.equal(followed.status, 200); assert.deepEqual(await followed.json(), { publicCode: f.publicCode, isPaid: true });
+      assert.equal(followedMethods.at(-1), "GET", "303 follows with GET, never replays callback POST");
+    });
+    await t.test("API preferences/default/wildcard/ties retain JSON status and no Location", async () => {
+      const f = await fixture();
+      for (const accept of ["application/json", "*/*", "", "text/html;q=0", "text/html;q=0.5, application/json;q=1", "text/html,application/json", "text/html;q=bad"]) {
+        const response = await post(form(f), accept);
+        assert.equal(response.status, 200); assert.equal(response.headers.get("location"), null);
+        assert.match(response.headers.get("content-type")!, /application\/json/); assert.equal((await response.json()).ok, true);
+      }
+    });
+    await t.test("reported cancellation redirects without declaring failure/payment or making a provider call", async () => {
+      const f = await fixture(); const beforeCalls = providerCalls;
+      assert.equal((await post(form(f, 0))).status, 303);
+      const [row] = await db.select().from(paymentAttempts).where(eq(paymentAttempts.id, f.attemptId));
+      assert.equal(row.state, "provider_outcome_unknown"); assert.equal(row.reconciliationRequired, true); assert.equal(providerCalls, beforeCalls);
+      const page = await networkFetch(`${origin}/order/${f.publicCode}`, { headers: { cookie: `${CUSTOMER_COOKIE}=${ownerToken}` } });
+      assert.equal((await page.json()).isPaid, false);
+    });
+    await t.test("ambiguous verification gives HTML redirect or API 202 while preserving unknown evidence", async () => {
+      const f = await fixture("pending");
+      assert.equal((await post(form(f))).status, 303);
+      const api = await post(form(f), "application/json"); assert.equal(api.status, 202); assert.equal(api.headers.get("location"), null);
+      const [row] = await db.select().from(paymentAttempts).where(eq(paymentAttempts.id, f.attemptId));
+      assert.equal(row.state, "provider_outcome_unknown"); assert.equal(row.verificationPaymentRefId, f.paymentRefId); assert.equal(row.reconciliationRequired, true);
+    });
+    await t.test("malformed/mismatched/unsupported/oversized requests never redirect or call provider", async () => {
+      const f = await fixture(); const beforeCalls = providerCalls;
+      const bad = await post(new URLSearchParams({ status: "1", data: "{" })); assert.equal(bad.status, 400);
+      const mismatch = await post(form(f, 1, 101)); assert.equal(mismatch.status, 400);
+      const unknown = await post(form({ ...f, paymentCode: "unmatched" })); assert.equal(unknown.status, 400);
+      const plain = await post("not a supported callback"); assert.equal(plain.status, 415);
+      const oversized = await post(new URLSearchParams({ data: "x".repeat(32 * 1024 + 1) })); assert.equal(oversized.status, 415);
+      const invalidStatus = await post(new URLSearchParams({ status: "99", clientRefId: f.clientRefId, paymentCode: f.paymentCode })); assert.equal(invalidStatus.status, 400);
+      const missingRef = await post(new URLSearchParams({ status: "1", clientRefId: f.clientRefId, paymentCode: f.paymentCode, amount: "100" })); assert.equal(missingRef.status, 400);
+      const missingError = await post(new URLSearchParams({ status: "0", clientRefId: f.clientRefId, paymentCode: f.paymentCode })); assert.equal(missingError.status, 400);
+      const get = await networkFetch(`${origin}/api/payment/payping/callback`); assert.equal(get.status, 405); assert.equal(get.headers.get("allow"), "POST");
+      for (const response of [bad, mismatch, unknown, plain, oversized, invalidStatus, missingRef, missingError, get]) { assert.equal(response.headers.get("location"), null); assert.equal(response.headers.get("cache-control"), "no-store"); }
+      assert.equal(providerCalls, beforeCalls);
+    });
+  } finally {
+    globalThis.fetch = networkFetch;
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
