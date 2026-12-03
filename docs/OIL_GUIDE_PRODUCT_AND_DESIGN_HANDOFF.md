@@ -1,11 +1,13 @@
 # SHAHOO Oil Guide — Product, Recommendation & Design Handoff
 
-**Purpose:** This document is the authoritative handoff for the next AI agent that will redesign and continue the Oil Guide. It records the current implementation as a preserved baseline, the product owner's clarified expectations, the encyclopedia/data constraints, and the acceptance criteria.  
+**Purpose:** Preserve the Oil Guide product requirements, merged implementation, source-data constraints, verification evidence and next integration steps.\
 **Repository:** `shahoo-workspace/shahoo`  
-**Current implementation branch:** `feat/oil-guide-taxonomy-discovery`  
-**Related PR:** [#45 — database-driven taxonomy discovery](https://github.com/shahoo-workspace/shahoo/pull/45)  
+**Current implementation:** `main`; taxonomy and guided questionnaire/ranking are merged (verify live state before acting).\
+**Merged implementation PRs:** [#45 — taxonomy discovery](https://github.com/shahoo-workspace/shahoo/pull/45) · [#46 — guided recommendations](https://github.com/shahoo-workspace/shahoo/pull/46)\
 **Related Issue:** [#37 — Oil Encyclopedia integration](https://github.com/shahoo-workspace/shahoo/issues/37)  
 **Source database:** SHAHOO Oil Encyclopedia v3.2 (41 canonical oils)
+
+> **Reading boundary — 2026-12-03:** Sections 1–10 preserve the original requirements and pre-implementation handoff, including historical future-tense instructions. Section 11 records the merged guided implementation; section 12 records the current reducer/import checkpoint. Do not treat the original redesign instructions or dated operational snapshot as evidence that the questionnaire remains unimplemented or that a live database was just verified.
 
 ---
 
@@ -369,3 +371,18 @@ WHERE oil_id = '<canonical oil ID>'
 ```
 
 For a caution decision, an approved customer-facing safety warning must also exist; otherwise the candidate view keeps that oil ineligible. The `public_problem_oils` signoff is an independent source gate and is not changed by this statement. The detailed `public_oil_profiles` publication workflow also remains independent. None of these statements was run as part of PR #46.
+
+
+## 12. Duplicate candidate safety checkpoint — 2026-12-03
+
+Existing [Issue #37](https://github.com/shahoo-workspace/shahoo/issues/37) continues on `codex/issue37-failclosed-candidates` from main `c98180b8f14c699640c4926c4a0a6d64c0205555`. The questionnaire and ranking described in section 11 already merged; do not rebuild them. Historical operational observations above retain their original evidence/date and are not a fresh database/provider inspection.
+
+The exported candidate reducer supports repeated mapping rows. Synthetic reproduction showed that an eligible duplicate could promote an ineligible row's concerns, and eligible/needs-review row order changed recommendation output. A caution row without a warning could also borrow another row's warning during union. The current SQL candidate view groups relationships into one row per canonical oil; these reducer regressions do not establish that a live customer saw unapproved content.
+
+Every row for a duplicate canonical ID must now explicitly permit recommendation and pass its own safety gate. False/missing eligibility, unknown/pending/excluded safety, or a caution row without its own warning vetoes the oil. Excluded safety takes precedence; otherwise unrecognized/blocked duplicate safety becomes needs_review before caution/eligible decisions. Reversing row order cannot restore eligibility. All canonical IDs remain in the pool, reviewed mapping unions remain supported, and product availability stays outside scoring. No new approval, taxonomy, score weight, medical claim or customer-result padding is introduced.
+
+EXECUTED — PASS: `node --test --test-reporter=tap scripts/oil-guide-recommendations.test.mjs scripts/oil-encyclopedia-import.test.mjs scripts/oil-guide-taxonomy.test.mjs` — 20 passed, zero failed/skipped. Before the fix, the three new regression cases failed while seven existing engine cases passed. Tests cover both duplicate orders, false/null/missing eligibility, pending/unknown/excluded/missing safety, missing caution warning and the valid reviewed-caution case; existing 41-oil/commerce independence remains covered. Full/static/exact-head results belong in the master report, memory W-015 and #37.
+
+READ ONLY verification at 2026-12-03 09:11–09:12 UTC: Neon Staging project morning-voice-81212343, branch oil-encyclopedia-v32-integration (br-raspy-river-b9kyn1t1), database shahoo. A read-only transaction with a five-second statement deadline found no oil_encyclopedia schema, 19 migration-ledger entries through0020_oil_product_links.sql, zero oil_product_links rows and a shahoo_oil_encyclopedia_reader role with LOGIN/superuser/createdb/createrole all false. This establishes that branch's current metadata only; it does not inspect customer data, credential values, Vercel flags, Production or another branch. No database write occurred.
+
+The complete v3.2 source package is absent from the selected workspace; the Issue contains no retrievable source-package attachment link. Actual source import, least-privilege reader/grants, source-backed human review/publication/mappings and hosted acceptance remain pending. Do not synthesize source dossiers, bulk-approve rows, create a reader credential without the source/import verification, or enable the live feature to turn a local test into acceptance. No live database write, source import, feature flag, credential, service or Production operation occurred in this checkpoint.

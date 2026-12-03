@@ -141,3 +141,53 @@ test("a texture or shared area cannot substitute for the selected category or co
     }), []);
   }
 });
+
+
+test("an ineligible duplicate cannot promote unreviewed concerns regardless of row order", () => {
+  const approved = fixtureOils(3);
+  for (const eligibility of [false, null, undefined]) {
+    const pending = approved.map((row) => ({ ...row, recommendation_eligible: eligibility, concern_ids: ["unreviewed"] }));
+    for (const rows of [[...approved, ...pending], [...pending, ...approved]]) {
+      const pool = buildRecommendationCandidatePool(rows);
+      assert.equal(pool.length, 3, "canonical identities must remain available");
+      assert.ok(pool.every((row) => row.recommendationEligible === false));
+      for (const concern of ["unreviewed", "concern-hair"]) {
+        assert.deepEqual(rankOilRecommendations(pool, {
+          categoryIds: ["category-hair"], concernIds: [concern],
+        }), []);
+      }
+    }
+  }
+});
+
+test("unknown or blocked duplicate safety vetoes an eligible row in either order", () => {
+  const approved = fixtureOils(3);
+  for (const decision of ["needs_review", "pending", "excluded", "unknown", null, undefined]) {
+    const blocked = approved.map((row) => ({ ...row, safety_decision: decision }));
+    const first = buildRecommendationCandidatePool([...approved, ...blocked]);
+    const reversed = buildRecommendationCandidatePool([...blocked, ...approved]);
+    assert.deepEqual(first, reversed, "safety reduction must not depend on row order");
+    assert.ok(first.every((row) => row.recommendationEligible === false));
+    assert.deepEqual(rankOilRecommendations(first, {
+      categoryIds: ["category-hair"], concernIds: ["concern-hair"],
+    }), []);
+  }
+});
+
+test("a caution duplicate needs its own warning and cannot borrow another row's warning", () => {
+  const approved = fixtureOils(3).map((row) => ({ ...row, safety_warnings: ["Synthetic reviewed warning"] }));
+  const caution = approved.map((row) => ({ ...row, safety_decision: "eligible_with_caution", safety_warnings: [] }));
+  for (const rows of [[...approved, ...caution], [...caution, ...approved]]) {
+    assert.deepEqual(rankOilRecommendations(buildRecommendationCandidatePool(rows), {
+      categoryIds: ["category-hair"], concernIds: ["concern-hair"],
+    }), []);
+  }
+  const reviewedCaution = caution.map((row) => ({ ...row, safety_warnings: ["Synthetic caution warning"] }));
+  for (const rows of [[...approved, ...reviewedCaution], [...reviewedCaution, ...approved]]) {
+    const results = rankOilRecommendations(buildRecommendationCandidatePool(rows), {
+      categoryIds: ["category-hair"], concernIds: ["concern-hair"],
+    });
+    assert.equal(results.length, 3);
+    assert.ok(results.every((row) => row.safetyDecision === "eligible_with_caution" && row.safetyWarnings.includes("Synthetic caution warning")));
+  }
+});

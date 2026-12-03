@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Canonical candidate safety checkpoint — 2026-12-03 (W-015)
+
+A-ORIGIN-73 continues O-OWNER's existing #37 from main c98180b8f14c699640c4926c4a0a6d64c0205555 on codex/issue37-failclosed-candidates. #87 merged with equal tested tree after all exact-head checks; merged-main CI47068386425/CodeQL47068385315 passed. [#30 final evidence](https://github.com/shahoo-workspace/shahoo/issues/30#issuecomment-7372728055) records630 local passes/zero failures/three explained skips and native Windows evidence; #30/#18/#28 remain open for external criteria. Older pending snapshots below are historical.
+
+Questionnaire/ranking already merged in #45/#46. Candidate reducer now vetoes contradictory duplicate eligibility/unknown safety/missing caution warnings while preserving canonical identities, legitimate reviewed unions and commerce independence. Twenty focused synthetic engine/importer/taxonomy tests passed after three regression failures before the fix. Current SQL view is unique per oil, so this is not proof of live unapproved-content exposure. See [contract and actual import boundary](docs/OIL_GUIDE_PRODUCT_AND_DESIGN_HANDOFF.md#12-duplicate-candidate-safety-checkpoint--2026-12-03). Final full local runner633 passed/zero failed/three explained skips; typecheck/build/lint and focused documentation checks passed. Exact-head CI/publication follow in W-015/#37. Complete v3.2 source package is absent locally; no invented approvals, live import/flag/credential/service operation. #37 stays open for source import, reader/grants, human signoff/mappings and hosted acceptance. Existing permissions persist; do not repeat already executed external/scanner tests or create status-only PRs.
+
 ## OTP adapter and reservation checkpoint — 2026-12-03 (W-014)
 
 A-ORIGIN-73 continues O-OWNER's existing #30/#18 work from main99b933416ce4a4d9b80504a6426c79a79405ee03 on codex/issue30-sms-reservation-budget. #86 merged with equal tested tree after all exact-head checks; merged-main CI47062836258/CodeQL47062834969 passed. [Source/hosted evidence](https://github.com/shahoo-workspace/shahoo/issues/35#issuecomment-7371760787) supersedes older pending snapshots. #35 stays open for edge/distributed/monitoring/capacity criteria; no new WAF/plan/project setting.
