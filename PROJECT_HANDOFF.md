@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Error-log privacy checkpoint — 2026-12-03 (W-016)
+
+A-ORIGIN-73 continues O-OWNER's existing #35 from main e1e3d0b6e6f28c701d78c9493e1c3cc424145940 on codex/issue35-safe-error-logs. #88 merged with equal tested tree after all exact-head checks; merged-main CI47076149122/CodeQL47076147859 passed. [#37 final evidence](https://github.com/shahoo-workspace/shahoo/issues/37#issuecomment-7373529246) preserves633 local passes/zero failures/three explained skips. #37 remains open for its missing source/import/human approvals/reader/hosted criteria; do not rebuild completed questionnaire/ranking or replay old tests merely for onboarding.
+
+Two raw catalog/Torob error-log arguments are removed while retaining fixed events/local references and existing success/domain-failure/HTTP/cache contracts. Four focused runtime tests passed after two privacy regression failures; final full runner637 passed/zero failed/three explained skips, typecheck/build/lint and targeted documentation checks passed. Publication/exact-head CI follows in W-016/#35. See [specific privacy and operator boundary](docs/SECURITY_HARDENING.md#fixed-error-diagnostics--issue-35-2026-12-03). This is not historical log cleanup or proof of platform-wide redaction. No dependency/schema/provider/secret/live service write. Browser fallback again failed before tab inspection after environment resume; no WAF staged/published and no repeated permission question. #35 stays open for actual edge/capacity/distributed/monitoring acceptance; publish one coherent verified batch without status-only PRs.
+
 ## Canonical candidate safety checkpoint — 2026-12-03 (W-015)
 
 A-ORIGIN-73 continues O-OWNER's existing #37 from main c98180b8f14c699640c4926c4a0a6d64c0205555 on codex/issue37-failclosed-candidates. #87 merged with equal tested tree after all exact-head checks; merged-main CI47068386425/CodeQL47068385315 passed. [#30 final evidence](https://github.com/shahoo-workspace/shahoo/issues/30#issuecomment-7372728055) records630 local passes/zero failures/three explained skips and native Windows evidence; #30/#18/#28 remain open for external criteria. Older pending snapshots below are historical.

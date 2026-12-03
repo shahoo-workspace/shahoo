@@ -96,7 +96,7 @@ Primary references: [Node literal validation](https://nodejs.org/api/net.html#ne
 
 ## ۵. پاک‌سازی داده‌ها و جلوگیری از نشت اطلاعات (Data Privacy & Masking)
 
-* **پنهان‌سازی اطلاعات حساس:** هیچ رمز عبور، متن OTP، شناسه امنیتی یا اطلاعات کارت در لاگ‌های سیستمی ذخیره نمی‌شود.
+* **پنهان‌سازی اطلاعات حساس (الزام):** رمز عبور، متن OTP، اطلاعات اتصال، دادهٔ مشتری و payload خصوصی نباید در لاگ ثبت شوند. اصلاح مسیرهای مشخص در بخش «Fixed error diagnostics» مستند شده است؛ این الزام، گواهی بررسی همهٔ لاگ‌های محیط یا نبود افشای تاریخی نیست.
 * **ثبت رد ممیزی (Audit Logging):** تمام تغییرات قیمتی، موجودی، ویرایش محتوای CMS، تایید فاکتور و نقش‌های کاربری در جدول غیرقابل ویرایش `audit_logs` ثبت می‌شوند.
 
 
@@ -212,3 +212,16 @@ Reviewed 2026-12-02 for #32/#78. The official [OWASP source](https://github.com/
 Operator-controlled transition (not performed by the agent): first deploy/test the dual-format reader in an approved environment. Use the existing offline generator's --stdin option with the owner's approved private input mechanism, rather than a real password in argv/history; its hash output is also secret. Do not copy passwords/hashes to Issues, memory, screenshots or logs. Existing argv invocation remains compatible, input bounds match the 10–200 character admin API. Apply any actual bootstrap/rotation only through the owner's separate protected procedure; existing rotate/recover flags remain explicit and disabled accounts are not implicitly revived. Verify login/roles/session and record only safe format/count/check evidence. No bulk migration or secret/configuration change is part of this source batch.
 
 **Rollback boundary:** a pre-versioned binary cannot verify s3. Before any new-format credential is stored, retain and validate a reader-compatible rollback artifact; do not blindly revert to the pre-s3 release, strip format tags, reinterpret costs or restore an older credential snapshot. Coordinate any credential recovery separately with the owner. Supporting legacy reads is not proof that all old live hashes are migrated. Target VPS/Production rollout, timing under real load and actual operator credential placement remain unverified.
+
+
+## Fixed error diagnostics — Issue #35, 2026-12-03
+
+Existing [#35](https://github.com/shahoo-workspace/shahoo/issues/35) log-redaction scope continues from main e1e3d0b6e6f28c701d78c9493e1c3cc424145940 on codex/issue35-safe-error-logs. The catalog mutation and Torob feed catches explicitly passed raw exceptions to console.error. Driver errors may contain SQL parameters, messages, causes or connection details even when the response is generic; this source finding does not prove a real value was exposed.
+
+Both boundaries now log a fixed event plus a locally generated correlation reference only, without inspecting/serializing the rejection. Catalog success and expected domain failures pass through unchanged; technical failure retains the existing Persian response/reference. Torob success retains JSON and public600-second/s-maxage1800 cache policy; failure retains503/no-store/feed_unavailable and its UUID. The existing feed query/generator is unchanged; the actual registered route shares the tested HTTP handler. This is not a global logger replacement, historical log scrub or proof that platform/framework/provider logs cannot contain private data.
+
+EXECUTED — FAIL before correction: two privacy regressions failed/two success-path cases passed with the moved original boundaries. EXECUTED — PASS after correction: `node --experimental-transform-types --import ./scripts/ts-alias-register.mjs --test --test-reporter=tap src/server/catalog/mutation.test.ts src/server/seo/torob-feed.test.ts` — four passed/zero failed/skipped. Synthetic Error/cause, string, object/query/parameter and null/undefined rejections verify both response/log correlation and absence of raw payload arguments. Catalog's normal application-mode strip-types check also passed two cases. Both new files are registered in the prescribed runner; full/static/exact-head results belong in memory W-016/master/#35. No real credential or customer value was used or inspected.
+
+Operators can search the fixed event/reference; reproduce detailed failures with synthetic isolated fixtures rather than re-enabling raw Production diagnostics. This change cannot erase old logs or establish retention, access control, delivered alerts, provider/VPS monitoring or incident impact; those need separate authorized evidence. No schema, provider, secret, live logging service/setting or Production operation occurred.
+
+The Vercel browser fallback was retried after environment resume and again failed before any tab inspection (gaas-browser sandbox startup restriction). No firewall draft, publish, bypass, attack mode, mitigation, plan, DNS or project setting changed. Existing owner authorization persists; the missing activation-capable execution path and staged edge/legitimate-traffic/capacity acceptance remain open. Do not equate this local logging correction with WAF activation or comprehensive protection.

@@ -102,3 +102,31 @@ export async function generateTorobProductFeed(): Promise<TorobFeedResponse> {
 
   return { count: items.length, products: items };
 }
+
+/** The route and focused tests share this HTTP boundary; feed generation stays unchanged. */
+export function createTorobFeedHandler(generate: () => Promise<TorobFeedResponse> = generateTorobProductFeed) {
+  return async () => {
+    try {
+      const feed = await generate();
+      return new Response(JSON.stringify(feed), {
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "public, max-age=600, s-maxage=1800",
+        },
+      });
+    } catch {
+      const correlationId = crypto.randomUUID();
+      // Fixed event/reference only: never emit driver messages, causes or query parameters.
+      console.error(`[torob-feed:${correlationId}] feed generation failed`);
+      return new Response(JSON.stringify({ error: "feed_unavailable", correlationId }), {
+        status: 503,
+        headers: {
+          "content-type": "application/json; charset=utf-8",
+          "cache-control": "no-store",
+        },
+      });
+    }
+  };
+}
+
+export const handleTorobProductFeed = createTorobFeedHandler();

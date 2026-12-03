@@ -1,3 +1,4 @@
+import { runCatalogMutation } from "./mutation";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import type { AdminCatalog, CatalogResult } from "@/lib/catalog-types";
@@ -74,16 +75,6 @@ function parseAdminInput<T>(schema: z.ZodType<T>, input: unknown, labels: Record
       ? "طول مقدار واردشده بیش از حد مجاز است."
       : "مقدار واردشده معتبر نیست؛ قالب آن را بررسی کنید.";
   throw new Error(`${field}: ${guidance}`);
-}
-
-async function runCatalogMutation(operation: () => Promise<CatalogResult>): Promise<CatalogResult> {
-  try {
-    return await operation();
-  } catch (error) {
-    const reference = crypto.randomUUID().slice(0, 8);
-    console.error(`[admin.catalog:${reference}] mutation failed`, error);
-    return { ok: false, message: `ذخیره انجام نشد؛ خطای فنی ثبت شد. کد پیگیری: ${reference}` };
-  }
 }
 
 export const saveCategoryFn = createServerFn({ method: "POST" })
