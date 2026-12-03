@@ -22,6 +22,7 @@ async function collect(dir) {
 }
 
 const applicationTests = [
+  "src/server/payments/payping-cancel.test.ts",
   "src/server/auth/sms-budget.test.ts",
   "src/server/health.test.ts", "src/server/catalog/mutation.test.ts",
   "src/lib/app-data/app-data.test.ts", "src/lib/app-data/readiness-schedule.test.ts", "src/lib/invoice-export.test.ts",
@@ -49,6 +50,7 @@ const migrationTests = [
   "src/server/commerce/correction.test.ts", "src/server/auth/admin-bootstrap.test.ts", "src/server/auth/customer-otp.test.ts",
   "src/server/account/addresses.test.ts", "src/server/account/account.test.ts", "src/server/catalog/admin.test.ts",
   "src/server/admin/desk.test.ts", "src/server/cms/content.test.ts", "src/server/storefront/quote-cart-rules.test.ts",
+  "src/server/payments/cancellation.test.ts",
   "src/server/payments/payping-lifecycle.test.ts",
   "scripts/test-remediation-comprehensive.mjs", "scripts/test-remediation-master.mjs",
 ];

@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import type { OrderView } from "@/lib/commerce-types";
 import { formatTomanFromIrr, toPersianNum } from "@/lib/format";
 import { cancelUnpaidOrderFn } from "@/server/offers/api";
-import { initiatePayPingPaymentFn, retryPayPingSettlementForAdminFn, retryPayPingVerificationForAdminFn } from "@/server/payments/api";
+import { cancelUnusedPayPingForCustomerFn, cancelUnusedPayPingForAdminFn, initiatePayPingPaymentFn, retryPayPingSettlementForAdminFn, retryPayPingVerificationForAdminFn } from "@/server/payments/api";
 import { buttonGhost, buttonPrimary, pageKicker, pageTitle, panelClass } from "./ui";
 import { useGuardedAction } from "./use-guarded-action";
 import { OrderActions } from "./order-actions";
@@ -164,6 +164,12 @@ function CustomerPayment({ payment }: { payment: NonNullable<OrderView["customer
         onOk: (intent) => window.location.assign(intent.redirectUrl),
       })}>{pending ? "در حال بررسی" : payment.mode === "resume" ? "ادامهٔ پرداخت قبلی" : "پرداخت آنلاین سفارش"}</button>
     </>}
+    {payment.canCancel ? <button type="button" className={`mt-3 ${buttonGhost}`} disabled={pending} onClick={() => void run(
+      () => cancelUnusedPayPingForCustomerFn({ data: { orderId: payment.orderId } }), {
+        failure: "ابطال تأیید نشد؛ برای جلوگیری از پرداخت تکراری، نتیجهٔ تلاش قبلی باید بررسی شود.",
+        onOk: () => window.location.reload(),
+      },
+    )}>ابطال تلاش استفاده‌نشده</button> : null}
     {message ? <p role="alert" className="mt-3 text-sm">{message.text}</p> : null}
   </section>;
 }
@@ -172,11 +178,15 @@ function CustomerPayment({ payment }: { payment: NonNullable<OrderView["customer
 function PaymentRecovery({ attempts }: { attempts: NonNullable<OrderView["paymentRecovery"]> }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  async function run(id: string, action: "verify" | "settle") {
+  async function run(id: string, action: "verify" | "settle" | "cancel") {
     setBusy(`${id}:${action}`);
     setMessage("");
     try {
       if (action === "verify") await retryPayPingVerificationForAdminFn({ data: { attemptId: id } });
+      else if (action === "cancel") {
+        const result = await cancelUnusedPayPingForAdminFn({ data: { attemptId: id } });
+        if (!result.ok) throw new Error("payment_reconciliation_required");
+      }
       else await retryPayPingSettlementForAdminFn({ data: { attemptId: id } });
       setMessage("درخواست بازیابی اجرا شد. وضعیت سفارش را دوباره بررسی کنید.");
       window.location.reload();
@@ -196,6 +206,7 @@ function PaymentRecovery({ attempts }: { attempts: NonNullable<OrderView["paymen
         {attempt.settlementError ? <p className="mt-1 text-xs text-muted">{attempt.settlementError}</p> : null}
         {attempt.provider === "payping" && ["provider_outcome_unknown", "manual_review"].includes(attempt.state) && !attempt.verificationReady ? <p className="mt-1 text-xs text-muted">شناسه تأیید اولیه ثبت نشده است؛ ابتدا وضعیت این پرداخت را در پنل PayPing و با پشتیبانی درگاه تطبیق دهید.</p> : null}
         <div className="mt-2 flex flex-wrap gap-2">
+          {attempt.canCancel ? <button className={buttonGhost} type="button" disabled={busy !== null} onClick={() => void run(attempt.id, "cancel")}>ابطال دستور استفاده‌نشده</button> : null}
           {attempt.provider === "payping" && attempt.verificationReady && ["provider_outcome_unknown", "manual_review"].includes(attempt.state) ? <button className={buttonGhost} type="button" disabled={busy !== null} onClick={() => void run(attempt.id, "verify")}>{busy === `${attempt.id}:verify` ? "در حال بررسی" : "تلاش مجدد تأیید درگاه"}</button> : null}
           {attempt.provider === "payping" && attempt.settlementReady && ["provider_verified", "local_settlement_pending"].includes(attempt.state) ? <button className={buttonPrimary} type="button" disabled={busy !== null} onClick={() => void run(attempt.id, "settle")}>{busy === `${attempt.id}:settle` ? "در حال تسویه" : "تلاش مجدد تسویه سفارش"}</button> : null}
         </div>

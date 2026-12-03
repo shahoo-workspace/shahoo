@@ -139,7 +139,7 @@ export type OrderView = {
   }>;
   events: Array<{ id: string; statusLabel: string; note: string; createdAtLabel: string }>;
   canCancel: boolean;
-  customerPayment?: { orderId: string; mode: "start" | "resume" | "blocked" };
+  customerPayment?: { orderId: string; mode: "start" | "resume" | "blocked"; canCancel?: boolean };
   canManagePayments?: boolean;
   paymentRecovery?: Array<{
     id: string;
@@ -150,6 +150,7 @@ export type OrderView = {
     settlementError: string | null;
     verificationReady: boolean;
     settlementReady: boolean;
+    canCancel?: boolean;
     createdAtLabel: string;
   }>;
   staffNote: string | null;

@@ -20,6 +20,7 @@ import { createHealthHandler } from "../src/server/health.ts";
 import { commitCheckout } from "../src/server/commerce/checkout.ts";
 import { releaseExpiredHolds } from "../src/server/commerce/holds.ts";
 import { paymentReconciliationQueue, recordPaymentReconciliationAlerts } from "../src/server/payments/reconciliation.ts";
+import { cancelUnusedPayPingAttempt, markExpiredPayPingAttempts } from "../src/server/payments/cancellation.ts";
 import { initiatePayPingPaymentForCustomer } from "../src/server/payments/payping-lifecycle.ts";
 import { captureVerifiedPayment } from "../src/server/payments/service.ts";
 import { moveOrderStatus } from "../src/server/commerce/fulfillment.ts";
@@ -259,7 +260,7 @@ async function main() {
     await appPool.query(`INSERT INTO orders (id, public_code, customer_id, status, full_name, mobile, province, city, address_line, subtotal_irr, total_irr, payment_status, stock_state, stock_hold_until)
       VALUES ('ci-retry-order', 'CI-RETRY', 'ci-customer-a', 'awaiting_payment', 'Synthetic', '09120000001', 'Test', 'Test', 'Test', 1000, 1000, 'unpaid', 'held', now() + interval '5 minutes')`);
     const priorFetch = globalThis.fetch;
-    const providerNames = ['NODE_ENV', 'PAYMENT_PROVIDER', 'PAYPING_LIVE', 'PAYPING_API_KEY', 'PAYPING_RETURN_URL', 'APP_URL'];
+    const providerNames = ['NODE_ENV', 'PAYMENT_PROVIDER', 'PAYPING_LIVE', 'PAYPING_API_KEY', 'PAYPING_RETURN_URL', 'APP_URL', 'PAYPING_CANCEL_ENABLED'];
     const priorEnv = Object.fromEntries(providerNames.map((name) => [name, process.env[name]]));
     let creationCalls = 0;
     try {
@@ -283,6 +284,31 @@ async function main() {
       const retryAudits = await appPool.query("SELECT count(*)::int AS count FROM audit_logs WHERE action='payment.initiated' AND metadata->>'orderId'='ci-retry-order'");
       if (retryRows.rows.length !== 1 || retryRows.rows[0].state !== 'redirect_pending' || retryAudits.rows[0].count !== 1) throw new Error('Retry attempt/audit was duplicated or inconsistent');
       console.log('[postgres-payment-retry] PASS — four independent-connection starts created one durable intent/audit and resumed it without another provider call');
+      process.env.PAYPING_CANCEL_ENABLED = '1';
+      const attempt = (await appPool.query("SELECT id, idempotency_key FROM payment_attempts WHERE order_id='ci-retry-order'")).rows[0];
+      let withdrawals = 0;
+      globalThis.fetch = async (url, init) => {
+        if (init?.method === 'GET' && String(url) === 'https://api.payping.ir/v3/report/ci-retry-code') {
+          return Response.json({ code: 'ci-retry-code', clientRefId: attempt.idempotency_key, version: 2, paymentStatus: 0, tries: [] });
+        }
+        if (init?.method === 'DELETE' && String(url) === 'https://api.payping.ir/v3/pay') {
+          withdrawals++;
+          return new Response(null, { status: 204 });
+        }
+        throw new Error('Unexpected mocked withdrawal request');
+      };
+      const cancellations = await Promise.all(Array.from({ length: 4 }, () => cancelUnusedPayPingAttempt(appDb, attempt.id, { actorType: 'customer', actorId: 'ci-customer-a' })));
+      const cancellationState = (await appPool.query("SELECT state, reconciliation_required FROM payment_attempts WHERE id=$1", [attempt.id])).rows[0];
+      const claims = (await appPool.query("SELECT count(*)::int AS count FROM audit_logs WHERE entity_id=$1 AND action='payment.cancel_requested'", [attempt.id])).rows[0].count;
+      const held = (await appPool.query("SELECT payment_status, stock_state FROM orders WHERE id='ci-retry-order'")).rows[0];
+      if (!cancellations.some(r => r.ok) || withdrawals !== 1 || claims !== 1 || cancellationState.state !== 'cancelled' || cancellationState.reconciliation_required || held.payment_status !== 'unpaid' || held.stock_state !== 'held') throw new Error('Concurrent withdrawal duplicated provider work or changed order/hold state');
+      console.log('[postgres-payment-withdrawal] PASS — four independent-connection cancellations produced one claim/DELETE and preserved unpaid order/hold');
+      await appPool.query("UPDATE payment_attempts SET state='redirect_pending', reconciliation_required=false, expires_at=now()-interval '1 minute', settlement_error=NULL WHERE id=$1", [attempt.id]);
+      globalThis.fetch = async () => { throw new Error('Deadline bookkeeping must not contact a provider'); };
+      const deadlines = await Promise.all(Array.from({ length: 4 }, () => markExpiredPayPingAttempts(appDb)));
+      const expiryAudits = (await appPool.query("SELECT count(*)::int AS count FROM audit_logs WHERE entity_id=$1 AND action='payment.deadline_elapsed'", [attempt.id])).rows[0].count;
+      if (deadlines.reduce((sum, n) => sum + n, 0) !== 1 || expiryAudits !== 1) throw new Error('Concurrent expiry bookkeeping duplicated the transition/audit');
+      console.log('[postgres-payment-deadline] PASS — four independent connections recorded one recoverable deadline transition/audit without provider calls');
     } finally {
       globalThis.fetch = priorFetch;
       for (const name of providerNames) { if (priorEnv[name] === undefined) delete process.env[name]; else process.env[name] = priorEnv[name]; }

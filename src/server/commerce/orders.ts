@@ -12,6 +12,7 @@ import { releaseExpiredHolds, timeValue } from "./holds";
 import { orderStatusLabel, paymentStatusLabel } from "./pricing";
 import { canSettlePaidCancel, manualNextStatuses, onlineReturnsEnabled } from "@/lib/order-flow";
 import { payPingConfigured, payPingOrderPayable, payPingAttemptCanResume, payPingAttemptBlocksNew } from "../payments/payping";
+import { payPingCancellationEnabled } from "../payments/payping-cancel";
 import { latestShipment } from "./fulfillment";
 
 export async function customerOrderSummaries(db: AppDatabase, customerId: string): Promise<OrderSummary[]> {
@@ -70,7 +71,7 @@ export async function loadOrder(publicCode: string): Promise<OrderView | null> {
     : [];
   const blockers = attempts.filter(payPingAttemptBlocksNew);
   const customerPayment = owns && payPingConfigured(process.env) && payPingOrderPayable(order)
-    ? { orderId: order.id, mode: blockers.length === 0 ? "start" as const : blockers.length === 1 && payPingAttemptCanResume(blockers[0], order.totalIrr) ? "resume" as const : "blocked" as const }
+    ? { orderId: order.id, ...(payPingCancellationEnabled() && blockers.length === 1 && blockers[0].provider === "payping" && !blockers[0].settlementError?.startsWith("payping_cancel_") && ["redirect_pending", "provider_outcome_unknown", "manual_review"].includes(blockers[0].state) && !blockers[0].verifiedAt && !blockers[0].providerReferenceId && !blockers[0].verificationPaymentRefId && Boolean(blockers[0].providerPaymentCode) ? { canCancel: true } : {}), mode: blockers.length === 0 ? "start" as const : blockers.length === 1 && payPingAttemptCanResume(blockers[0], order.totalIrr) ? "resume" as const : "blocked" as const }
     : undefined;
   const paymentRecovery = staff || canManagePayments ? attempts : [];
   const paid = order.paymentStatus === "verified" || order.paymentStatus === "refund_recorded" || order.paymentStatus === "partial_refund_recorded";
@@ -133,6 +134,9 @@ export async function loadOrder(publicCode: string): Promise<OrderView | null> {
       settlementError: attempt.settlementError,
       verificationReady: attempt.verificationPaymentRefId !== null,
       settlementReady: Boolean(attempt.providerReferenceId && attempt.verifiedAt),
+      canCancel: Boolean(canManagePayments && admin?.permissions.includes("orders.read") && payPingCancellationEnabled() && !attempt.settlementError?.startsWith("payping_cancel_") &&
+        ["redirect_pending", "provider_outcome_unknown", "manual_review"].includes(attempt.state) && attempt.providerPaymentCode &&
+        !attempt.verifiedAt && !attempt.providerReferenceId && !attempt.verificationPaymentRefId),
       createdAtLabel: formatFaDate(attempt.createdAt),
     })),
     staffNote: staff

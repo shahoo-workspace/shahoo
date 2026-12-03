@@ -25,3 +25,12 @@ export const retryPayPingVerificationForAdminFn = createServerFn({ method: "POST
 export const retryPayPingSettlementForAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ attemptId: z.string().min(1).max(80) }).parse(input))
   .handler(({ data }) => retryPayPingSettlementForAdmin(data.attemptId));
+
+
+export const cancelUnusedPayPingForCustomerFn = createServerFn({ method: "POST" })
+  .validator((input: unknown) => z.object({ orderId: z.string().min(1).max(80) }).parse(input))
+  .handler(async ({ data }) => (await import("./cancellation.ts")).cancelUnusedPayPingForCustomer(data.orderId));
+
+export const cancelUnusedPayPingForAdminFn = createServerFn({ method: "POST" })
+  .validator((input: unknown) => z.object({ attemptId: z.string().min(1).max(80) }).parse(input))
+  .handler(async ({ data }) => (await import("./cancellation.ts")).cancelUnusedPayPingForAdmin(data.attemptId));
