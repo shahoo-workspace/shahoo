@@ -86,6 +86,13 @@ function asCandidate(row) {
   };
 }
 
+/** @param {RecommendationCandidate} candidate */
+function hasReviewedSafety(candidate) {
+  return candidate.safetyDecision === "eligible" || (
+    candidate.safetyDecision === "eligible_with_caution" && candidate.safetyWarnings.length > 0
+  );
+}
+
 /**
  * Retains one row per canonical oil ID. This intentionally does not consult
  * product IDs, mappings, publication state in the storefront, or inventory.
@@ -98,6 +105,9 @@ export function buildRecommendationCandidatePool(canonicalOilRows) {
   for (const row of Array.isArray(canonicalOilRows) ? canonicalOilRows : []) {
     const candidate = asCandidate(row);
     if (!candidate.oilId) continue;
+    // Validate each source row before unions: a missing caution warning must
+    // never be supplied by a different duplicate's unrelated approval.
+    candidate.recommendationEligible &&= hasReviewedSafety(candidate);
     const existing = byId.get(candidate.oilId);
     if (!existing) {
       byId.set(candidate.oilId, candidate);
@@ -108,7 +118,9 @@ export function buildRecommendationCandidatePool(canonicalOilRows) {
     existing.areaSlugs = strings([...existing.areaSlugs, ...candidate.areaSlugs]);
     existing.evidenceLevels = strings([...existing.evidenceLevels, ...candidate.evidenceLevels]);
     existing.safetyWarnings = strings([...existing.safetyWarnings, ...candidate.safetyWarnings]);
-    existing.recommendationEligible ||= candidate.recommendationEligible;
+    // Every duplicate must be approved; OR would promote an unreviewed
+    // relationship simply because another row for this oil was eligible.
+    existing.recommendationEligible &&= candidate.recommendationEligible;
     existing.nameFa ||= candidate.nameFa;
     existing.nameEn ||= candidate.nameEn;
     existing.scientificName ||= candidate.scientificName;
@@ -123,6 +135,9 @@ export function buildRecommendationCandidatePool(canonicalOilRows) {
     existing.useHairTypes ||= candidate.useHairTypes;
     if (candidate.safetyDecision === "excluded" || existing.safetyDecision === "excluded") {
       existing.safetyDecision = "excluded";
+    } else if (!["eligible", "eligible_with_caution"].includes(candidate.safetyDecision ?? "") ||
+               !["eligible", "eligible_with_caution"].includes(existing.safetyDecision ?? "")) {
+      existing.safetyDecision = "needs_review";
     } else if (candidate.safetyDecision === "eligible_with_caution" || existing.safetyDecision === "eligible_with_caution") {
       existing.safetyDecision = "eligible_with_caution";
     } else {
