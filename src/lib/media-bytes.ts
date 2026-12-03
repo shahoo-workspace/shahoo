@@ -1,4 +1,9 @@
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+export const MAX_DECODED_IMAGE_BYTES = 24 * 1024 * 1024;
+// PNG rebuilds may expand beyond the input cap. Retained input chunks plus
+// the existing decoded-data cap and conservative deflate/framing overhead
+// bound accepted legacy output without changing sanitizer acceptance.
+export const MAX_BACKING_IMAGE_BYTES = MAX_IMAGE_BYTES + MAX_DECODED_IMAGE_BYTES + 64 * 1024;
 
 const LOCAL_IMAGE = /^\/media\/file\/[A-Za-z0-9_-]{8,80}$/;
 
