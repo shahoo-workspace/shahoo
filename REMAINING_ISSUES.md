@@ -1,6 +1,6 @@
 # SHAHOO — Current issue index
 
-**Last reconciled:** 2026-12-03 (16 open Issues; live list fetched for existing #31/#26 guest expiry/monitoring work)
+**Last reconciled:** 2026-12-03 (16 open Issues; live list fetched for existing #35 bounded-readiness work)
 
 GitHub Issues are the sole live issue tracker. This file is only a compact navigation index; do not copy full descriptions, status discussions or test results here. Update the GitHub Issue and [Project Master Report](docs/PROJECT_MASTER_REPORT.md) when the release posture or verified evidence materially changes.
 

@@ -16,6 +16,7 @@ import pg from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "../src/server/db/schema.ts";
 import { reserveGuestCheckout } from "../src/server/commerce/guest-checkout-limit.ts";
+import { createHealthHandler } from "../src/server/health.ts";
 import { commitCheckout } from "../src/server/commerce/checkout.ts";
 import { releaseExpiredHolds } from "../src/server/commerce/holds.ts";
 import { paymentReconciliationQueue, recordPaymentReconciliationAlerts } from "../src/server/payments/reconciliation.ts";
@@ -343,6 +344,30 @@ async function main() {
     } finally {
       policyKeys.forEach((key, i) => { if (priorPolicy[i] === undefined) delete process.env[key]; else process.env[key] = priorPolicy[i]; });
     }
+    let healthQueries = 0;
+    let slowHealth = true;
+    let healthOperation;
+    const health = createHealthHandler(() => {
+      healthQueries++;
+      healthOperation = appPool.query(slowHealth
+        ? "SELECT pg_sleep(3) /* shahoo-health-fixture */"
+        : "SELECT 1 AS alive");
+      return healthOperation;
+    });
+    const healthRequest = () => ({ request: new Request("http://127.0.0.1/api/health?type=ready") });
+    const healthResults = await Promise.all(Array.from({ length: 20 }, () => health(healthRequest())));
+    if (healthQueries !== 1 || healthResults.some((r) => r.status !== 503)) throw new Error('Concurrent real-PG readiness did not coalesce/fail closed at its deadline');
+    const stillRunning = await appPool.query("SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname=current_database() AND query=$1 AND state='active'", ["SELECT pg_sleep(3) /* shahoo-health-fixture */"]);
+    if (stillRunning.rows[0].n !== 1) throw new Error('Expected the timed-out readiness query to remain accounted for');
+    await Promise.all(Array.from({ length: 20 }, () => health(healthRequest())));
+    if (healthQueries !== 1) throw new Error('HTTP readiness timeout spawned orphan DB queries');
+    await healthOperation;
+    // Let the handler observe the completed operation before requesting a fresh sample.
+    await new Promise((resolve) => setImmediate(resolve));
+    slowHealth = false;
+    const recoveredHealth = await health(healthRequest());
+    if (healthQueries !== 2 || recoveredHealth.status !== 200 || (await recoveredHealth.json()).db !== 'connected') throw new Error('Readiness did not perform a fresh DB probe after recovery');
+    console.log('[postgres-readiness] PASS — twenty callers shared one real slow query; timed-out responses retained its slot, another twenty spawned none, and a fresh probe recovered.');
     console.log('[postgres-app-order-transition] PASS — concurrent cancellation requests committed one transition, one stock release, one event, one audit and one notice');
     console.log('[postgres-app-payment-capture] PASS — two concurrent verified captures for an expired order recovered stock and committed one payment, one stock decrement, one paid event and one audit');
     console.log('[postgres-app-hold-release] PASS — two concurrent workers released one expired unpaid order exactly once; reserved stock, order event and audit stayed consistent');
