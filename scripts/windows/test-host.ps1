@@ -2,6 +2,13 @@
 $ErrorActionPreference = "Stop"
 if ($env:GITHUB_ACTIONS -ne "true" -or ((Test-Path ".env") -or (Test-Path ".env.admin") -or (Test-Path ".env.monitor"))) { throw "A clean CI runner is required." }
 if (Test-Path ".env.tasks") { throw "Disposable runner must not contain task registration credentials." }
+& "$PSScriptRoot\test-proxy-config.ps1"
+$proxyTestNodeEnv = $env:NODE_ENV
+try {
+    $env:NODE_ENV = 'test'
+    & node scripts/test-proxy-loopback.mjs
+    if ($LASTEXITCODE) { throw 'Real loopback proxy-header contract failed.' }
+} finally { $env:NODE_ENV = $proxyTestNodeEnv }
 & "$PSScriptRoot\test-monitor-evidence.ps1"
 $identityNames = @("ShahooWorker", "ShahooDbBackup", "ShahooMediaBackup", "ShahooMonitor")
 foreach ($name in $identityNames) { if (Get-LocalUser -Name $name -ErrorAction SilentlyContinue) { throw "Disposable runner must not contain SHAHOO task accounts." } }

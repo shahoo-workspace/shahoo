@@ -1,5 +1,39 @@
 # راهنمای کنترل‌ها و سخت‌سازی امنیتی شاهو (Security Hardening & Protection Guide)
 
+## Proxy trust and IP identity — 2026-12-03
+
+Existing [#35](https://github.com/shahoo-workspace/shahoo/issues/35) covers this correction and [#32](https://github.com/shahoo-workspace/shahoo/issues/32) retains its IIS review. Verified main baseline f6640aa includes accepted auth/media/database/callback source; candidate work changes no package, schema, workflow or live service setting. The owner requests sustained remediation and grants the originating executor merge/automatic-deployment authority; that does not make an unverified environment safe to test.
+
+### Ingress contract
+
+- Enable SHAHOO_TRUST_PROXY=1 only behind a verified edge that overwrites client forwarding headers and prevents direct access to the application port. The application uses the first sanitized X-Forwarded-For value only; it does not infer a trusted multi-proxy chain. Without opt-in, forwarded input is ignored and only an available socket address is used. Missing/invalid identity does not prove a global IP limiter exists; account/mobile/cart/global OTP controls retain their separate scopes.
+- Server-only IP extraction now uses Node's strict literal validation and canonical IPv6 spelling; IPv4-mapped IPv6 becomes the same IPv4 identity. Malformed/scoped/port/CIDR/ambiguous leading-zero inputs fail closed, and no DNS lookup occurs. Equivalent text forms cannot create different durable throttle identities. Normal IPv4 identities remain unchanged. Previously noncanonical IPv6 hashes may move to one new bucket once during rollout; no stored hash/lock is rewritten, and account locks/shared OTP budgets remain intact.
+- Docker and Windows Caddy templates overwrite X-Forwarded-For/X-Real-IP from the connection peer and X-Forwarded-Proto from the connection scheme, and discard untrusted RFC Forwarded. This is a direct-edge contract; another CDN/proxy in front requires a separately verified trust design, not trusting arbitrary incoming chains.
+- Legacy IIS template has a TLS-only branch conditioned on server-owned HTTPS=ON and an unconditional HTTP fallback. Both overwrite IP headers from REMOTE_ADDR, explicitly replace incoming values and clear Forwarded. HTTP is not falsely marked HTTPS. The template does not configure TLS bindings, redirects, response security headers, ARR installation or a working IIS site. Do not equate XML/contract checks with executing IIS/ARR.
+
+### IIS operator prerequisites
+
+Before deploying this optional template, the IIS administrator must allow only HTTP_X_FORWARDED_FOR, HTTP_X_REAL_IP, HTTP_X_FORWARDED_PROTO and HTTP_FORWARDED in the site's permitted URL Rewrite server variables. Distributed web.config cannot delegate these permissions to itself. Review existing inheritance/bindings/ARR and ensure Node is loopback-only; verify HTTP and TLS requests plus forged headers on the authorized host before enabling proxy trust. If TLS terminates outside IIS, this direct-edge template cannot infer the original scheme/client; stop and document that topology rather than trusting client-provided headers. No applicationHost.config, IIS role, binding or owner-host setting was changed by the agent.
+
+### Executed local evidence
+
+The pre-fix actual resolver accepted invalid IPv6, separated expanded/compressed aliases and rejected mapped IPv4; three new regressions failed as expected (12 existing tests passed). Corrected IP/unit/durable PGlite tests passed all 15; three Caddy/IIS policy-contract tests passed. Real PostgreSQL 16.16 pooled concurrent writers using IPv6/mapped aliases reached one durable budget at the existing limit; current-source invariant/concurrency/OTP/payment/reconciliation/backup-restore harness passed. No provider request or customer data.
+
+Both templates were validated with official Caddy 2.11.9, image digest sha256:4851e54a46b206517c574821bb5cc67f170d2156041e9fbc4c9193b45e84a75b. The Windows template initially needed a writable private log directory in the read-only test container; mounting private tmpfs fixed the harness without changing its log policy. Existing formatting/redundant-header warnings remain; validation succeeded. Python parsed source XML; the existing Windows CI harness now runs .NET XML contract checks (actual native result remains pending until CI).
+
+`NODE_ENV=test node scripts/test-proxy-loopback.mjs --docker` used the pinned cached image and actual Caddy forwarding through both templates, a synthetic backend and loopback ephemeral ports. Three probes/template plus bounded readiness checks verified forged X-Forwarded-For/X-Real-IP/Proto/Forwarded removal/overwrite. The driver refuses Production/database-bearing environments, external URLs and inherited deployment variables, passes a minimal child environment, disables automatic HTTPS/admin, and removes only its private processes/containers/files. Native Windows uses the workflow's verified Caddy executable via the same driver. This is local-real proxy evidence, not a hosted load test or DDoS capacity measurement.
+
+EXECUTED — PASS: final `node scripts/run-tests.mjs` exited 0 — scripts 169 passed/two Windows-only skips, application 257 passed, migration-integration 185 passed/one independent-PostgreSQL-only skip (611 passed, zero failed, three skipped overall). Focused IP/PGlite 15 and source-policy 3 cases passed; actual loopback Caddy probes, both Caddy validations and real PostgreSQL deep/invariant/concurrent alias-budget/backup-restore harness passed. Final typecheck (including build), lint (zero errors/11 existing warnings), JS syntax, XML parse, whitespace, exact live Issue index and changed Markdown links/local fragments passed. Native Windows XML/loopback results remain pending CI; actual IIS/ARR/hosted Staging/WAF acceptance is not claimed. Owned scratch databases, processes, containers and temporary images/aliases were cleaned; image-removal reported already-removed digest refs, and follow-up inventories confirmed none remained.
+
+### Connected-environment boundary
+
+Read-only Neon metadata confirms shahoo-staging / staging: project morning-voice-81212343, branch br-young-heart-b96c797x, compute ep-blue-sunset-b9z17mpp, database shahoo. Vercel project shahoo remains prj_xG91Dq0QOMB5m4lUir3v9aiJpMC9; its legacy Git alias resolves to the same GitHub repository ID. The latest accessible deployment is the historical Staging 7770aaf; this is not evidence that recent main merges deployed. Current API retrieval of the general Preview DATABASE_URL returned sensitive/redacted, decrypted=false. No value was disclosed/stored or used to test a credential. Owner permission already exists; the blocker is independently verifying the current runtime target with available evidence, not a new approval request. No new deployment or Staging load test was performed from this inspection.
+
+Keep #35 open: current public DNS/traffic ownership, active provider WAF/bot policy, a justified release risk decision, endpoint limits/capacity and bounded authorized Staging results are not all established. Proposed edge limits for search/catalog/media/expensive APIs must be measured and owner/operator-applied; selected application budgets and local proxy tests are not comprehensive DDoS protection. Existing alert/response ownership remains in #22/#32; actual target-host alert reachability remains external. Keep Production release blocked where those criteria require it.
+
+Primary references: [Node literal validation](https://nodejs.org/api/net.html#netisipinput), [IIS header delegation](https://learn.microsoft.com/en-us/iis/extensions/url-rewrite-module/setting-http-request-headers-and-iis-server-variables), [IIS rule/server-variable semantics](https://learn.microsoft.com/en-us/iis/extensions/url-rewrite-module/url-rewrite-module-20-configuration-reference).
+
+
 این سند یک چک‌لیست مهندسی برای طراحی و بازبینی کنترل‌های امنیتی SHAHOO است؛ **گواهی انطباق با OWASP ASVS 5.0، گزارش تست نفوذ یا اثبات فعال بودن همه تنظیمات روی میزبان واقعی نیست**. هر مورد باید با سورس جاری و محیط واقعی تطبیق داده شود. وضعیت و شواهد جاری در [گزارش جامع پروژه](PROJECT_MASTER_REPORT.md) و Issues پیوندشده ثبت می‌شود.
 
 > **محدودیت مهم:** rate limitهای برنامه‌ای، به‌تنهایی WAF یا محافظت جامع DDoS نیستند. وضعیت WAF، CDN/bot management، حفاظت upstream، ظرفیت و آزمون بار هنوز در [Issue #35](https://github.com/shahoo-workspace/shahoo/issues/35) باز است. هیچ ادعای «امنیت کامل» یا «مصونیت از DDoS» مجاز نیست.
@@ -24,7 +58,7 @@
 
 ## ۲. لایه وب‌سرور و ارتباط امن (Web Server & Headers)
 
-پروکسی Caddy (یا IIS) هدرهای امنیتی استاندارد را به تمام پاسخ‌ها اضافه می‌کند:
+پروکسی Caddy هدرهای امنیتی استاندارد زیر را اضافه می‌کند. در IIS باید هدرهای پاسخ جداگانه تنظیم و تأیید شوند؛ قالب web.config فقط مسیر forwarding را تعریف می‌کند:
 
 * **Strict-Transport-Security (HSTS):**  
   `max-age=31536000; includeSubDomains; preload` (اجبار تمامی مرورگرها به برقراری ارتباط صرفاً با پروتکل HTTPS).

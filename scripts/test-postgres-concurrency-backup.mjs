@@ -22,6 +22,9 @@ import { initiatePayPingPaymentForCustomer } from "../src/server/payments/paypin
 import { captureVerifiedPayment } from "../src/server/payments/service.ts";
 import { moveOrderStatus } from "../src/server/commerce/fulfillment.ts";
 
+import { resolveClientIp, IP_LOCK_AFTER } from "../src/lib/login-throttle.ts";
+import { recordLoginFailure, readThrottle, throttleSubject } from "../src/server/auth/throttle.ts";
+
 import { reserveOtpSend, OTP_SEND_BURST_MAX } from "../src/server/auth/otp-limit.ts";
 
 const execFileAsync = promisify(execFile);
@@ -76,6 +79,24 @@ async function main() {
   const appPool = new pg.Pool({ connectionString: sourceUrl.toString(), max: 4 });
   try {
     const appDb = drizzle(appPool, { schema });
+    for (const aliases of [
+      ["2001:db8::35", "2001:0db8:0:0:0:0:0:0035"],
+      ["192.0.2.35", "::ffff:192.0.2.35", "0:0:0:0:0:ffff:c000:0223"],
+    ]) {
+      const subjects = aliases.map((address) => {
+        const ip = resolveClientIp({ trustProxy: true, forwardedFor: address, socketAddress: null });
+        if (!ip) throw new Error("Synthetic proxy identity was rejected");
+        return throttleSubject("admin_login_ip", ip);
+      });
+      if (new Set(subjects).size !== 1) throw new Error("Equivalent IP aliases do not share one budget identity");
+      const now = Date.now();
+      await Promise.all(Array.from({ length: IP_LOCK_AFTER + 5 }, (_, index) => recordLoginFailure(appDb, { scope: "admin_login_ip", subjectHash: subjects[index % subjects.length], now })));
+      const state = await readThrottle(appDb, "admin_login_ip", subjects[0]);
+      if (state.failures !== IP_LOCK_AFTER || !state.lockedUntil || state.lockedUntil <= now) throw new Error("Concurrent canonical IP budget did not lock at the existing limit");
+      const rows = await appPool.query("SELECT count(*)::int AS n FROM auth_throttle WHERE scope=$1 AND subject_hash=ANY($2::text[])", ["admin_login_ip", subjects]);
+      if (rows.rows[0].n !== 1) throw new Error("IP aliases created multiple durable budget rows");
+    }
+    console.log("[postgres-deep-check] IPv6 and mapped-IPv4 aliases share bounded durable budgets under concurrent writers");
     await appPool.query(`
       INSERT INTO product_categories (id, slug, name, short_name, is_active)
         VALUES ('ci-cat', 'ci-natural', 'Natural', 'Natural', true);
