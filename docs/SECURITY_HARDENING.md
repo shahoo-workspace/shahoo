@@ -127,6 +127,28 @@ Primary references: [Node literal validation](https://nodejs.org/api/net.html#ne
 
 [Issue #31](https://github.com/shahoo-workspace/shahoo/issues/31) remains open. The existing checkout limiter has a 15-minute window, 20 accepted reservations per IP and three per cart. A missing IP uses a cart-derived fallback. These are checkout-admission counters, separate from the lifetime of an inventory hold. The checkout safety tests now exercise rotating carts against one IP, rotating IPs against one cart, missing-IP fallback and the window reset. Isolated PGlite evidence cannot establish PostgreSQL multi-writer contention or resistance to attackers rotating both IP and cart. Guest hold lifetime and any login requirement remain owner policy decisions.
 
+### Readiness resource and log boundary — Issue #35, 2026-12-03
+
+Requester O-OWNER; executor/routine decision maker A-ORIGIN-73. The public `/api/health` route previously submitted one SQL query per simultaneous request and passed raw exception messages/objects to the logger. A registered-route loopback regression reproduced ten queries for ten requests before correction; it passed with one afterward. No real credentials were used in the regression.
+
+Readiness now shares at most one underlying probe per warm handler/process. Its response-wait deadline is 2,000 ms; a timed-out probe **retains its slot until the actual operation settles**, so repeated HTTP timeouts cannot create orphan queries. The DB operation itself is not cancelled. A late success is discarded; recovery needs a fresh probe. An elapsed-deadline check also fails closed if a busy event loop delays timer delivery. There is no healthy-result cache. Failed observations back off for 250 ms, and logging is one fixed category per failed/timed-out probe without exception, URL, stack or provider payload. These are per-process limits, not a distributed/edge request-rate budget or a guarantee of CPU/HTTP memory bounds.
+
+Liveness remains independent of DB probing, and existing JSON fields, HTTP200/503 and no-store headers remain compatible. Operational change: a cold/suspended/unavailable DB can yield503 at two seconds even if its underlying connection later succeeds; do not extend/rewrite financial state or declare a payment failed from health status. Existing Docker checks allow five seconds with a30-second start period/three retries; Windows readiness uses bounded retries. Do not equate transient healthy/readiness observations with Production release approval. A code rollback restores the old route behavior but also restores the raw-log/query-burst risk; no data/schema/settings rollback is involved.
+
+Verification: six focused cases include100 concurrent callers, timeout plus50 repeated callers, late rejection, synchronous failure, cooldown recovery, delayed-event-loop ordering, liveness/privacy/headers and the actual registered GET over loopback HTTP. Actual disposable PostgreSQL16.16 separately ran20 callers against one three-second query: responses failed closed at the deadline, pg_stat_activity still showed one owned active query, another20 callers created none, then a fresh probe recovered. No Production/remote DB was used. Exact full-suite/static/CI evidence belongs in the master report, memory and #35; owner-host/network/proxy/edge acceptance remains separate.
+
+Observed edge scope: current connected team reports Hobby and the active API reports no custom project config/default firewall applies. [Official WAF docs](https://vercel.com/docs/vercel-firewall/vercel-waf) and [rate-limit docs](https://vercel.com/docs/vercel-firewall/vercel-waf/rate-limiting) document custom rules/rate limiting on Hobby with plan-specific limits; this is documented capability, not proof of configured protection. `configVersion=draft` returned404 because no such configuration exists. Browser fallback failed at startup (`the gaas-browser node_repl sandbox cannot be disabled`); no firewall draft, active rule, plan upgrade, project setting or mitigation bypass was created/changed. Owner authorization is already present; do not mislabel tool/environment limitations as missing permission. Production enforcement remains deferred pending scoped Preview log/deny validation and legitimate-traffic review; public release remains blocked until that risk is resolved. No DDoS immunity or externally delivered-alert claim.
+
+Current selected application controls (source evidence, not comprehensive endpoint coverage):
+
+| Flow | Existing control | Remaining boundary |
+| --- | --- | --- |
+| Admin login | Account5 failures/15min, IP20/30min; existing locks and bounded KDF admission | Distributed/edge policy and target capacity |
+| OTP send/verify | Send IP20/30min, shared50/15min and500/day; verify mobile12/IP60 per30min | Provider pricing/billing cap, real delivery/alert receipt |
+| Guest checkout/holds | IP20/cart3 per15min; opt-in finite guest policy, existing deadlines/releases | Rotating identities, owner activation and actual scheduling |
+| Readiness | One probe/process,2s response deadline,250ms failure backoff, fixed diagnostic | Multiple instances, healthy sequential volume and edge/host capacity |
+| Catalog/search/media/other RPC | Existing authorization, query/body bounds where implemented | No blanket request-rate/WAF coverage established; measure and stage narrowly before enforcing |
+
 ### Opt-in guest reservation policy — Issue #31, 2026-12-03
 
 Requester O-OWNER; source implementation/testing executor A-ORIGIN-73. Existing default behavior remains guest checkout with a 1,440-minute (24-hour) hold. No live policy was activated. Two server-only optional settings prepare the outstanding owner decision:
