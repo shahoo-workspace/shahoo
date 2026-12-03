@@ -1,4 +1,9 @@
 
+
+## Optional IIS trust prerequisite — 2026-12-03
+
+The supported Caddy path remains unchanged. If an operator chooses the legacy IIS/ARR web.config, first review [the proxy/IP contract and delegated-variable prerequisites](SECURITY_HARDENING.md#proxy-trust-and-ip-identity--2026-12-03). Allow only the four documented forwarding variables, verify direct TLS termination/loopback Node binding and spoofed HTTP/TLS requests on the authorized host, then enable SHAHOO_TRUST_PROXY. The template now replaces incoming IP/scheme/Forwarded values; it does not install IIS, configure TLS bindings, response headers or a trusted outer CDN. Existing IIS installations need that explicit preparation before adopting the new template. Agent tests parse XML and execute real loopback Caddy only; actual IIS/ARR/owner-VPS acceptance remains unverified. No host configuration was changed.
+
 # SHAHOO — Native Windows Server Deployment Guide
 
 **Target:** Windows Server 2022/2025 or Windows 10/11 Pro on a dedicated VPS.  

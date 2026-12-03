@@ -5,10 +5,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
-import { ACCOUNT_LOCK_AFTER, ACCOUNT_WINDOW_MS, IP_LOCK_AFTER } from "../../lib/login-throttle.ts";
+import { ACCOUNT_LOCK_AFTER, ACCOUNT_WINDOW_MS, IP_LOCK_AFTER, resolveClientIp } from "../../lib/login-throttle.ts";
 import * as schema from "../db/schema.ts";
 import { authThrottle } from "../db/schema.ts";
-import { cleanupExpiredThrottle, readThrottle, recordLoginFailure, settleThrottleAfterSuccess } from "./throttle.ts";
+import { cleanupExpiredThrottle, readThrottle, recordLoginFailure, settleThrottleAfterSuccess, throttleSubject } from "./throttle.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -105,4 +105,21 @@ test("cleanup deletes expired rows and keeps locks and open windows", async () =
   assert.equal((await readThrottle(db, "admin_login_account", "open")).failures, 2);
   assert.equal((await readThrottle(db, "admin_login_account", "stale")).failures, 0);
   assert.equal((await readThrottle(db, "admin_login_ip", "locked")).failures, 20);
+});
+
+
+test("equivalent IPv6 spellings consume one durable login IP budget", async (t) => {
+  const db = await database(); t.after(() => db.$client.close());
+  const now = 1_700_000_000_000;
+  const aliases = ["2001:db8::1", "2001:0db8:0000:0:0:0:0:1"];
+  for (let attempt = 0; attempt < IP_LOCK_AFTER; attempt += 1) {
+    const ip = resolveClientIp({ trustProxy: true, forwardedFor: aliases[attempt % aliases.length], socketAddress: null }); assert.ok(ip);
+    await recordLoginFailure(db, { scope: "admin_login_ip", subjectHash: throttleSubject("admin_login_ip", ip), now: now + attempt });
+  }
+  for (const alias of aliases) {
+    const ip = resolveClientIp({ trustProxy: true, forwardedFor: alias, socketAddress: null }); assert.ok(ip);
+    const state = await readThrottle(db, "admin_login_ip", throttleSubject("admin_login_ip", ip));
+    assert.equal(state.failures, IP_LOCK_AFTER); assert.ok(state.lockedUntil && state.lockedUntil > now);
+  }
+  assert.equal((await db.select().from(authThrottle)).length, 1);
 });

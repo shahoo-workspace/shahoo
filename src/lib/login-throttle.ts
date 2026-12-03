@@ -1,3 +1,5 @@
+import { isIP } from "node:net";
+
 /**
  * Admin login throttle policy.
  *
@@ -97,20 +99,22 @@ export function auditPlan(before: ThrottleState, after: ThrottleState): "failure
   return "none";
 }
 
-const IP_V4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
-const IP_V6 = /^[0-9a-fA-F:]{2,64}$/;
-
-function plausibleIp(value: string | null): string | null {
+/** Server-only callers: validate before canonicalizing; never resolve a hostname. */
+function canonicalIp(value: string | null): string | null {
   if (!value) return null;
   const text = value.trim();
-  if (text.length < 3 || text.length > 64) return null;
-  if (IP_V4.test(text)) {
-    const parts = text.split(".").map(Number);
-    if (parts.some((part) => part > 255)) return null;
-    return text;
-  }
-  if (!text.includes(":") || !IP_V6.test(text)) return null;
-  return text.toLowerCase();
+  if (text.length < 2 || text.length > 64) return null;
+  const family = isIP(text);
+  if (family === 4) return text;
+  if (family !== 6) return null;
+  try {
+    const normalized = new URL(`http://[${text}]/`).hostname.slice(1, -1);
+    // Node commonly exposes IPv4 peers as mapped IPv6; keep one budget identity.
+    const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(normalized);
+    if (!mapped) return normalized;
+    const high = Number.parseInt(mapped[1], 16); const low = Number.parseInt(mapped[2], 16);
+    return [high >> 8, high & 255, low >> 8, low & 255].join(".");
+  } catch { return null; } // Scoped/ambiguous literals are not public throttle keys.
 }
 
 /**
@@ -123,8 +127,8 @@ export function resolveClientIp(input: {
   forwardedFor: string | null;
   socketAddress: string | null;
 }): string | null {
-  const socket = plausibleIp(input.socketAddress);
+  const socket = canonicalIp(input.socketAddress);
   if (!input.trustProxy) return socket;
-  const forwarded = plausibleIp(input.forwardedFor?.split(",")[0] ?? null);
+  const forwarded = canonicalIp(input.forwardedFor?.split(",")[0] ?? null);
   return forwarded ?? socket;
 }
