@@ -94,4 +94,3 @@ export async function markExpiredPayPingAttempts(db: AppDatabase, now = Date.now
   }
   return marked;
 }
-
