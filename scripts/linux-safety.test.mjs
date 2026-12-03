@@ -21,7 +21,7 @@ case "$*" in
   *"printenv POSTGRES_USER") echo shahoo_admin; exit 0 ;;
   *"printenv APP_DB_USER") echo shahoo_app; exit 0 ;;
   *"printenv MIGRATION_DB_USER") echo shahoo_migrator; exit 0 ;;
-  *"psql"*"-v migration_owner="*) echo "\${DOCKER_ROLE_READY:-t}"; exit 0 ;;
+  *"psql"*"-v migration_owner="*) cat >/dev/null; echo "\${DOCKER_ROLE_READY:-t}"; exit 0 ;;
   *"stop app worker") exit "\${DOCKER_STOP_EXIT:-0}" ;;
   *"dropdb"*) exit "\${DOCKER_DROPDB_EXIT:-0}" ;;
   *"exec -T app sh -c"*) exit "\${DOCKER_MEDIA_EXEC_EXIT:-0}" ;;
@@ -142,4 +142,14 @@ test("database restore rejects an unavailable migration owner before stopping or
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, /migration owner before restore/);
   assert.doesNotMatch(awaitRead(f.log), /stop app worker|dropdb/);
+});
+
+test("fake role-check CLI consumes SQL stdin instead of racing the pipe producer", (t) => {
+  const f = fixture(); t.after(() => rmSync(f.dir, { recursive: true, force: true }));
+  const result = spawnSync(join(f.dir, "bin", "docker"), ["compose", "exec", "-T", "db", "psql", "-v", "migration_owner=synthetic", "-At", "-f", "-"], {
+    env: f.env, input: "-- bounded synthetic role-probe input\n".repeat(8192), encoding: "utf8",
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 0);
+  assert.equal(result.stdout.trim(), "t");
 });

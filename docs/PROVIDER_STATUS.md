@@ -2,6 +2,10 @@
 
 **Updated:** 25 November 2026
 
+## Source-only OTP checkpoint — 2026-12-03
+
+A-ORIGIN-73 continues O-OWNER's existing #30/#18 work. SMS.ir adapter validation is aligned to the application's shared six-digit OTP policy; mocked payload, rejection and unknown-delivery/customer-flow cases passed. Optional estimated IRR reservation controls are prepared without activating live settings, sending SMS or verifying vendor pricing/template/account facts. [Operational boundaries and evidence](SMSIR_CONFIGURATION_CHECKLIST.md#source-adapter-and-estimated-budget-checkpoint--2026-12-03). The original dated service table below is historical; source implementation does not prove live activation/readiness.
+
 | Service | Code / adapter | Default state | Environment contract | Live verification |
 |---|---|---|---|---|
 | Database | PostgreSQL via `DATABASE_URL` / Drizzle | Required in Production | `DATABASE_URL`; Docker bootstrap uses `POSTGRES_*` admin plus `APP_DB_*` runtime role; native restore uses `RESTORE_DATABASE_URL` | Neon Staging and Production branches exist; no new Production migration was run |

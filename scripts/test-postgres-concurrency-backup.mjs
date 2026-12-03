@@ -344,6 +344,25 @@ async function main() {
     } finally {
       policyKeys.forEach((key, i) => { if (priorPolicy[i] === undefined) delete process.env[key]; else process.env[key] = priorPolicy[i]; });
     }
+    const spendKeys = ['SHAHOO_SMS_ESTIMATED_SEND_IRR', 'SHAHOO_SMS_RESERVATION_BUDGET_IRR'];
+    const priorSpend = spendKeys.map((key) => process.env[key]);
+    try {
+      process.env.SHAHOO_SMS_ESTIMATED_SEND_IRR = '25';
+      process.env.SHAHOO_SMS_RESERVATION_BUDGET_IRR = '100';
+      const spendNow = Date.now();
+      await appPool.query("DELETE FROM otp_request_buckets WHERE scope IN ('otp_send_day','otp_send_burst','otp_send_spend_day')");
+      await appPool.query("INSERT INTO otp_request_buckets(scope,subject_hash,window_started_at,hits) VALUES('otp_send_spend_day','all',$1,75)", [new Date(spendNow)]);
+      const spendRace = await Promise.all(Array.from({ length: 4 }, (_, i) => reserveOtpSend(appDb, { mobileHash: `ci-spend-mobile-${i}`, ipHash: `ci-spend-ip-${i}`, now: spendNow })));
+      if (spendRace.filter((r) => r.ok).length !== 1) throw new Error('Concurrent estimated currency reservations exceeded the configured ceiling');
+      process.env.SHAHOO_SMS_ESTIMATED_SEND_IRR = '1';
+      if ((await reserveOtpSend(appDb, { mobileHash: 'ci-spend-price-change', ipHash: null, now: spendNow + 1 })).ok) throw new Error('Lower estimate reinterpreted already-reserved currency');
+      const spendRows = await appPool.query("SELECT scope,hits FROM otp_request_buckets WHERE subject_hash='all' AND scope IN ('otp_send_day','otp_send_burst','otp_send_spend_day')");
+      const byScope = Object.fromEntries(spendRows.rows.map((r) => [r.scope, r.hits]));
+      if (byScope.otp_send_spend_day !== 100 || byScope.otp_send_day !== 1 || byScope.otp_send_burst !== 1) throw new Error('Refused estimated-currency attempts consumed shared budgets');
+      const spendAlerts = await appPool.query("SELECT count(*)::int AS n FROM audit_logs WHERE action='otp.send_budget_alert' AND metadata->>'scope'='otp_send_spend_day'");
+      if (spendAlerts.rows[0].n !== 2) throw new Error('Estimated-currency warning/cap crossings were lost or duplicated');
+      console.log('[postgres-sms-estimate] PASS — four independent writers reserved one remaining estimated allowance; price decrease preserved prior IRR, refusals consumed no message budget and warning/cap signals occurred once each. No real SMS/billing claim.');
+    } finally { spendKeys.forEach((key, i) => { if (priorSpend[i] === undefined) delete process.env[key]; else process.env[key] = priorSpend[i]; }); }
     let healthQueries = 0;
     let slowHealth = true;
     let healthOperation;

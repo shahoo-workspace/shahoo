@@ -3,6 +3,7 @@ import { nextOtpBucket, type OtpBucket, type OtpBucketDecision } from "@/lib/otp
 import type { AppDatabase } from "../db/client";
 import { otpRequestBuckets } from "../db/schema";
 import { writeAudit } from "./audit";
+import { nextSmsReservation, smsSpendPolicy, SMS_RESERVATION_WINDOW_MS } from "./sms-budget";
 import { OTP_MAX_IN_WINDOW, OTP_RESEND_MS, OTP_WINDOW_MS } from "./policy";
 
 export const OTP_IP_WINDOW_MS = 30 * 60 * 1000;
@@ -10,7 +11,7 @@ export const OTP_IP_MAX = 20;
 
 // Fixed, shared send-attempt ceilings also cover simultaneous IP/mobile rotation.
 // These are message-count budgets, not a provider-confirmed currency allowance.
-export const OTP_SEND_DAY_MS = 24 * 60 * 60 * 1000;
+export const OTP_SEND_DAY_MS = SMS_RESERVATION_WINDOW_MS;
 export const OTP_SEND_DAY_MAX = 500;
 export const OTP_SEND_BURST_MS = 15 * 60 * 1000;
 export const OTP_SEND_BURST_MAX = 50;
@@ -50,12 +51,18 @@ async function saveBucket(tx: Tx, scope: string, subjectHash: string, next: OtpB
     .where(and(eq(otpRequestBuckets.scope, scope), eq(otpRequestBuckets.subjectHash, subjectHash)));
 }
 
-/** Lock day, burst, mobile, then IP consistently. Refusals consume no budget. */
+/** Lock optional estimated spend, day, burst, mobile, then IP consistently. Refusals consume no budget. */
 export async function reserveOtpSend(
   db: AppDatabase,
   input: { mobileHash: string; ipHash: string | null; now: number },
 ): Promise<OtpBucketDecision & { scope?: "mobile" | "ip" | "global" }> {
+  const spendPolicy = smsSpendPolicy(); // Snapshot once; clients cannot choose pricing/budget.
+  if (spendPolicy === false) return { ok: false, reason: "window", retryAfterSec: 60, scope: "global" };
   return db.transaction(async (tx) => {
+    const spend = spendPolicy
+      ? nextSmsReservation(input.now, asBucket(await lockBucket(tx, "otp_send_spend_day", "all", input.now)), spendPolicy)
+      : null;
+    if (spend && !spend.ok) return { ...spend, scope: "global" };
     const budgets = [
       { scope: "otp_send_day", windowMs: OTP_SEND_DAY_MS, max: OTP_SEND_DAY_MAX },
       { scope: "otp_send_burst", windowMs: OTP_SEND_BURST_MS, max: OTP_SEND_BURST_MAX },
@@ -79,6 +86,15 @@ export async function reserveOtpSend(
       const ipRow = await lockBucket(tx, "otp_ip", input.ipHash, input.now);
       ip = nextOtpBucket(input.now, asBucket(ipRow), { windowMs: OTP_IP_WINDOW_MS, max: OTP_IP_MAX, cooldownMs: 0 });
       if (!ip.ok) return { ...ip, scope: "ip" };
+    }
+    if (spend?.ok && spendPolicy) {
+      await saveBucket(tx, "otp_send_spend_day", "all", spend.next);
+      for (const [crossed, threshold] of [[spend.warningCrossed, "warning"], [spend.capCrossed, "cap"]] as const) {
+        if (crossed) await writeAudit(tx, {
+          actorType: "system", action: "otp.send_budget_alert", entityType: "otp_budget",
+          metadata: { scope: "otp_send_spend_day", reservedEstimatedIrr: spend.next.hits, limitIrr: spendPolicy.limitIrr, threshold },
+        });
+      }
     }
     for (const budget of reserved) {
       await saveBucket(tx, budget.scope, "all", budget.next);

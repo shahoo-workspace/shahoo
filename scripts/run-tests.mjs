@@ -22,6 +22,7 @@ async function collect(dir) {
 }
 
 const applicationTests = [
+  "src/server/auth/sms-budget.test.ts",
   "src/server/health.test.ts",
   "src/lib/app-data/app-data.test.ts", "src/lib/app-data/readiness-schedule.test.ts", "src/lib/invoice-export.test.ts",
   "src/lib/postgres-pool-errors.test.ts",
