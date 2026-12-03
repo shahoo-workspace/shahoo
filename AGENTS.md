@@ -60,6 +60,13 @@ Every check must be labelled accurately:
 
 Never claim a test passed unless it ran on the identified source snapshot. Do not combine counts from different Batch snapshots.
 
+### Local verification cadence — owner directive, 2026-12-03
+
+- Run focused affected-path regression tests for each implementation, plus proportionate type/lint/build and documentation checks. Do not run the entire local project suite after every task or PR.
+- Run one full local suite after five merged PRs or five accepted/closed Issues since the last full-local checkpoint (whichever occurs first), and before final release. Record the baseline, both counters, pending full-check checkpoint and exact results in existing Project Memory. An earlier full-local run needs a specific broad integration risk or actual integration failure recorded with evidence; do not invoke it reflexively.
+- Required configured exact-head CI/security checks remain mandatory before merge. Automatic CI full-suite executions do not reset this independent local cadence; never bypass/weaken checks, change workflow triggers or manually dispatch/rerun merely to save quota.
+- Keep progress scoped to a frozen workstream/acceptance denominator. Do not compare a payment-package percentage with an overall-Issue percentage, use test counts as product progress, or count unrelated hardening as completed payment acceptance. Follow the active release priority in memory; do not switch to unrelated minor fixes while its critical criteria remain actionable.
+
 ## 6. GitHub workflow and handoff
 
 - Read the relevant open Issue first; check for duplicates and dependencies.

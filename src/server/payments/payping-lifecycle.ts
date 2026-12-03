@@ -4,9 +4,11 @@ import { requireAdmin, requireCustomer } from "../auth/guard.ts";
 import { openDb } from "../auth/db.ts";
 import { writeAudit } from "../auth/audit.ts";
 import type { AppDatabase } from "../db/client.ts";
-import { paymentAttempts, orders } from "../db/schema.ts";
+import { paymentAttempts, orders, auditLogs } from "../db/schema.ts";
 import { captureVerifiedPayment, type PaymentProvider } from "./service.ts";
 import { createPayPingIntent, payPingAttemptBelongsToCustomer, payPingConfigured, verifyPayPingPayment, paymentAmountToPayPingToman, payPingOrderPayable, payPingAttemptCanResume, payPingAttemptBlocksNew } from "./payping.ts";
+
+import { PAYPING_CANCEL_REQUESTED } from "./payping-cancel.ts";
 
 const MAX_CALLBACK_BYTES = 32 * 1024;
 const SETTLEMENT_LEASE_MS = 5 * 60 * 1000;
@@ -177,6 +179,7 @@ async function recordUnverifiedCallbackFailure(
       .where(and(
         eq(paymentAttempts.id, attemptId),
         sql`${paymentAttempts.state} IN ('initiated', 'redirect_pending', 'provider_outcome_unknown', 'manual_review')`,
+        sql`${paymentAttempts.settlementError} IS DISTINCT FROM ${PAYPING_CANCEL_REQUESTED}`,
       ))
       .returning();
 
@@ -201,6 +204,20 @@ async function recordUnverifiedCallbackFailure(
       .where(eq(paymentAttempts.id, attemptId))
       .limit(1);
     return current;
+  });
+}
+
+/** A contradictory late callback is evidence for review, never automatic settlement/reopening. */
+async function recordLateTerminalCallback(db: AppDatabase, attemptId: string, reference: number) {
+  await db.transaction(async (tx) => {
+    const [updated] = await tx.update(paymentAttempts).set({ reconciliationRequired: true,
+      verificationPaymentRefId: sql`coalesce(${paymentAttempts.verificationPaymentRefId}, ${reference})`,
+      settlementError: "payping_terminal_callback_unverified", updatedAt: new Date(),
+    }).where(and(eq(paymentAttempts.id, attemptId), sql`${paymentAttempts.state} IN ('failed', 'cancelled', 'expired')`)).returning({ id: paymentAttempts.id });
+    if (updated) await tx.insert(auditLogs).values({ id: `aud-terminal-callback-${attemptId}`, actorType: "anonymous",
+      action: "payment.terminal_callback_unverified", entityType: "payment_attempt", entityId: attemptId,
+      metadata: { reconciliationRequired: true },
+    }).onConflictDoNothing();
   });
 }
 
@@ -262,6 +279,25 @@ export async function handlePayPingCallback(request: Request) {
     return callbackJson(body, init);
   };
   if (attempt.state === "settled") return respond({ ok: true, already: true });
+  if (["failed", "cancelled", "expired"].includes(attempt.state)) {
+    if (parsed.data.status === 1 && parsed.data.paymentRefId) await recordLateTerminalCallback(db, attempt.id, parsed.data.paymentRefId);
+    return respond({ ok: false, reconciliationRequired: true }, { status: 202 });
+  }
+  if (parsed.data.status === 1 && parsed.data.paymentRefId) {
+    // Persist the bound verification reference before network work. Cancellation
+    // must not claim an attempt whose verification is already in flight.
+    const [observed] = await db.update(paymentAttempts).set({
+      verificationPaymentRefId: sql`coalesce(${paymentAttempts.verificationPaymentRefId}, ${parsed.data.paymentRefId})`,
+    }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('redirect_pending', 'provider_outcome_unknown', 'provider_verified', 'manual_review')`))
+      .returning({ state: paymentAttempts.state, error: paymentAttempts.settlementError });
+    if (!observed) {
+      await recordLateTerminalCallback(db, attempt.id, parsed.data.paymentRefId);
+      const [current] = await db.select({ state: paymentAttempts.state }).from(paymentAttempts).where(eq(paymentAttempts.id, attempt.id)).limit(1);
+      return current?.state === "settled" ? respond({ ok: true, already: true }) : respond({ ok: false, reconciliationRequired: true }, { status: 202 });
+    }
+    if (observed.error === PAYPING_CANCEL_REQUESTED) return respond({ ok: false, pending: true, reconciliationRequired: true }, { status: 202 });
+  }
+
   if (parsed.data.status === 0) {
     if (!parsed.data.errorCode) return callbackJson({ ok: false, message: "callback_rejected" }, { status: 400 });
     await recordUnverifiedCallbackFailure(db, attempt.id, parsed.data.errorCode);
@@ -298,7 +334,7 @@ export async function handlePayPingCallback(request: Request) {
     return respond({ ok: false, pending: true, reconciliationRequired: true }, { status: 202 });
   }
 
-  await db.update(paymentAttempts).set({
+  const [verifiedWrite] = await db.update(paymentAttempts).set({
     state: "provider_verified",
     verificationPaymentRefId: verified.paymentRefId,
     providerReferenceId: String(verified.paymentRefId),
@@ -307,7 +343,8 @@ export async function handlePayPingCallback(request: Request) {
     reconciliationRequired: false,
     settlementError: null,
     updatedAt: new Date(),
-  }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('redirect_pending', 'provider_outcome_unknown', 'provider_verified', 'manual_review')`));
+  }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('redirect_pending', 'provider_outcome_unknown', 'provider_verified', 'manual_review')`, sql`${paymentAttempts.settlementError} IS DISTINCT FROM ${PAYPING_CANCEL_REQUESTED}`)).returning({ id: paymentAttempts.id });
+  if (!verifiedWrite) return respond({ ok: false, reconciliationRequired: true }, { status: 202 });
   try {
     await settleAttempt(db, attempt.id);
     return respond({ ok: true });
@@ -333,7 +370,7 @@ export async function retryPayPingVerificationAttempt(
   db: AppDatabase,
   attempt: typeof paymentAttempts.$inferSelect,
 ) {
-  if (attempt.provider !== "payping" || !["provider_outcome_unknown", "manual_review"].includes(attempt.state) || !attempt.providerPaymentCode || !attempt.verificationPaymentRefId) {
+  if (attempt.settlementError === PAYPING_CANCEL_REQUESTED || attempt.provider !== "payping" || !["provider_outcome_unknown", "manual_review"].includes(attempt.state) || !attempt.providerPaymentCode || !attempt.verificationPaymentRefId) {
     throw new Error("payment_verification_not_retryable");
   }
 
@@ -360,7 +397,7 @@ export async function retryPayPingVerificationAttempt(
     throw new Error("payment_verification_outcome_unknown");
   }
 
-  await db.update(paymentAttempts).set({
+  const [verifiedWrite] = await db.update(paymentAttempts).set({
     state: "provider_verified",
     providerReferenceId: String(verified.paymentRefId),
     verificationPaymentRefId: verified.paymentRefId,
@@ -369,7 +406,8 @@ export async function retryPayPingVerificationAttempt(
     reconciliationRequired: false,
     settlementError: null,
     updatedAt: new Date(),
-  }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('provider_outcome_unknown', 'manual_review')`));
+  }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('provider_outcome_unknown', 'manual_review')`, sql`${paymentAttempts.settlementError} IS DISTINCT FROM ${PAYPING_CANCEL_REQUESTED}`)).returning({ id: paymentAttempts.id });
+  if (!verifiedWrite) throw new Error("payment_reconciliation_required");
 
   // Settlement is intentionally outside the verification catch. A local
   // settlement error cannot be misclassified as a provider rejection.

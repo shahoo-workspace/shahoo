@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Active payment-release checkpoint — 2026-12-03 (W-018)
+
+O-OWNER prioritizes existing #20/#21/#22; A-ORIGIN-73 works from mainb72496a on codex/payment-release-recovery. #90 merged-main CI47119763256/CodeQL47119761148 passed; reuse its evidence and643-pass full-local checkpoint. No repeated broad test runs for onboarding. Focused affected-path verification per batch, full local after5 merged PRs or5 accepted Issues (current0/5,0/5), and before release; exact-head required CI remains mandatory. See [memory](docs/MEMORY.md) for attributed scope/counters and [master checkpoint](docs/PROJECT_MASTER_REPORT.md#payment-release-recovery--2026-12-03) for evidence.
+
+Current batch adds default-off unused-intent withdrawal, retained-evidence expiry and callback races under #20/#21. No live provider/flag/credential/schema operation. Unknown financial outcomes remain blocked. Read the [PayPing activation/recovery boundaries](docs/PAYPING_CONFIGURATION_CHECKLIST.md#unused-intent-withdrawal-and-safe-deadlines--issues-2021-2026-12-03) before enabling anything. Next substantive #22 task is durable guarded reversal/result evidence and alert delivery; official contract exists, merchant Sandbox/financial confirmation remains external. Historical67% represented two of three local payment packages, not overall Issue progress. Frozen checkbox baseline8/17 is a separate explicit metric, not a retroactive replacement denominator. Keep partially satisfied Issues open; no new tracking Issue or unrelated hardening detour.
+
 ## Bounded media backing reads checkpoint — 2026-12-03 (W-017)
 
 A-ORIGIN-73 continues O-OWNER's existing #35 from main7bbf708f22b14d507722834b3a11c2323746cd46 on codex/issue35-bounded-media-reads. #89 merged with equal tested tree after all exact-head checks; merged-main CI47113420448/CodeQL47113409862 passed. [Final logging evidence](https://github.com/shahoo-workspace/shahoo/issues/35#issuecomment-7374267085) preserves637 local passes/zero failures/three explained skips. Older pending snapshots below are historical.
