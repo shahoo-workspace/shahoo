@@ -34,6 +34,7 @@ export type ShippingChoice = {
 };
 
 export type CheckoutContext = {
+  guestPolicy?: { allowGuest: boolean; holdMinutes: number } | null;
   cart: CartSnapshot;
   methods: ShippingChoice[];
   paypingEnabled?: boolean;

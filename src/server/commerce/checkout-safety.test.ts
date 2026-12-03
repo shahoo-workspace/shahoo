@@ -7,7 +7,8 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { commitCheckout, consumeCartLines, resolveCheckoutAddress } from "./checkout.ts";
-import { reserveGuestCheckout } from "./guest-checkout-limit.ts";
+import { guestCheckoutPolicy, reserveGuestCheckout } from "./guest-checkout-limit.ts";
+import { releaseExpiredHolds } from "./holds.ts";
 import { isIdempotencyConflict } from "../db/sql-error.ts";
 import { cartItems, inventory, orders } from "../db/schema.ts";
 import * as schema from "../db/schema.ts";
@@ -287,4 +288,77 @@ test("guest cart quota survives IP rotation and missing-IP fallback", async (t) 
   assert.equal((await reserveGuestCheckout(db, {
     ip: null, cartKey: "synthetic-fixed-cart", now,
   })).ok, false);
+});
+
+
+test("guest policy defaults remain compatible and malformed explicit settings fail closed", () => {
+  assert.deepEqual(guestCheckoutPolicy({}), { allowGuest: true, holdMs: 86_400_000 });
+  assert.deepEqual(guestCheckoutPolicy({ SHAHOO_GUEST_CHECKOUT_MODE: "login-required", SHAHOO_GUEST_HOLD_MINUTES: "15" }), { allowGuest: false, holdMs: 900_000 });
+  for (const value of ["0", "-1", "1.5", "1e2", "1441", "Infinity", "999999999", "not-a-number"]) {
+    assert.equal(guestCheckoutPolicy({ SHAHOO_GUEST_HOLD_MINUTES: value }), null);
+  }
+  assert.equal(guestCheckoutPolicy({ SHAHOO_GUEST_CHECKOUT_MODE: "false" }), null);
+});
+
+function setGuestPolicy(t: test.TestContext, mode: string, minutes: string) {
+  const names = ["SHAHOO_GUEST_CHECKOUT_MODE", "SHAHOO_GUEST_HOLD_MINUTES"] as const;
+  const previous = names.map((name) => process.env[name]);
+  process.env[names[0]] = mode; process.env[names[1]] = minutes;
+  t.after(() => names.forEach((name, i) => {
+    if (previous[i] === undefined) delete process.env[name]; else process.env[name] = previous[i];
+  }));
+}
+
+for (const mode of ["login-required", "invalid"]) {
+  test(`new guest checkout ${mode} policy has no stock, cart, audit or throttle side effects`, async (t) => {
+    setGuestPolicy(t, mode, "15");
+    const { pg, db } = await open(); t.after(() => pg.close());
+    await db.update(schema.carts).set({ customerId: null }).where(eq(schema.carts.id, cart.id));
+    const result = await commitCheckout(db, addressInput, { ...cart, customerId: null, buyerKey: "g:policy" }, null);
+    assert.equal(result.ok, false);
+    for (const table of [orders, schema.orderItems, schema.orderEvents, schema.inventoryLogs, schema.auditLogs, schema.otpRequestBuckets]) {
+      assert.equal((await db.select().from(table)).length, 0);
+    }
+    assert.equal((await db.select().from(inventory))[0].reserved, 0);
+    assert.equal((await db.select().from(cartItems))[0].quantity, 2);
+  });
+}
+
+test("authenticated checkout ignores guest restrictions and retains the 24-hour hold", async (t) => {
+  setGuestPolicy(t, "login-required", "invalid");
+  const { pg, db } = await open(); t.after(() => pg.close());
+  const before = Date.now();
+  const placed = await commitCheckout(db, addressInput, cart, customer);
+  const after = Date.now(); assert.equal(placed.ok, true);
+  const [stored] = await db.select().from(orders);
+  const until = new Date(stored.stockHoldUntil!).getTime();
+  assert.ok(until >= before + 86_400_000 && until <= after + 86_400_000);
+});
+
+test("short guest holds expire once and bound replays survive later guest restrictions", async (t) => {
+  setGuestPolicy(t, "guest", "1");
+  const { pg, db } = await open(); t.after(() => pg.close());
+  await db.update(schema.carts).set({ customerId: null }).where(eq(schema.carts.id, cart.id));
+  const guest = { ...cart, customerId: null, buyerKey: "g:policy" };
+  const before = Date.now();
+  const placed = await commitCheckout(db, addressInput, guest, null);
+  const after = Date.now(); assert.equal(placed.ok, true);
+  if (!placed.ok) return;
+  const [stored] = await db.select().from(orders);
+  const until = new Date(stored.stockHoldUntil!).getTime();
+  assert.ok(until >= before + 60_000 && until <= after + 60_000);
+  process.env.SHAHOO_GUEST_CHECKOUT_MODE = "login-required";
+  process.env.SHAHOO_GUEST_HOLD_MINUTES = "invalid";
+  const replay = await commitCheckout(db, addressInput, guest, null);
+  assert.equal(replay.ok, true);
+  if (replay.ok) assert.equal(replay.orderId, placed.orderId);
+  assert.equal(new Date((await db.select().from(orders))[0].stockHoldUntil!).getTime(), until);
+  const otherBuyer = await commitCheckout(db, addressInput, { ...guest, buyerKey: "g:other" }, null);
+  assert.equal(otherBuyer.ok, false);
+  await db.update(orders).set({ stockHoldUntil: new Date(Date.now() - 1) }).where(eq(orders.id, placed.orderId));
+  await releaseExpiredHolds(db); await releaseExpiredHolds(db);
+  assert.equal((await db.select().from(inventory))[0].reserved, 0);
+  assert.equal((await db.select().from(inventory))[0].onHand, 5);
+  assert.equal((await db.select().from(orders))[0].stockState, "released");
+  assert.equal((await db.select().from(schema.inventoryLogs)).filter((row) => row.reason === "release_expired").length, 1);
 });

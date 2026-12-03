@@ -8,6 +8,20 @@ const WINDOW_MS = 15 * 60 * 1000;
 const IP_MAX = 20;
 const CART_MAX = 3;
 
+/** Server-only configuration; absence preserves the existing checkout policy.
+ * Invalid explicit settings block new guest orders, never a bound replay.
+ */
+export function guestCheckoutPolicy(env: Record<string, string | undefined> = process.env):
+  { allowGuest: boolean; holdMs: number } | null {
+  const mode = env.SHAHOO_GUEST_CHECKOUT_MODE?.trim() || "guest";
+  const minutes = env.SHAHOO_GUEST_HOLD_MINUTES?.trim() || "1440";
+  if (mode !== "guest" && mode !== "login-required") return null;
+  if (!/^[0-9]{1,4}$/.test(minutes)) return null;
+  const duration = Number(minutes);
+  if (duration < 1 || duration > 1440) return null;
+  return { allowGuest: mode === "guest", holdMs: duration * 60_000 };
+}
+
 type Tx = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 function hash(value: string): string { return createHash("sha256").update(`guest_checkout\n${value}`).digest("hex"); }
 function toBucket(row: { hits: number; windowStartedAt: Date | string; lastRequestAt: Date | string | null }): OtpBucket {

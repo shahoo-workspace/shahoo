@@ -373,7 +373,11 @@ export function CheckoutView({ initial }: { initial: CheckoutContext }) {
           <p className={pageKicker}>SHAHOO</p>
           <h1 className={pageTitle}>تسویه حساب</h1>
           <p className="mt-2 text-sm leading-8 text-muted">
-            سفارش با وضعیت «در انتظار پرداخت» ثبت می‌شود و موجودی تا ۲۴ ساعت کنار گذاشته می‌شود. {initial.paypingEnabled ? "با انتخاب پرداخت آنلاین، به پی‌پینگ هدایت می‌شوید." : "برای پیگیری، کد سفارش را نگه دارید و از راه‌های تماس فروشگاه استفاده کنید."}
+            {!initial.account && initial.guestPolicy === null
+              ? "ثبت سفارش مهمان موقتاً در دسترس نیست."
+              : !initial.account && initial.guestPolicy?.allowGuest === false
+                ? "برای ثبت سفارش ابتدا وارد حساب شوید."
+                : `سفارش با وضعیت «در انتظار پرداخت» ثبت می‌شود و موجودی تا ${new Intl.NumberFormat("fa-IR").format(initial.account ? 1440 : initial.guestPolicy?.holdMinutes ?? 1440)} دقیقه کنار گذاشته می‌شود.`} {initial.paypingEnabled ? "با انتخاب پرداخت آنلاین، به پی‌پینگ هدایت می‌شوید." : "برای پیگیری، کد سفارش را نگه دارید و از راه‌های تماس فروشگاه استفاده کنید."}
           </p>
         </div>
         {checking || stale || cartPending || hasRetry ? (
