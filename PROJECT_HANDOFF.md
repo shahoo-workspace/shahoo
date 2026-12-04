@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Active Windows lab checkpoint — 2026-12-04 (W-022)
+
+Owner-authorized first-host compatibility work is on local branch `codex/windows-test-compatibility` from main `7d8f419457e8ce32b85e915107fe4558ffeb29dc`, linked to [Issue #95](https://github.com/shahoo-workspace/shahoo/issues/95). The two URL-to-filesystem conversions and CRLF-sensitive helper rewrite are fixed; the three affected Windows test files passed13/13 and focused ESLint passed. The original `npm run test:project` failure is preserved and was not rerun. #94 remains browser-output-specific. Existing documentation changes from W-021 remain present on this branch. At the W-022 pre-publication snapshot, all changes were local. O-OWNER has since designated a command-scoped attribution label for this agent; it is not a verified GitHub account or deliverable mailbox and must not be added to global Git configuration. See #95 for current publication status.
+
+The disposable PostgreSQL16.16 cluster is preserved and running loopback-only at127.0.0.1:5432. The current agent is not elevated, so admin-env protection, bootstrap, migrations, role checks and PostgreSQL smoke tests are still blocked. Continue only in an authorized elevated, policy-permitted PowerShell7 session using the reviewed `protect-admin-env.ps1` then `bootstrap-db.ps1` sequence without `-Force`; target only `shahoo_test`, keep migration-owner/runtime separate, and verify grants before migration. No Docker backup harness, service/task registration, firewall change, reboot or Production operation is authorized here.
+
 ## Active operational-delivery checkpoint — 2026-12-04 (W-020)
 
 O-OWNER postpones VPS setup; A-ORIGIN-73 continues #22 on codex/issue22-reconciliation-delivery from main4a32327/#92. Exact-head and merge-main CI47268011937/CodeQL47268011173 passed; reuse [final evidence](https://github.com/shahoo-workspace/shahoo/issues/22#issuecomment-7401499553). Frozen acceptance11/17; full-local counters2/5 PRs,0/5 accepted whole Issues fromb72496a/#90's643-pass checkpoint. No fresh broad suite is due. [Memory](docs/MEMORY.md) and [master checkpoint](docs/PROJECT_MASTER_REPORT.md#operational-reconciliation-delivery--2026-12-04) hold current source/check details.
