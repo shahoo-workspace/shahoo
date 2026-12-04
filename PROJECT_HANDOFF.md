@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Active release verification checkpoint — 2026-12-04 (W-024)
+
+Owner postpones VPS execution; do not retry elevation/bootstrap or ask for more VPS access. Main34cdf96 merges #96 with equal tested tree; all exact-head executable/CodeQL checks passed, and [#95 accepted/closed](https://github.com/shahoo-workspace/shahoo/issues/95#issuecomment-7424430627). Windows13/13 is reported by Windows Lab Agent; A-ORIGIN-73 independently verified13/13 on POSIX. Original Windows broad failure and all operational boundaries remain historical evidence, not resolved host acceptance.
+
+A-ORIGIN-73 resumes existing #35 on `codex/issue35-bounded-staging-probe`: strict admission/plan/report with authenticated Vercel transport,16 read-only health GETs/concurrency2 all successful on existing guard-verified Staging Preview. This is older hosted code with matching health/client/package blobs, not a current release deployment or WAF/capacity test. See [protocol and limitations](docs/SECURITY_HARDENING.md#bounded-hosted-health-profile--issue-35-2026-12-04). Current full-local counters4/5 merged PRs,1/5 accepted Issues fromb72496a/#90; next merge requires one full-local checkpoint. Payment checklist remains11/17; real merchant/Sandbox/operator and Windows operational criteria remain external. #94 remains open. Do not re-run broad tests merely for onboarding.
+
 ## Active Windows lab checkpoint — 2026-12-04 (W-023)
 
 Owner-authorized first-host compatibility work is published in open [PR #96](https://github.com/shahoo-workspace/shahoo/pull/96) on `codex/windows-test-compatibility`, linked to open [Issue #95](https://github.com/shahoo-workspace/shahoo/issues/95). The Windows work actor is SHAHOO Windows Lab Agent, an owner-designated command-scoped attribution label, not a verified GitHub identity or mailbox; no model/version is claimed. Preserve A-ORIGIN-73 attribution for work actually performed by that originating agent. Three affected Windows test files passed13/13 and focused ESLint passed; the earlier worker-loop test passed4/4 using verified Git Bash and was not rerun. The original `npm run test:project` failure is preserved and was not rerun. #94 remains browser-output-specific.
