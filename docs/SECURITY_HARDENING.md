@@ -149,6 +149,24 @@ Current selected application controls (source evidence, not comprehensive endpoi
 | Readiness | One probe/process,2s response deadline,250ms failure backoff, fixed diagnostic | Multiple instances, healthy sequential volume and edge/host capacity |
 | Catalog/search/media/other RPC | Existing authorization, query/body bounds where implemented | No blanket request-rate/WAF coverage established; measure and stage narrowly before enforcing |
 
+### Bounded hosted health profile — Issue #35, 2026-12-04
+
+`scripts/staging-health-probe.mjs` provides two offline phases, not an unauthenticated HTTP runner. `plan <admission.json>` accepts fresh (at most ten minutes old) public provider metadata for the specifically approved Staging Preview, immutable build-guard evidence and five matching source blobs. It refuses Production/main aliases, unknown Stage bindings, unexpected fields, source drift and a DB-bearing/Production local process. Provider metadata must be independently verified by the operator; a caller-authored JSON file alone does not authenticate the target or attest its current configuration. Do not fetch secret values to populate it.
+
+Run with the existing Node runtime, without new packages:
+
+```sh
+node --test scripts/staging-health-probe.test.mjs
+node scripts/staging-health-probe.mjs plan /private-temporary-directory/admission.json
+node scripts/staging-health-probe.mjs report /private-temporary-directory/evidence.json
+```
+
+The operator supplies evidence as `{ "plan": <exact plan output>, "samples": <sanitized samples> }`. Use `sanitizeSample(index, response, durationMs)` from the module immediately after each response; it retains only index, status, duration, byte count and health-contract booleans. Never persist raw responses, auth headers, cookies, share URLs or provider errors. The reporter validates shape, fixed request plan, unique indices and consistent scalar results; it cannot prove that operator-supplied evidence actually came from the network. Missing/failed samples produce a failing exit status. Preserve failed or incomplete runs rather than retrying to obtain a pass.
+
+Use the existing authenticated Vercel connector as the separate transport. No protection changes or new bypass credentials. Execute only the plan's fixed GET `/api/health` requests (every eighth is liveness): default16, maximum20, concurrency at most2. Count admission health calls separately, keep total requests at most20, never retry, stop scheduling on the first failure or after60s, and await any already in-flight calls. Connector calls cannot necessarily be cancelled;60s is a scheduling cutoff, not a guaranteed network completion deadline. The module emits the budget but does not itself execute or enforce transport scheduling. Refresh target admission before each run; do not silently reuse this dated target if metadata, guard, aliases or source parity change.
+
+Executed2026-12-04: existing Preview dpl_Ac11mLTEedcaJhD9mCn5Pqg4FySS at16bafaf, immutable STAGING_OK marker and fresh Neon Stage endpoint metadata; five health/client/package blobs equal main34cdf96. One readiness admission request200, then16/16 profile requests200/JSON/no-store/expected health fields, concurrency2, no retries. Wall23,489ms, connector-inclusive p50=3,008ms/p95=max4,306ms. No credentials/configuration/customer data or stateful/provider endpoint was accessed. The older liveness preflight is separate dated evidence. Full deployed app is older than main; this is not release acceptance. Timings include connector/auth overhead and do not establish origin latency, sustainable capacity, comprehensive rate limiting, distributed abuse protection or WAF/DDoS effectiveness. Those #35 criteria remain open.
+
 ### Opt-in guest reservation policy — Issue #31, 2026-12-03
 
 Requester O-OWNER; source implementation/testing executor A-ORIGIN-73. Existing default behavior remains guest checkout with a 1,440-minute (24-hour) hold. No live policy was activated. Two server-only optional settings prepare the outstanding owner decision:

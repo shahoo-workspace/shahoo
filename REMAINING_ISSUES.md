@@ -1,6 +1,6 @@
 # SHAHOO — Current issue index
 
-**Last reconciled:** 2026-12-03 (16 open Issues; live list fetched for existing #35 bounded backing-media read work)
+**Last reconciled:** 2026-12-04 (17 open Issues; live list fetched after #95 acceptance; Windows host work paused)
 
 GitHub Issues are the sole live issue tracker. This file is only a compact navigation index; do not copy full descriptions, status discussions or test results here. Update the GitHub Issue and [Project Master Report](docs/PROJECT_MASTER_REPORT.md) when the release posture or verified evidence materially changes.
 
@@ -28,6 +28,8 @@ GitHub Issues are the sole live issue tracker. This file is only a compact navig
 - [#35 — DDoS, bot-abuse, WAF/edge protection and bounded Staging verification](https://github.com/shahoo-workspace/shahoo/issues/35)
 - [#36 — Repository licensing, third-party notices and asset-rights evidence](https://github.com/shahoo-workspace/shahoo/issues/36)
 
+
+- [#94 — Guarded browser smoke output on Windows](https://github.com/shahoo-workspace/shahoo/issues/94)
 
 ## Product knowledge integration
 
