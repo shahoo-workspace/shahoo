@@ -345,10 +345,16 @@ async function main() {
     }
     await appPool.query("UPDATE payment_attempts SET state='provider_outcome_unknown', reconciliation_required=true, created_at=now()-interval '1 hour', settlement_error='synthetic-private-diagnostic' WHERE order_id='ci-retry-order'");
     const alertRace = await Promise.all(Array.from({ length: 4 }, () => recordPaymentReconciliationAlerts(appDb)));
-    if (alertRace.reduce((sum, n) => sum + n, 0) !== 2 || await recordPaymentReconciliationAlerts(appDb) !== 0) throw new Error('Concurrent reconciliation diagnostics duplicated or were lost');
+    // The failed-compensation fixture deliberately remains in reconciliation too.
+    // Assert every exact diagnostic ID, rather than overlooking that additional case.
+    const alertAttempts = (await appPool.query("SELECT id,order_id FROM payment_attempts WHERE order_id IN ('ci-retry-order','ci-reversal-order')")).rows;
+    if (alertAttempts.length !== 2) throw new Error('Expected both independent payment fixtures');
+    const expectedAlerts = alertAttempts.flatMap(a => [`pay-recon:new:${a.id}`, ...(a.order_id === 'ci-retry-order' ? [`pay-recon:aged:${a.id}`] : [])]).sort();
+    const savedAlerts = (await appPool.query("SELECT id FROM ops_diagnostics WHERE id LIKE 'pay-recon:%' ORDER BY id")).rows.map(a => a.id).sort();
+    if (alertRace.reduce((sum, n) => sum + n, 0) !== 3 || JSON.stringify(savedAlerts) !== JSON.stringify(expectedAlerts) || await recordPaymentReconciliationAlerts(appDb) !== 0) throw new Error('Concurrent reconciliation diagnostics duplicated or were lost');
     const reconciliation = await paymentReconciliationQueue(appDb, 'CI-RETRY');
     if (reconciliation.rows.length !== 1 || JSON.stringify(reconciliation).includes('synthetic-private-diagnostic') || JSON.stringify(reconciliation).includes('ci-retry-code')) throw new Error('Reconciliation queue lost a case or leaked private evidence');
-    console.log('[postgres-reconciliation] PASS — four independent workers recorded exactly one new/aged diagnostic pair and queue omitted private provider evidence');
+    console.log('[postgres-reconciliation] PASS — four independent workers recorded the exact new/aged retry pair plus one new compensation diagnostic; replay deduplicated and queue omitted private provider evidence');
     const otpNow = Date.now();
     await appPool.query("INSERT INTO otp_request_buckets(scope,subject_hash,window_started_at,hits) VALUES ('otp_send_day','all',$1,0),('otp_send_burst','all',$1,$2)", [new Date(otpNow), OTP_SEND_BURST_MAX - 1]);
     const sendRace = await Promise.all(Array.from({ length: 4 }, (_, i) => reserveOtpSend(appDb, { mobileHash: `ci-otp-mobile-${i}`, ipHash: `ci-otp-ip-${i}`, now: otpNow })));
