@@ -8,7 +8,7 @@ export function payPingCancellationEnabled(env: NodeJS.ProcessEnv = process.env)
 }
 
 /** Private report payloads are bounded and discarded, never logged/persisted/returned. */
-async function reportJson(response: Response): Promise<Record<string, unknown> | null> {
+export async function readBoundedPayPingJson(response: Response): Promise<Record<string, unknown> | null> {
   if (!response.ok || !response.body) { void response.body?.cancel().catch(() => undefined); return null; }
   const reader = response.body.getReader(), chunks: Uint8Array[] = [];
   let length = 0;
@@ -43,7 +43,7 @@ export async function withdrawUnusedPayPingIntent(
       method: "GET", redirect: "error", headers: { authorization: `Bearer ${config.apiKey}`, accept: "application/json" },
       signal: AbortSignal.timeout(8000),
     });
-    const value = await reportJson(report);
+    const value = await readBoundedPayPingJson(report);
     if (!value) return { confirmed: false, reason: "unknown" };
     if (value.code !== input.paymentCode || value.clientRefId !== input.clientRefId || value.version !== 2 ||
         value.paymentStatus !== 0 || !Array.isArray(value.tries) || value.tries.length !== 0) {

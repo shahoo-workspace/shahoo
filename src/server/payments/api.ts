@@ -34,3 +34,7 @@ export const cancelUnusedPayPingForCustomerFn = createServerFn({ method: "POST" 
 export const cancelUnusedPayPingForAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ attemptId: z.string().min(1).max(80) }).parse(input))
   .handler(async ({ data }) => (await import("./cancellation.ts")).cancelUnusedPayPingForAdmin(data.attemptId));
+
+export const reverseUnsettledPayPingForAdminFn = createServerFn({ method: "POST" })
+  .validator((input: unknown) => z.object({ attemptId: z.string().min(1).max(80) }).parse(input))
+  .handler(async ({ data }) => (await import("./reversal.ts")).reverseUnsettledPayPingForAdmin(data.attemptId));

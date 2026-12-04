@@ -151,6 +151,7 @@ export type OrderView = {
     verificationReady: boolean;
     settlementReady: boolean;
     canCancel?: boolean;
+    canReverse?: boolean;
     createdAtLabel: string;
   }>;
   staffNote: string | null;
