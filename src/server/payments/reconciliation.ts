@@ -6,7 +6,7 @@ const PAGE = 20;
 const LEASE_MS = 5 * 60_000;
 export const RECONCILIATION_AGE_MS = 30 * 60_000;
 
-function needsReview(now: number) {
+export function needsReview(now: number) {
   return or(
     eq(paymentAttempts.reconciliationRequired, true),
     inArray(paymentAttempts.state, ["provider_outcome_unknown", "manual_review", "provider_verified", "local_settlement_pending"]),

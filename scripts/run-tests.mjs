@@ -22,6 +22,7 @@ async function collect(dir) {
 }
 
 const applicationTests = [
+  "src/server/notify/ops-webhook.test.ts",
   "src/server/payments/payping-reverse.test.ts",
   "src/server/payments/payping-cancel.test.ts",
   "src/server/auth/sms-budget.test.ts",
@@ -43,6 +44,7 @@ const applicationTests = [
   "src/server/sms/payping-providers.test.ts",
 ];
 const migrationTests = [
+  "src/server/notify/reconciliation-delivery.test.ts",
   "src/server/health-route.test.ts", "src/server/seo/torob-feed.test.ts",
   "src/server/db/migration-0502.test.ts", "src/server/db/migration-release-0019.test.ts",
   "src/server/db/migration-financial-invariants.test.ts",

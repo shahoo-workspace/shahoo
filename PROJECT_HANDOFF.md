@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Active operational-delivery checkpoint — 2026-12-04 (W-020)
+
+O-OWNER postpones VPS setup; A-ORIGIN-73 continues #22 on codex/issue22-reconciliation-delivery from main4a32327/#92. Exact-head and merge-main CI47268011937/CodeQL47268011173 passed; reuse [final evidence](https://github.com/shahoo-workspace/shahoo/issues/22#issuecomment-7401499553). Frozen acceptance11/17; full-local counters2/5 PRs,0/5 accepted whole Issues fromb72496a/#90's643-pass checkpoint. No fresh broad suite is due. [Memory](docs/MEMORY.md) and [master checkpoint](docs/PROJECT_MASTER_REPORT.md#operational-reconciliation-delivery--2026-12-04) hold current source/check details.
+
+New optional delivery reuses notifications with additive0022 and a signed bounded webhook/outbox. Defaults remain off; no real target/key or outbound channel was configured. Read [activation, receiver deduplication, schedule/clock/backlog, crash/dead-letter and rollback boundaries](docs/PAYPING_CONFIGURATION_CHECKLIST.md#optional-operational-alert-delivery--issue-22-2026-12-04). Schema source21 root files is not live application; #13's0019 target stays separate. Only disposable migration/loopback/PG tests are authorized here. Do not activate from simulator acknowledgements or drop history. Actual merchant/Sandbox and operator receipt remain external. #22 remains open; no new tracking Issue or unrelated hardening. Fold post-merge outcomes into the next meaningful source batch, not a status-only PR.
+
 ## Active compensation checkpoint — 2026-12-04 (W-019)
 
 Continue existing #22 from mainb7b2f68 (#91/equal tested ddeb81f). Exact-head and merged-main CI47131688421/CodeQL47131685636 passed. [#20 final evidence](https://github.com/shahoo-workspace/shahoo/issues/20#issuecomment-7382190830) records4/5 checked; #20 remains open for bank-entered terminal rules, #21 for actual merchant/Sandbox contract. Frozen acceptance10/17 at start is separate from historical67% packages. A-ORIGIN-73 implements codex/issue22-provider-reversal; [memory](docs/MEMORY.md) and [master checkpoint](docs/PROJECT_MASTER_REPORT.md#guarded-provider-compensation--2026-12-04) preserve exact progress/failures/checks.

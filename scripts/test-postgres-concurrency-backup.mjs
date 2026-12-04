@@ -6,7 +6,7 @@
  * clients, then pg_dump/pg_restore round-trips the scratch database.
  * Refuses non-loopback hosts and any source database except shahoo_test.
  */
-import { randomUUID } from "node:crypto";
+import { randomUUID, createHmac } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +20,7 @@ import { reserveGuestCheckout } from "../src/server/commerce/guest-checkout-limi
 import { createHealthHandler } from "../src/server/health.ts";
 import { commitCheckout } from "../src/server/commerce/checkout.ts";
 import { releaseExpiredHolds } from "../src/server/commerce/holds.ts";
+import { deliverReconciliationAlerts } from "../src/server/notify/reconciliation-delivery.ts";
 import { paymentReconciliationQueue, recordPaymentReconciliationAlerts } from "../src/server/payments/reconciliation.ts";
 import { cancelUnusedPayPingAttempt, markExpiredPayPingAttempts } from "../src/server/payments/cancellation.ts";
 import { reverseUnsettledPayPingAttempt } from "../src/server/payments/reversal.ts";
@@ -355,6 +356,22 @@ async function main() {
     const reconciliation = await paymentReconciliationQueue(appDb, 'CI-RETRY');
     if (reconciliation.rows.length !== 1 || JSON.stringify(reconciliation).includes('synthetic-private-diagnostic') || JSON.stringify(reconciliation).includes('ci-retry-code')) throw new Error('Reconciliation queue lost a case or leaked private evidence');
     console.log('[postgres-reconciliation] PASS — four independent workers recorded the exact new/aged retry pair plus one new compensation diagnostic; replay deduplicated and queue omitted private provider evidence');
+    const deliveryEnv = { NODE_ENV: 'production', SHAHOO_OPS_ALERT_WEBHOOK_ENABLED: '1', SHAHOO_OPS_ALERT_WEBHOOK_URL: 'https://ops.example.test/receive', SHAHOO_OPS_ALERT_WEBHOOK_KEY: 'synthetic-ops-alert-key-only-for-tests' };
+    const deliveryCalls = [];
+    const deliveryFetch = async (url, init) => {
+      if (String(url) !== deliveryEnv.SHAHOO_OPS_ALERT_WEBHOOK_URL || init?.method !== 'POST' || init.redirect !== 'error') throw new Error('Unexpected mocked alert transport');
+      const headers = new Headers(init.headers), body = String(init.body), payload = JSON.parse(body);
+      if (headers.get('x-shahoo-event-id') !== payload.id || headers.get('x-shahoo-signature') !== 'v1=' + createHmac('sha256', deliveryEnv.SHAHOO_OPS_ALERT_WEBHOOK_KEY).update(headers.get('x-shahoo-timestamp') + '.' + body).digest('hex') || body.includes('synthetic-private') || body.includes('ci-retry-code') || body.includes('ci-reversal-code')) throw new Error('Alert signature/identity/privacy invariant failed');
+      deliveryCalls.push(payload.id);
+      return new Response(null, { status: 204 });
+    };
+    const dispatchRace = await Promise.all(Array.from({ length: 4 }, () => deliverReconciliationAlerts(appDb, { env: deliveryEnv, fetcher: deliveryFetch })));
+    const deliveredRows = (await appPool.query("SELECT state,attempt_count FROM notification_deliveries")).rows;
+    const notices = (await appPool.query("SELECT body FROM notifications WHERE channel='ops_webhook'")).rows;
+    if (dispatchRace.reduce((sum, r) => sum + r.acknowledged, 0) !== 3 || deliveryCalls.length !== 3 || new Set(deliveryCalls).size !== 3 || deliveredRows.length !== 3 || deliveredRows.some(r => r.state !== 'delivered' || r.attempt_count !== 1) || notices.length !== 3 || JSON.stringify(notices).includes(deliveryEnv.SHAHOO_OPS_ALERT_WEBHOOK_KEY)) throw new Error('Concurrent operational delivery duplicated/lost an event or leaked its key');
+    const dispatchReplay = await deliverReconciliationAlerts(appDb, { env: deliveryEnv, fetcher: deliveryFetch });
+    if (dispatchReplay.queued !== 0 || dispatchReplay.acknowledged !== 0 || deliveryCalls.length !== 3) throw new Error('Acknowledged operational events were delivered again');
+    console.log('[postgres-ops-delivery] PASS — four independent workers delivered three unique signed minimal events once in this controlled transport and replay sent none; no real receiver/receipt claim');
     const otpNow = Date.now();
     await appPool.query("INSERT INTO otp_request_buckets(scope,subject_hash,window_started_at,hits) VALUES ('otp_send_day','all',$1,0),('otp_send_burst','all',$1,$2)", [new Date(otpNow), OTP_SEND_BURST_MAX - 1]);
     const sendRace = await Promise.all(Array.from({ length: 4 }, (_, i) => reserveOtpSend(appDb, { mobileHash: `ci-otp-mobile-${i}`, ipHash: `ci-otp-ip-${i}`, now: otpNow })));
