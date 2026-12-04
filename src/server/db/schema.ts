@@ -745,6 +745,24 @@ export const notifications = pgTable("notifications", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const notificationDeliveries = pgTable("notification_deliveries", {
+  notificationId: text("notification_id").primaryKey().references(() => notifications.id, { onDelete: "cascade" }),
+  diagnosticId: text("diagnostic_id").notNull().unique().references(() => opsDiagnostics.id),
+  state: text("state").notNull().default("pending"),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+  leaseToken: text("lease_token"),
+  leaseUntil: timestamp("lease_until", { withTimezone: true }),
+  deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+  lastErrorCode: text("last_error_code"),
+}, (table) => [
+  check("notification_delivery_state", sql`${table.state} IN ('pending','sending','retry','delivered','dead','cancelled')`),
+  check("notification_delivery_attempts", sql`${table.attemptCount} BETWEEN 0 AND 5`),
+  check("notification_delivery_lease", sql`(${table.state}='sending' AND ${table.leaseToken} IS NOT NULL AND ${table.leaseUntil} IS NOT NULL) OR (${table.state}<>'sending' AND ${table.leaseToken} IS NULL AND ${table.leaseUntil} IS NULL)`),
+  index("notification_deliveries_ready_idx").on(table.state, table.nextAttemptAt),
+  index("notification_deliveries_lease_idx").on(table.leaseUntil).where(sql`${table.state}='sending'`),
+]);
+
 export const auditLogs = pgTable("audit_logs", {
   id: text("id").primaryKey(),
   actorType: text("actor_type").notNull(),

@@ -115,12 +115,13 @@ catch { if (`$_.Exception -is [UnauthorizedAccessException] -or `$_.Exception.In
     # Verify optional guest and estimated-SMS policies survive the runtime projection.
     $guestPolicyEnv = Join-Path $root "guest-policy.env"
     try {
-        @("SHAHOO_GUEST_CHECKOUT_MODE=login-required", "SHAHOO_GUEST_HOLD_MINUTES=15", "SHAHOO_SMS_ESTIMATED_SEND_IRR=100", "SHAHOO_SMS_RESERVATION_BUDGET_IRR=1000", "PAYPING_CANCEL_ENABLED=1", "PAYPING_REVERSAL_ENABLED=1", "UNRELATED_SETTING=excluded") | Set-Content -Encoding ascii $guestPolicyEnv
+        @("SHAHOO_GUEST_CHECKOUT_MODE=login-required", "SHAHOO_GUEST_HOLD_MINUTES=15", "SHAHOO_SMS_ESTIMATED_SEND_IRR=100", "SHAHOO_SMS_RESERVATION_BUDGET_IRR=1000", "PAYPING_CANCEL_ENABLED=1", "PAYPING_REVERSAL_ENABLED=1", "SHAHOO_OPS_ALERT_WEBHOOK_ENABLED=1", "SHAHOO_OPS_ALERT_WEBHOOK_URL=https://ops.example.test/receive", "SHAHOO_OPS_ALERT_WEBHOOK_KEY=synthetic-ops-alert-key-only-for-tests", "UNRELATED_SETTING=excluded") | Set-Content -Encoding ascii $guestPolicyEnv
         $guestPolicy = Read-ShahooRuntimeEnv $guestPolicyEnv
-        if ($guestPolicy.Count -ne 6 -or $guestPolicy.SHAHOO_GUEST_CHECKOUT_MODE -ne "login-required" -or $guestPolicy.SHAHOO_GUEST_HOLD_MINUTES -ne "15") { throw "Windows runtime dropped guest policy settings." }
+        if ($guestPolicy.Count -ne 9 -or $guestPolicy.SHAHOO_GUEST_CHECKOUT_MODE -ne "login-required" -or $guestPolicy.SHAHOO_GUEST_HOLD_MINUTES -ne "15") { throw "Windows runtime dropped guest policy settings." }
         if ($guestPolicy.SHAHOO_SMS_ESTIMATED_SEND_IRR -ne "100" -or $guestPolicy.SHAHOO_SMS_RESERVATION_BUDGET_IRR -ne "1000") { throw "Windows runtime dropped SMS budget settings." }
         if ($guestPolicy.PAYPING_CANCEL_ENABLED -ne "1") { throw "Windows runtime dropped unused-payment cancellation policy." }
         if ($guestPolicy.PAYPING_REVERSAL_ENABLED -ne "1") { throw "Windows runtime dropped guarded payment reversal policy." }
+        if ($guestPolicy.SHAHOO_OPS_ALERT_WEBHOOK_ENABLED -ne "1" -or $guestPolicy.SHAHOO_OPS_ALERT_WEBHOOK_URL -ne "https://ops.example.test/receive" -or $guestPolicy.SHAHOO_OPS_ALERT_WEBHOOK_KEY -ne "synthetic-ops-alert-key-only-for-tests") { throw "Windows runtime dropped operational alert transport policy." }
         if ($guestPolicy.ContainsKey("UNRELATED_SETTING")) { throw "Windows runtime accepted an unrelated configuration key." }
     } finally { Remove-Item -LiteralPath $guestPolicyEnv -Force -ErrorAction SilentlyContinue }
     $config = Read-ShahooRuntimeEnv ".env"
