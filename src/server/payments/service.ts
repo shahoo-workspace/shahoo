@@ -1,3 +1,4 @@
+import { hasPayPingReversalClaim } from "./reversal-claim.ts";
 import { and, eq, sql } from "drizzle-orm";
 import { isLineSellable, paymentTransition } from "../../lib/commerce-integrity.ts";
 import { writeAudit } from "../auth/audit.ts";
@@ -186,6 +187,7 @@ export async function captureVerifiedPayment(
     await db.transaction(async (tx) => {
       const [locked] = await tx.select().from(orders).where(eq(orders.id, order.id)).for("update").limit(1);
       if (!locked) throw new PaymentHalt({ ok: false, message: "سفارش پیدا نشد." });
+      if (await hasPayPingReversalClaim(tx, locked.id)) throw new PaymentHalt({ ok: false, message: "نتیجهٔ بازگشت وجه نیاز به تطبیق دارد." });
       if (locked.paymentStatus === "verified" || locked.stockState === "captured") {
         throw new PaymentHalt({ ok: false, message: "این سفارش قبلاً پرداخت شده است." });
       }
@@ -292,6 +294,7 @@ async function recordTerminalPayment(
     await db.transaction(async (tx) => {
       const [locked] = await tx.select().from(orders).where(eq(orders.id, order.id)).for("update").limit(1);
       if (!locked || locked.paymentStatus === "verified" || locked.stockState === "captured") return;
+      if (await hasPayPingReversalClaim(tx, locked.id)) return;
       const paymentId = `pay-${crypto.randomUUID()}`;
       await tx.insert(payments).values({
         id: paymentId,

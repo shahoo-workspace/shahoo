@@ -86,13 +86,13 @@ async function jsonRequest<T>(path: string, apiKey: string, body: unknown, fetch
 
 export async function createPayPingIntent(
   config: PayPingConfig,
-  input: { amountIrr: number; clientRefId: string; description: string },
+  input: { amountIrr: number; clientRefId: string; description: string; isReversible?: boolean },
   fetcher: typeof fetch = fetch,
 ): Promise<PayPingIntent> {
   const amountToman = paymentAmountToPayPingToman(input.amountIrr);
   if (!validReturnUrl(config.returnUrl) || !config.apiKey || !/^[a-zA-Z0-9_-]{1,100}$/.test(input.clientRefId)) throw new Error("payping_config_invalid");
   const result = await jsonRequest<Record<string, unknown>>(PAYMENT_PATH, config.apiKey, {
-    amount: amountToman, returnUrl: config.returnUrl, clientRefId: input.clientRefId, description: input.description.slice(0, 200),
+    amount: amountToman, returnUrl: config.returnUrl, clientRefId: input.clientRefId, description: input.description.slice(0, 200), ...(input.isReversible === true ? { isReversible: true } : {}),
   }, fetcher);
   const p = result.payload;
   if (result.status !== 200 || !p || typeof p.paymentCode !== "string" || !p.paymentCode || typeof p.url !== "string" || !Number.isSafeInteger(p.amount) || p.amount !== amountToman) {

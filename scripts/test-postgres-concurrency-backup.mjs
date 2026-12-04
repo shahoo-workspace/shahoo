@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
 import pg from "pg";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "../src/server/db/schema.ts";
 import { reserveGuestCheckout } from "../src/server/commerce/guest-checkout-limit.ts";
@@ -21,7 +22,8 @@ import { commitCheckout } from "../src/server/commerce/checkout.ts";
 import { releaseExpiredHolds } from "../src/server/commerce/holds.ts";
 import { paymentReconciliationQueue, recordPaymentReconciliationAlerts } from "../src/server/payments/reconciliation.ts";
 import { cancelUnusedPayPingAttempt, markExpiredPayPingAttempts } from "../src/server/payments/cancellation.ts";
-import { initiatePayPingPaymentForCustomer } from "../src/server/payments/payping-lifecycle.ts";
+import { reverseUnsettledPayPingAttempt } from "../src/server/payments/reversal.ts";
+import { initiatePayPingPaymentForCustomer, retryPayPingVerificationAttempt } from "../src/server/payments/payping-lifecycle.ts";
 import { captureVerifiedPayment } from "../src/server/payments/service.ts";
 import { moveOrderStatus } from "../src/server/commerce/fulfillment.ts";
 
@@ -260,7 +262,7 @@ async function main() {
     await appPool.query(`INSERT INTO orders (id, public_code, customer_id, status, full_name, mobile, province, city, address_line, subtotal_irr, total_irr, payment_status, stock_state, stock_hold_until)
       VALUES ('ci-retry-order', 'CI-RETRY', 'ci-customer-a', 'awaiting_payment', 'Synthetic', '09120000001', 'Test', 'Test', 'Test', 1000, 1000, 'unpaid', 'held', now() + interval '5 minutes')`);
     const priorFetch = globalThis.fetch;
-    const providerNames = ['NODE_ENV', 'PAYMENT_PROVIDER', 'PAYPING_LIVE', 'PAYPING_API_KEY', 'PAYPING_RETURN_URL', 'APP_URL', 'PAYPING_CANCEL_ENABLED'];
+    const providerNames = ['NODE_ENV', 'PAYMENT_PROVIDER', 'PAYPING_LIVE', 'PAYPING_API_KEY', 'PAYPING_RETURN_URL', 'APP_URL', 'PAYPING_CANCEL_ENABLED', 'PAYPING_REVERSAL_ENABLED'];
     const priorEnv = Object.fromEntries(providerNames.map((name) => [name, process.env[name]]));
     let creationCalls = 0;
     try {
@@ -309,16 +311,50 @@ async function main() {
       const expiryAudits = (await appPool.query("SELECT count(*)::int AS count FROM audit_logs WHERE entity_id=$1 AND action='payment.deadline_elapsed'", [attempt.id])).rows[0].count;
       if (deadlines.reduce((sum, n) => sum + n, 0) !== 1 || expiryAudits !== 1) throw new Error('Concurrent expiry bookkeeping duplicated the transition/audit');
       console.log('[postgres-payment-deadline] PASS — four independent connections recorded one recoverable deadline transition/audit without provider calls');
+      process.env.PAYPING_REVERSAL_ENABLED = '1';
+      await appPool.query(`INSERT INTO orders (id, public_code, customer_id, status, full_name, mobile, province, city, address_line, subtotal_irr, total_irr, payment_status, stock_state, stock_hold_until)
+        VALUES ('ci-reversal-order', 'CI-REVERSAL', 'ci-customer-a', 'awaiting_payment', 'Synthetic', '09120000001', 'Test', 'Test', 'Test', 1000, 1000, 'unpaid', 'held', now()+interval '5 minutes')`);
+      const reversalKey = randomUUID();
+      globalThis.fetch = async (url, init) => {
+        if (String(url).endsWith('/verify')) return Response.json({ code: 'ci-reversal-code', clientRefId: reversalKey, amount: 100, paymentRefId: 44444 });
+        if (JSON.parse(String(init?.body)).isReversible !== true) throw new Error('Reversibility was not explicitly requested');
+        return Response.json({ paymentCode: 'ci-reversal-code', amount: 100, url: 'https://api.payping.ir/v3/pay/start/ci-reversal-code' });
+      };
+      const reverseIntent = await initiatePayPingPaymentForCustomer(appDb, 'ci-customer-a', 'ci-reversal-order', reversalKey);
+      await appPool.query("UPDATE orders SET status='expired', stock_state='released', stock_hold_until=NULL WHERE id='ci-reversal-order'");
+      await appPool.query("UPDATE payment_attempts SET state='provider_outcome_unknown', verification_payment_ref_id=44444, reconciliation_required=true WHERE id=$1", [reverseIntent.attemptId]);
+      const [verifyCandidate] = await appDb.select().from(schema.paymentAttempts).where(eq(schema.paymentAttempts.id, reverseIntent.attemptId));
+      let settlementFailed = false;
+      try { await retryPayPingVerificationAttempt(appDb, verifyCandidate); } catch (error) { if (error?.message !== 'payment_reconciliation_required') throw error; settlementFailed = true; }
+      if (!settlementFailed) throw new Error('Synthetic stock recovery unexpectedly succeeded');
+      let reversals = 0;
+      globalThis.fetch = async (url) => {
+        if (String(url) !== 'https://api.payping.ir/v3/pay/reverse') throw new Error('Unexpected mocked compensation request');
+        reversals++;
+        return Response.json({ code: 'ci-reversal-code', clientRefId: reversalKey, amount: 100, paymentRefId: 44444, reversedDate: new Date().toISOString() });
+      };
+      const reversed = await Promise.all(Array.from({ length: 4 }, () => reverseUnsettledPayPingAttempt(appDb, reverseIntent.attemptId, 'ci-admin')));
+      const reversalAudits = (await appPool.query("SELECT action, metadata FROM audit_logs WHERE id IN ($1,$2)", [`aud-payping-reverse-${reverseIntent.attemptId}`, `aud-payping-reverse-result-${reverseIntent.attemptId}`])).rows;
+      const reversalState = (await appPool.query("SELECT state, reconciliation_required, settlement_error FROM payment_attempts WHERE id=$1", [reverseIntent.attemptId])).rows[0];
+      const compensationMoney = (await appPool.query("SELECT count(*)::int AS count FROM payments WHERE order_id='ci-reversal-order'")).rows[0].count;
+      if (!reversed.some(r => r.ok) || reversals !== 1 || reversalAudits.length !== 2 || !reversalAudits.some(a => a.metadata.providerOutcome === 'confirmed') || reversalState.state !== 'manual_review' || !reversalState.reconciliation_required || reversalState.settlement_error !== 'payping_reversal_confirmed' || compensationMoney !== 0) throw new Error('Concurrent compensation duplicated provider work, lost its result or created a ledger refund');
+      console.log('[postgres-payment-compensation] PASS — verified stock shortfall and four independent reversals produced one request/result, preserving reconciliation and separate ledger');
     } finally {
       globalThis.fetch = priorFetch;
       for (const name of providerNames) { if (priorEnv[name] === undefined) delete process.env[name]; else process.env[name] = priorEnv[name]; }
     }
     await appPool.query("UPDATE payment_attempts SET state='provider_outcome_unknown', reconciliation_required=true, created_at=now()-interval '1 hour', settlement_error='synthetic-private-diagnostic' WHERE order_id='ci-retry-order'");
     const alertRace = await Promise.all(Array.from({ length: 4 }, () => recordPaymentReconciliationAlerts(appDb)));
-    if (alertRace.reduce((sum, n) => sum + n, 0) !== 2 || await recordPaymentReconciliationAlerts(appDb) !== 0) throw new Error('Concurrent reconciliation diagnostics duplicated or were lost');
+    // The failed-compensation fixture deliberately remains in reconciliation too.
+    // Assert every exact diagnostic ID, rather than overlooking that additional case.
+    const alertAttempts = (await appPool.query("SELECT id,order_id FROM payment_attempts WHERE order_id IN ('ci-retry-order','ci-reversal-order')")).rows;
+    if (alertAttempts.length !== 2) throw new Error('Expected both independent payment fixtures');
+    const expectedAlerts = alertAttempts.flatMap(a => [`pay-recon:new:${a.id}`, ...(a.order_id === 'ci-retry-order' ? [`pay-recon:aged:${a.id}`] : [])]).sort();
+    const savedAlerts = (await appPool.query("SELECT id FROM ops_diagnostics WHERE id LIKE 'pay-recon:%' ORDER BY id")).rows.map(a => a.id).sort();
+    if (alertRace.reduce((sum, n) => sum + n, 0) !== 3 || JSON.stringify(savedAlerts) !== JSON.stringify(expectedAlerts) || await recordPaymentReconciliationAlerts(appDb) !== 0) throw new Error('Concurrent reconciliation diagnostics duplicated or were lost');
     const reconciliation = await paymentReconciliationQueue(appDb, 'CI-RETRY');
     if (reconciliation.rows.length !== 1 || JSON.stringify(reconciliation).includes('synthetic-private-diagnostic') || JSON.stringify(reconciliation).includes('ci-retry-code')) throw new Error('Reconciliation queue lost a case or leaked private evidence');
-    console.log('[postgres-reconciliation] PASS — four independent workers recorded exactly one new/aged diagnostic pair and queue omitted private provider evidence');
+    console.log('[postgres-reconciliation] PASS — four independent workers recorded the exact new/aged retry pair plus one new compensation diagnostic; replay deduplicated and queue omitted private provider evidence');
     const otpNow = Date.now();
     await appPool.query("INSERT INTO otp_request_buckets(scope,subject_hash,window_started_at,hits) VALUES ('otp_send_day','all',$1,0),('otp_send_burst','all',$1,$2)", [new Date(otpNow), OTP_SEND_BURST_MAX - 1]);
     const sendRace = await Promise.all(Array.from({ length: 4 }, (_, i) => reserveOtpSend(appDb, { mobileHash: `ci-otp-mobile-${i}`, ipHash: `ci-otp-ip-${i}`, now: otpNow })));

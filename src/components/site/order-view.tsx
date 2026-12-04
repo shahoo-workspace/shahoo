@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import type { OrderView } from "@/lib/commerce-types";
 import { formatTomanFromIrr, toPersianNum } from "@/lib/format";
 import { cancelUnpaidOrderFn } from "@/server/offers/api";
-import { cancelUnusedPayPingForCustomerFn, cancelUnusedPayPingForAdminFn, initiatePayPingPaymentFn, retryPayPingSettlementForAdminFn, retryPayPingVerificationForAdminFn } from "@/server/payments/api";
+import { reverseUnsettledPayPingForAdminFn, cancelUnusedPayPingForCustomerFn, cancelUnusedPayPingForAdminFn, initiatePayPingPaymentFn, retryPayPingSettlementForAdminFn, retryPayPingVerificationForAdminFn } from "@/server/payments/api";
 import { buttonGhost, buttonPrimary, pageKicker, pageTitle, panelClass } from "./ui";
 import { useGuardedAction } from "./use-guarded-action";
 import { OrderActions } from "./order-actions";
@@ -178,11 +178,15 @@ function CustomerPayment({ payment }: { payment: NonNullable<OrderView["customer
 function PaymentRecovery({ attempts }: { attempts: NonNullable<OrderView["paymentRecovery"]> }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState("");
-  async function run(id: string, action: "verify" | "settle" | "cancel") {
+  async function run(id: string, action: "verify" | "settle" | "cancel" | "reverse") {
     setBusy(`${id}:${action}`);
     setMessage("");
     try {
       if (action === "verify") await retryPayPingVerificationForAdminFn({ data: { attemptId: id } });
+      else if (action === "reverse") {
+        const result = await reverseUnsettledPayPingForAdminFn({ data: { attemptId: id } });
+        if (!result.ok) throw new Error("payment_reconciliation_required");
+      }
       else if (action === "cancel") {
         const result = await cancelUnusedPayPingForAdminFn({ data: { attemptId: id } });
         if (!result.ok) throw new Error("payment_reconciliation_required");
@@ -198,7 +202,7 @@ function PaymentRecovery({ attempts }: { attempts: NonNullable<OrderView["paymen
   }
   return <section className={`${panelClass} mt-4 p-5`}>
     <h2 className="font-bold text-forest">بازیابی پرداخت (مدیریت)</h2>
-    <p className="mt-2 text-xs leading-6 text-muted">این عملیات فقط تلاش مجدد با همان شناسه پرداخت را انجام می‌دهد؛ پرداخت تازه‌ای ایجاد نمی‌کند. قبل از هر تصمیم، وضعیت را در پنل PayPing تطبیق دهید.</p>
+    <p className="mt-2 text-xs leading-6 text-muted">عملیات بازیابی از همان شناسه پرداخت استفاده می‌کند و پرداخت تازه‌ای ایجاد نمی‌کند. گزینهٔ برگشت وجه فقط برای تلاش واجد شرایط و با تأیید جداگانه است. قبل از هر تصمیم، وضعیت را در پنل PayPing تطبیق دهید.</p>
     {message ? <p className="mt-2 text-sm" role="status">{message}</p> : null}
     <ul className="mt-3 space-y-3">
       {attempts.map((attempt) => <li key={attempt.id} className="border-t border-line pt-3 text-sm">
@@ -206,6 +210,9 @@ function PaymentRecovery({ attempts }: { attempts: NonNullable<OrderView["paymen
         {attempt.settlementError ? <p className="mt-1 text-xs text-muted">{attempt.settlementError}</p> : null}
         {attempt.provider === "payping" && ["provider_outcome_unknown", "manual_review"].includes(attempt.state) && !attempt.verificationReady ? <p className="mt-1 text-xs text-muted">شناسه تأیید اولیه ثبت نشده است؛ ابتدا وضعیت این پرداخت را در پنل PayPing و با پشتیبانی درگاه تطبیق دهید.</p> : null}
         <div className="mt-2 flex flex-wrap gap-2">
+          {attempt.canReverse ? <button className={buttonGhost} type="button" disabled={busy !== null} onClick={() => {
+            if (window.confirm("با تأیید شما درخواست برگشت کامل وجه به درگاه فرستاده می‌شود. این عمل صرفاً ثبت در دفتر نیست و نتیجهٔ نامشخص باید پیگیری شود. ادامه می‌دهید؟")) void run(attempt.id, "reverse");
+          }}>درخواست برگشت کامل وجه</button> : null}
           {attempt.canCancel ? <button className={buttonGhost} type="button" disabled={busy !== null} onClick={() => void run(attempt.id, "cancel")}>ابطال دستور استفاده‌نشده</button> : null}
           {attempt.provider === "payping" && attempt.verificationReady && ["provider_outcome_unknown", "manual_review"].includes(attempt.state) ? <button className={buttonGhost} type="button" disabled={busy !== null} onClick={() => void run(attempt.id, "verify")}>{busy === `${attempt.id}:verify` ? "در حال بررسی" : "تلاش مجدد تأیید درگاه"}</button> : null}
           {attempt.provider === "payping" && attempt.settlementReady && ["provider_verified", "local_settlement_pending"].includes(attempt.state) ? <button className={buttonPrimary} type="button" disabled={busy !== null} onClick={() => void run(attempt.id, "settle")}>{busy === `${attempt.id}:settle` ? "در حال تسویه" : "تلاش مجدد تسویه سفارش"}</button> : null}

@@ -8,6 +8,8 @@ import { paymentAttempts, orders, auditLogs } from "../db/schema.ts";
 import { captureVerifiedPayment, type PaymentProvider } from "./service.ts";
 import { createPayPingIntent, payPingAttemptBelongsToCustomer, payPingConfigured, verifyPayPingPayment, paymentAmountToPayPingToman, payPingOrderPayable, payPingAttemptCanResume, payPingAttemptBlocksNew } from "./payping.ts";
 
+import { hasPayPingReversalClaim } from "./reversal-claim.ts";
+import { payPingReversalEnabled, payPingReversalFenced, PAYPING_REVERSAL_PREFIX } from "./payping-reverse.ts";
 import { PAYPING_CANCEL_REQUESTED } from "./payping-cancel.ts";
 
 const MAX_CALLBACK_BYTES = 32 * 1024;
@@ -42,6 +44,7 @@ export async function initiatePayPingPayment(orderId: string, idempotencyKey: st
 export async function initiatePayPingPaymentForCustomer(db: AppDatabase, customerId: string, orderId: string, idempotencyKey: string) {
   if (!payPingConfigured(process.env)) throw new Error("payping_disabled");
   if (!z.string().uuid().safeParse(idempotencyKey).success) throw new Error("payment_key_invalid");
+  const reversibleRequested = payPingReversalEnabled();
   const prepared = await db.transaction(async (tx) => {
     // Serialize competing starts with each other and with hold release/cancellation.
     const [order] = await tx.select().from(orders).where(and(eq(orders.id, orderId), eq(orders.customerId, customerId))).for("update").limit(1);
@@ -67,13 +70,13 @@ export async function initiatePayPingPaymentForCustomer(db: AppDatabase, custome
       id: attemptId, orderId: order.id, provider: "payping", amountIrr: order.totalIrr,
       providerAmountToman, currency: "IRR", idempotencyKey, state: "initiated", expiresAt: order.stockHoldUntil,
     });
-    await writeAudit(tx, { actorType: "customer", actorId: customerId, action: "payment.initiated", entityType: "payment_attempt", entityId: attemptId, metadata: { orderId: order.id, provider: "payping" } });
-    return { order, attemptId, redirectUrl: null };
+    await writeAudit(tx, { actorType: "customer", actorId: customerId, action: "payment.initiated", entityType: "payment_attempt", entityId: attemptId, metadata: { orderId: order.id, provider: "payping", ...(reversibleRequested ? { reversibleRequested: true } : {}) } });
+    return { order, attemptId, redirectUrl: null, reversibleRequested };
   });
   if (prepared.redirectUrl) return { attemptId: prepared.attemptId, redirectUrl: prepared.redirectUrl };
   const { order, attemptId } = prepared;
   try {
-    const intent = await createPayPingIntent(payPingConfig(), { amountIrr: order.totalIrr, clientRefId: idempotencyKey, description: order.publicCode });
+    const intent = await createPayPingIntent(payPingConfig(), { amountIrr: order.totalIrr, clientRefId: idempotencyKey, description: order.publicCode, isReversible: prepared.reversibleRequested });
     const ready = await db.transaction(async (tx) => {
       const [current] = await tx.select().from(orders).where(eq(orders.id, order.id)).for("update").limit(1);
       const payable = current && payPingOrderPayable(current) && current.totalIrr === order.totalIrr;
@@ -96,16 +99,22 @@ export async function initiatePayPingPaymentForCustomer(db: AppDatabase, custome
 }
 
 async function claimSettlement(db: AppDatabase, attemptId: string) {
-  await db.update(paymentAttempts).set({ state: "local_settlement_pending", reconciliationRequired: true, settlementError: "settlement_lease_expired", updatedAt: new Date() })
-    .where(and(eq(paymentAttempts.id, attemptId), eq(paymentAttempts.state, "settling"), lt(paymentAttempts.updatedAt, new Date(Date.now() - SETTLEMENT_LEASE_MS))));
-  const [claimed] = await db.update(paymentAttempts).set({ state: "settling", updatedAt: new Date() })
-    .where(and(eq(paymentAttempts.id, attemptId), sql`${paymentAttempts.state} IN ('provider_verified', 'local_settlement_pending')`))
-    .returning();
-  if (claimed) return claimed;
-  const [current] = await db.select().from(paymentAttempts).where(eq(paymentAttempts.id, attemptId)).limit(1);
-  if (current?.state === "settled") return current;
-  if (current?.state === "settling") throw new Error("payment_settlement_in_progress");
-  throw new Error("payment_not_verified");
+  return db.transaction(async (tx) => {
+    const [found] = await tx.select({ orderId: paymentAttempts.orderId }).from(paymentAttempts).where(eq(paymentAttempts.id, attemptId)).limit(1);
+    if (!found) throw new Error("payment_attempt_not_found");
+    await tx.select({ id: orders.id }).from(orders).where(eq(orders.id, found.orderId)).for("update");
+    if (await hasPayPingReversalClaim(tx, found.orderId)) throw new Error("payment_reconciliation_required");
+    await tx.update(paymentAttempts).set({ state: "local_settlement_pending", reconciliationRequired: true, settlementError: "settlement_lease_expired", updatedAt: new Date() })
+      .where(and(eq(paymentAttempts.id, attemptId), eq(paymentAttempts.state, "settling"), lt(paymentAttempts.updatedAt, new Date(Date.now() - SETTLEMENT_LEASE_MS))));
+    const [claimed] = await tx.update(paymentAttempts).set({ state: "settling", updatedAt: new Date() })
+      .where(and(eq(paymentAttempts.id, attemptId), sql`${paymentAttempts.state} IN ('provider_verified', 'local_settlement_pending')`))
+      .returning();
+    if (claimed) return claimed;
+    const [current] = await tx.select().from(paymentAttempts).where(eq(paymentAttempts.id, attemptId)).limit(1);
+    if (current?.state === "settled") return current;
+    if (current?.state === "settling") throw new Error("payment_settlement_in_progress");
+    throw new Error("payment_not_verified");
+  });
 }
 
 async function settleAttempt(db: AppDatabase, attemptId: string) {
@@ -179,7 +188,7 @@ async function recordUnverifiedCallbackFailure(
       .where(and(
         eq(paymentAttempts.id, attemptId),
         sql`${paymentAttempts.state} IN ('initiated', 'redirect_pending', 'provider_outcome_unknown', 'manual_review')`,
-        sql`${paymentAttempts.settlementError} IS DISTINCT FROM ${PAYPING_CANCEL_REQUESTED}`,
+        sql`${paymentAttempts.settlementError} IS DISTINCT FROM ${PAYPING_CANCEL_REQUESTED}`, sql`left(coalesce(${paymentAttempts.settlementError}, ''), ${PAYPING_REVERSAL_PREFIX.length}) <> ${PAYPING_REVERSAL_PREFIX}`,
       ))
       .returning();
 
@@ -278,6 +287,7 @@ export async function handlePayPingCallback(request: Request) {
     }
     return callbackJson(body, init);
   };
+  if (await hasPayPingReversalClaim(db, attempt.orderId)) return respond({ ok: false, reconciliationRequired: true }, { status: 202 });
   if (attempt.state === "settled") return respond({ ok: true, already: true });
   if (["failed", "cancelled", "expired"].includes(attempt.state)) {
     if (parsed.data.status === 1 && parsed.data.paymentRefId) await recordLateTerminalCallback(db, attempt.id, parsed.data.paymentRefId);
@@ -295,7 +305,7 @@ export async function handlePayPingCallback(request: Request) {
       const [current] = await db.select({ state: paymentAttempts.state }).from(paymentAttempts).where(eq(paymentAttempts.id, attempt.id)).limit(1);
       return current?.state === "settled" ? respond({ ok: true, already: true }) : respond({ ok: false, reconciliationRequired: true }, { status: 202 });
     }
-    if (observed.error === PAYPING_CANCEL_REQUESTED) return respond({ ok: false, pending: true, reconciliationRequired: true }, { status: 202 });
+    if (observed.error === PAYPING_CANCEL_REQUESTED || payPingReversalFenced(observed.error)) return respond({ ok: false, pending: true, reconciliationRequired: true }, { status: 202 });
   }
 
   if (parsed.data.status === 0) {
@@ -330,7 +340,7 @@ export async function handlePayPingCallback(request: Request) {
       reconciliationRequired: true,
       settlementError: "payping_verification_outcome_unknown",
       updatedAt: new Date(),
-    }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('redirect_pending', 'provider_outcome_unknown', 'manual_review')`));
+    }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('redirect_pending', 'provider_outcome_unknown', 'manual_review')`, sql`left(coalesce(${paymentAttempts.settlementError}, ''), ${PAYPING_REVERSAL_PREFIX.length}) <> ${PAYPING_REVERSAL_PREFIX}`));
     return respond({ ok: false, pending: true, reconciliationRequired: true }, { status: 202 });
   }
 
@@ -343,7 +353,7 @@ export async function handlePayPingCallback(request: Request) {
     reconciliationRequired: false,
     settlementError: null,
     updatedAt: new Date(),
-  }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('redirect_pending', 'provider_outcome_unknown', 'provider_verified', 'manual_review')`, sql`${paymentAttempts.settlementError} IS DISTINCT FROM ${PAYPING_CANCEL_REQUESTED}`)).returning({ id: paymentAttempts.id });
+  }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('redirect_pending', 'provider_outcome_unknown', 'provider_verified', 'manual_review')`, sql`${paymentAttempts.settlementError} IS DISTINCT FROM ${PAYPING_CANCEL_REQUESTED}`, sql`left(coalesce(${paymentAttempts.settlementError}, ''), ${PAYPING_REVERSAL_PREFIX.length}) <> ${PAYPING_REVERSAL_PREFIX}`)).returning({ id: paymentAttempts.id });
   if (!verifiedWrite) return respond({ ok: false, reconciliationRequired: true }, { status: 202 });
   try {
     await settleAttempt(db, attempt.id);
@@ -370,7 +380,7 @@ export async function retryPayPingVerificationAttempt(
   db: AppDatabase,
   attempt: typeof paymentAttempts.$inferSelect,
 ) {
-  if (attempt.settlementError === PAYPING_CANCEL_REQUESTED || attempt.provider !== "payping" || !["provider_outcome_unknown", "manual_review"].includes(attempt.state) || !attempt.providerPaymentCode || !attempt.verificationPaymentRefId) {
+  if (payPingReversalFenced(attempt.settlementError) || await hasPayPingReversalClaim(db, attempt.orderId) || attempt.settlementError === PAYPING_CANCEL_REQUESTED || attempt.provider !== "payping" || !["provider_outcome_unknown", "manual_review"].includes(attempt.state) || !attempt.providerPaymentCode || !attempt.verificationPaymentRefId) {
     throw new Error("payment_verification_not_retryable");
   }
 
@@ -393,7 +403,7 @@ export async function retryPayPingVerificationAttempt(
       reconciliationRequired: true,
       settlementError: "payping_verification_outcome_unknown",
       updatedAt: new Date(),
-    }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('provider_outcome_unknown', 'manual_review')`));
+    }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('provider_outcome_unknown', 'manual_review')`, sql`left(coalesce(${paymentAttempts.settlementError}, ''), ${PAYPING_REVERSAL_PREFIX.length}) <> ${PAYPING_REVERSAL_PREFIX}`));
     throw new Error("payment_verification_outcome_unknown");
   }
 
@@ -406,7 +416,7 @@ export async function retryPayPingVerificationAttempt(
     reconciliationRequired: false,
     settlementError: null,
     updatedAt: new Date(),
-  }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('provider_outcome_unknown', 'manual_review')`, sql`${paymentAttempts.settlementError} IS DISTINCT FROM ${PAYPING_CANCEL_REQUESTED}`)).returning({ id: paymentAttempts.id });
+  }).where(and(eq(paymentAttempts.id, attempt.id), sql`${paymentAttempts.state} IN ('provider_outcome_unknown', 'manual_review')`, sql`${paymentAttempts.settlementError} IS DISTINCT FROM ${PAYPING_CANCEL_REQUESTED}`, sql`left(coalesce(${paymentAttempts.settlementError}, ''), ${PAYPING_REVERSAL_PREFIX.length}) <> ${PAYPING_REVERSAL_PREFIX}`)).returning({ id: paymentAttempts.id });
   if (!verifiedWrite) throw new Error("payment_reconciliation_required");
 
   // Settlement is intentionally outside the verification catch. A local
