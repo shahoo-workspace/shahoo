@@ -27,8 +27,8 @@ test("contact lines render nothing clickable until a real value is saved", async
     );
     emit("public-profile.ts", profileOut, profileSource);
     const linesSource = readFileSync(new URL("../src/components/site/contact-lines.tsx", import.meta.url), "utf8")
-      .replace('import { contactRows } from "@/lib/public-profile";\n', 'import { contactRows } from "./_public-profile.mjs";\n')
-      .replace('import type { StoreProfile } from "@/lib/store-types";\n', "");
+      .replace(/import \{ contactRows \} from "@\/lib\/public-profile";\r?\n/, 'import { contactRows } from "./_public-profile.mjs";\n')
+      .replace(/import type \{ StoreProfile \} from "@\/lib\/store-types";\r?\n/, "");
     emit("contact-lines.tsx", linesOut, linesSource);
     const loaded = await import(`${linesOut.href}?t=${Date.now()}`);
     const empty = renderToString(createElement(loaded.ContactLines, { profile: { phone: "", email: "", address: "", whatsapp: "", instagram: "", telegram: "" } }));
