@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Active Oil Guide taxonomy checkpoint — 2026-12-05 (W-027)
+
+Main `ad244126995ba1813f37fe9bc9870dcdee099aa1` includes merged #101 and accepted/closed #98/#99. Existing [Issue #37](https://github.com/shahoo-workspace/shahoo/issues/37) is now the owner's priority: expand source-backed customer categories/needs first. Source v3.2 archive received and verified; candidate `codex/oil-guide-source-taxonomy` exposes five categories, 38 applications and 59 needs even with the reader disabled. The owner waived taxonomy-label publication approval only. Oil ranking/safety gates, live imports and provider settings are unchanged; detailed needs end in a local selection summary, not oil results. See [current phase and provenance](docs/OIL_GUIDE_PRODUCT_AND_DESIGN_HANDOFF.md#13-source-backed-category-and-need-expansion--2026-12-05).
+
+23 focused regressions, typecheck including build, independent tsc and lint passed (11 existing lint warnings); actual synthetic loopback desktop/mobile flow passed with zero recommendation POSTs and no overflow. Source fields compared directly against archive. Full-local baseline44c3526/687pass/3explained skips; counters2/5 merged PRs,2/5 accepted whole Issues. Required exact-head CI/merge pending at this source checkpoint. Windows host work paused. Earlier dated checkpoints below are historical; next owner-directed phase is need-to-oil relationships/ranking/usage, with remaining #37 safety/mapping/external criteria preserved.
+
 ## Active release-correctness checkpoint — 2026-12-05 (W-026)
 
 Existing #98/#99 are implemented on `codex/release-cms-checklist`, sharing a synthetic actual loopback application check: CMS custom sitemap paths now /pages/<slug>, dedicated root routes retained, canonical matching and draft404 verified. Checklist removes unsupported maintenance flag/destructive cleanup and reflects configured hold deadlines plus worker latency; it does not add a maintenance feature. After stopping the owned local app, GET/POST checkout connections refused; target-host/proxy/callback recovery remains separately unverified. Pricing/checkout23, Linux safety10 and new publicPaths1 tests passed. PR #100 merged as8de8369 with passed exact-head checks/equal tree; full release diff reviewed against that main and excludes prior WAF changes. Do not close #98/#99 before merge/acceptance.

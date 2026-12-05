@@ -7,7 +7,7 @@
 **Related Issue:** [#37 — Oil Encyclopedia integration](https://github.com/shahoo-workspace/shahoo/issues/37)  
 **Source database:** SHAHOO Oil Encyclopedia v3.2 (41 canonical oils)
 
-> **Reading boundary — 2026-12-03:** Sections 1–10 preserve the original requirements and pre-implementation handoff, including historical future-tense instructions. Section 11 records the merged guided implementation; section 12 records the current reducer/import checkpoint. Do not treat the original redesign instructions or dated operational snapshot as evidence that the questionnaire remains unimplemented or that a live database was just verified.
+> **Reading boundary — 2026-12-03:** Sections 1–10 preserve the original requirements and pre-implementation handoff, including historical future-tense instructions. Section 11 records the merged guided implementation; section 12 records the dated reducer/import checkpoint; section 13 supersedes the closed-questionnaire requirement for taxonomy selection only. Do not treat the original redesign instructions or dated operational snapshot as evidence that the questionnaire remains unimplemented or that a live database was just verified.
 
 ---
 
@@ -284,7 +284,7 @@ The follow-up implementation began on `feat/oil-guide-guided-recommendations` fr
 ### Customer experience
 
 - `/oil-guide` now leads with a Persian RTL, mobile-first progressive questionnaire rather than the old product-only recommender or a taxonomy directory.
-- The customer selects one or more source-backed areas, then relevant categories, optionally approved concerns, and an optional texture only when reviewed candidate data actually supplies texture values. The questionnaire stays closed until at least three oils are fully recommendation-eligible and approved for customer display, so a customer is never invited through a flow that cannot return the required three results.
+- The customer selects one or more source-backed areas, then relevant categories, optionally approved concerns, and an optional texture only when reviewed candidate data actually supplies texture values. Historical behavior at this implementation date: the questionnaire stayed closed until at least three oils were fully recommendation-eligible and approved for customer display. Section 13 supersedes that entry gate for topic selection only; ranked oil results retain the existing eligibility gates.
 - Answers survive back/edit navigation. The flow has progress, multi-select, optional steps, loading, disabled/unavailable-source, insufficient-approved-data and no-match states.
 - The result component is designed for exactly three distinct ranked oils. It displays a 0–100 compatibility score, answer-linked reasons, factor breakdown, reviewed profile facts, approved safety warnings, evidence labels where present, and separate commerce availability.
 - The existing taxonomy pages/search remain a secondary browse path. The old storefront-only recommender component is retained in the repository but is no longer the primary Oil Guide experience.
@@ -386,3 +386,23 @@ EXECUTED — PASS: `node --test --test-reporter=tap scripts/oil-guide-recommenda
 READ ONLY verification at 2026-12-03 09:11–09:12 UTC: Neon Staging project morning-voice-81212343, branch oil-encyclopedia-v32-integration (br-raspy-river-b9kyn1t1), database shahoo. A read-only transaction with a five-second statement deadline found no oil_encyclopedia schema, 19 migration-ledger entries through0020_oil_product_links.sql, zero oil_product_links rows and a shahoo_oil_encyclopedia_reader role with LOGIN/superuser/createdb/createrole all false. This establishes that branch's current metadata only; it does not inspect customer data, credential values, Vercel flags, Production or another branch. No database write occurred.
 
 The complete v3.2 source package is absent from the selected workspace; the Issue contains no retrievable source-package attachment link. Actual source import, least-privilege reader/grants, source-backed human review/publication/mappings and hosted acceptance remain pending. Do not synthesize source dossiers, bulk-approve rows, create a reader credential without the source/import verification, or enable the live feature to turn a local test into acceptance. No live database write, source import, feature flag, credential, service or Production operation occurred in this checkpoint.
+
+
+## 13. Source-backed category and need expansion — 2026-12-05
+
+Owner phase1 overrides taxonomy-label publication gating only. Source package `SHAHOO_Oil_Encyclopedia_v3.2.zip` SHA-256 `02fc3d958713fae76e69bc16b5549394cb7fd6cdb61fddc67ebaaf4bd9634d84` received through Drive. `src/lib/oil-guide-taxonomy.mjs` contains only selected Applications/Problems labels, IDs, group/cross-links and medical-context flags with per-table digests, compared field-for-field with the archive. It does not publish the archive, oil dossiers, protocols or usage records. No supplied script executed.
+
+| Customer category | General applications | Detailed needs |
+| --- | ---: | ---: |
+| ساقه مو | 6 | 13 |
+| ریشه مو و پوست سر | 8 | 13 |
+| پوست | 13 | 17 |
+| سنتی و موضعی | 6 | 8 |
+| ماساژ | 5 | 8 |
+| Total | 38 | 59 |
+
+Category-first multi-select shows source needs and expandable general applications; edit/reset and category changes prune unrelated choices. Original five categories are retained rather than inventing extra top-level groups. PB-SC-13 retains roots/scalp group and HS-04/HS-03 cross-links. Medical topics are labelled as topics, not oil efficacy, dosage or treatment approval. The disabled/unavailable reader no longer prevents taxonomy browsing. Detailed needs end in an explicit local selection summary with no recommendation POST or fabricated oil results. Existing approved application-based ranking remains server-gated and commerce-independent; this change adds no guessed problem-to-oil mappings. Discovery panels still require their existing ready state.
+
+EXECUTED — PASS:23 focused source/recommendation/taxonomy/import tests; exact archive-field comparison; independent tsc and focused ESLint; canonical typecheck including build; full lint0errors/11existing warnings. Actual synthetic loopback application in Chromium: desktop and390×844mobile,5categories,59needs+38applications, stale-choice cleanup/edit/reset, font loaded, no horizontal overflow, zero recommendation POSTs for topic-only flow. Owned browser/server/PGlite cleaned. Failed initial checks and corrected temporary browser-fixture setup are recorded in the master report. Full local suite not due/repeated. Branch `codex/oil-guide-source-taxonomy` from ad24412; exact-head CI/merge pending at this source checkpoint.
+
+Next owner-directed phase: source-backed need-to-oil mapping, ranking and usage, retaining independent safety/eligibility and explicit mapping review. No database import, feature flag, credential, provider, schema or service-setting change in phase1. Whole [Issue #37](https://github.com/shahoo-workspace/shahoo/issues/37) remains open; this taxonomy milestone does not satisfy its remaining external/integration acceptance criteria.

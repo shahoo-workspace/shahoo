@@ -18,7 +18,7 @@ export const Route = createFileRoute("/oil-guide/")({
   head: ({ loaderData }) => ({
     meta: [
       { title: "راهنمای هوشمند روغن شاهو" },
-      { name: "description", content: "پرسش‌نامه مرحله‌ای و پیشنهاد سه روغن بر اساس اطلاعات تأییدشده دانشنامه شاهو." },
+      { name: "description", content: "انتخاب کاربرد و نیاز از میان موضوعات ساقه مو، ریشه و پوست سر، مراقبت پوست، کاربرد موضعی و ماساژ." },
     ],
     links: canonicalLink(loaderData?.origin ?? "", "/oil-guide"),
   }),
@@ -30,9 +30,9 @@ function OilPage() {
   return (
     <>
       <OilGuideQuestionnaire initialData={questionnaire} />
-      <div className="border-t border-line bg-cream/30">
+      {discovery.status === "ready" ? <div className="border-t border-line bg-cream/30">
         <OilGuideLanding result={discovery} compact />
-      </div>
+      </div> : null}
     </>
   );
 }
