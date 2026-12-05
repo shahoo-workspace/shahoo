@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Active Preview edge checkpoint — 2026-12-05 (W-025)
+
+Main44c3526/#97 has equal tested tree and passed exact-head/merge-main executable CI/CodeQL. Full-local checkpoint687pass/zero fail/three explained skips; counters0/5 PRs,0/5 accepted Issues. [Final evidence](https://github.com/shahoo-workspace/shahoo/issues/35#issuecomment-7424912756). Owner pauses Windows host work; no elevation/bootstrap retry. #95 is closed; #94 remains open.
+
+Existing #35 now has one Preview/exact-host/GET/health log observation rule. REST writes took effect immediately, not as a CLI-style draft. Temporary synthetic-query canary returned normal200/marked403, then both200 after cleanup; no temporary deny rule remains. Metric queries400 and browser-startup failure prevented per-rule hit review. Do not extrapolate to ordinary-user blocking, rate limits, capacity or Production. Read [exact target, active config, bounded procedure and rollback](docs/SECURITY_HARDENING.md#preview-waf-canary--issue-35-2026-12-05) before touching WAF. Active branch `codex/issue35-preview-firewall-canary`; A-ORIGIN-73 attribution separate from prior Windows Lab Agent. Payment11/17 and merchant/operator gaps unchanged. No broad suite due.
+
 ## Active release verification checkpoint — 2026-12-04 (W-024)
 
 Owner postpones VPS execution; do not retry elevation/bootstrap or ask for more VPS access. Main34cdf96 merges #96 with equal tested tree; all exact-head executable/CodeQL checks passed, and [#95 accepted/closed](https://github.com/shahoo-workspace/shahoo/issues/95#issuecomment-7424430627). Windows13/13 is reported by Windows Lab Agent; A-ORIGIN-73 independently verified13/13 on POSIX. Original Windows broad failure and all operational boundaries remain historical evidence, not resolved host acceptance.

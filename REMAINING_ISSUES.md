@@ -1,6 +1,6 @@
 # SHAHOO — Current issue index
 
-**Last reconciled:** 2026-12-04 (17 open Issues; live list fetched after #95 acceptance; Windows host work paused)
+**Last reconciled:** 2026-12-05 (19 open Issues; fresh list includes existing release findings #98/#99; Windows host work paused)
 
 GitHub Issues are the sole live issue tracker. This file is only a compact navigation index; do not copy full descriptions, status discussions or test results here. Update the GitHub Issue and [Project Master Report](docs/PROJECT_MASTER_REPORT.md) when the release posture or verified evidence materially changes.
 
@@ -9,6 +9,7 @@ GitHub Issues are the sole live issue tracker. This file is only a compact navig
 - [#13 — Production schema backup and upgrade 0016 → 0019](https://github.com/shahoo-workspace/shahoo/issues/13)
 - [#16 — Target VPS recovery/reboot rehearsal](https://github.com/shahoo-workspace/shahoo/issues/16)
 - [#18 — Provider account, templates, Sandbox and activation decision](https://github.com/shahoo-workspace/shahoo/issues/18)
+- [#99 — Correct maintenance, record-preservation and hold-expiry release instructions](https://github.com/shahoo-workspace/shahoo/issues/99)
 
 ## Payment and provider correctness
 
@@ -30,6 +31,10 @@ GitHub Issues are the sole live issue tracker. This file is only a compact navig
 
 
 - [#94 — Guarded browser smoke output on Windows](https://github.com/shahoo-workspace/shahoo/issues/94)
+
+## Storefront release correctness
+
+- [#98 — Match custom CMS sitemap URLs to registered routes](https://github.com/shahoo-workspace/shahoo/issues/98)
 
 ## Product knowledge integration
 
