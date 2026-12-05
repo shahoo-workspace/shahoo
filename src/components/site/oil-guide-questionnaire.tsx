@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -33,10 +33,12 @@ function ChoiceButton({
   title,
   subtitle,
   onClick,
+  compact = false,
 }: {
   selected: boolean;
   title: string;
   subtitle?: string | null;
+  compact?: boolean;
   onClick: () => void;
 }) {
   return (
@@ -45,7 +47,8 @@ function ChoiceButton({
       aria-pressed={selected}
       onClick={onClick}
       className={[
-        "flex min-h-[72px] w-full items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-right transition-colors",
+        "flex w-full items-center justify-between gap-2 rounded-2xl border text-right transition-colors",
+        compact ? "min-h-11 px-3 py-2 text-sm" : "min-h-[72px] px-4 py-3",
         selected
           ? "border-gold bg-cream text-forest shadow-sm"
           : "border-line bg-white text-forest hover:border-gold/60",
@@ -278,6 +281,9 @@ export function OilGuideQuestionnaire({ initialData }: { initialData: InitialDat
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [selectedConcerns, setSelectedConcerns] = useState<string[]>([]);
   const [selectedProblems, setSelectedProblems] = useState<string[]>([]);
+  const [activeCategoryId, setActiveCategoryId] = useState("");
+  const flowStart = useRef<HTMLDivElement>(null);
+  const previousView = useRef("category");
   const [texture, setTexture] = useState("");
   const [stepIndex, setStepIndex] = useState(0);
   const [pending, setPending] = useState(false);
@@ -287,6 +293,7 @@ export function OilGuideQuestionnaire({ initialData }: { initialData: InitialDat
   const selection = useMemo(() => selectOilGuideTopics(selectedCategories, selectedConcerns, selectedProblems),
     [selectedCategories, selectedConcerns, selectedProblems]);
   const selectedAreas = selection.areaSlugs;
+  const activeCategory = selection.categories.find(c => c.id === activeCategoryId) ?? selection.categories[0];
   // Public topic selection is independent of scientific approval. Ranking remains server-gated.
   const canRecommend = initialData.status === "ready" && eligibleOilCount >= 3 && selectedProblems.length === 0 &&
     selectedCategories.every(id => initialData.data.categories.some(c => c.id === id)) &&
@@ -301,6 +308,14 @@ export function OilGuideQuestionnaire({ initialData }: { initialData: InitialDat
     ...(canRecommend && textureOptions.length ? [{ key: "texture" as const, label: "بافت" }] : []),
   ];
   const currentStep = steps[stepIndex]?.key ?? "category";
+  const view = result ? "result" : reviewingTopics ? "summary" : currentStep;
+  useLayoutEffect(() => {
+    if (previousView.current === view) return;
+    previousView.current = view;
+    // The persistent Next button otherwise anchors mobile scroll below the new content.
+    flowStart.current?.focus({ preventScroll: true });
+    flowStart.current?.scrollIntoView({ block: "start", behavior: "instant" });
+  }, [view]);
   const labels = [
     ...selection.categories.map(c => c.nameFa),
     ...selection.concerns.filter(c => selectedConcerns.includes(c.id)).map(c => c.nameFa),
@@ -316,7 +331,7 @@ export function OilGuideQuestionnaire({ initialData }: { initialData: InitialDat
   }
   function reset() {
     setSelectedCategories([]); setSelectedConcerns([]); setSelectedProblems([]); setTexture("");
-    setStepIndex(0); setResult(null); setReviewingTopics(false);
+    setStepIndex(0); setResult(null); setReviewingTopics(false); setActiveCategoryId("");
   }
   function editAnswers() { setResult(null); setReviewingTopics(false); setStepIndex(0); }
   async function submit() {
@@ -339,15 +354,14 @@ export function OilGuideQuestionnaire({ initialData }: { initialData: InitialDat
   }
 
   return (
-    <main dir="rtl" className="mx-auto max-w-5xl space-y-6 px-4 py-6 md:space-y-8 md:py-12">
-      <section className="rounded-[2rem] bg-forest px-5 py-8 text-white md:px-10 md:py-12">
+    <main dir="rtl" className="mx-auto max-w-3xl space-y-4 px-4 py-4 md:space-y-6 md:py-8">
+      <section className="rounded-3xl bg-forest px-5 py-5 text-white md:px-8 md:py-7">
         <p className="text-xs font-bold text-gold">راهنمای انتخاب روغن شاهو</p>
-        <h1 className="mt-3 text-3xl font-bold leading-tight md:text-5xl">برای چه نوع مراقبتی دنبال روغن هستید؟</h1>
-        <p className="mt-4 max-w-2xl leading-8 text-white/85">از ساقه مو و پوست سر تا مراقبت پوست، کاربرد موضعی و ماساژ؛ دسته را انتخاب کنید و نیازهای مرتبط را ببینید.</p>
+        <h1 className="mt-2 text-2xl font-bold leading-tight md:text-3xl">برای چه نوع مراقبتی دنبال روغن هستید؟</h1>
+        <p className="mt-3 max-w-2xl text-sm leading-7 text-white/85">دسته‌های موردنظرتان را انتخاب کنید؛ سپس نیازهای هر دسته را جداگانه ببینید.</p>
       </section>
-      <p className="rounded-2xl border border-line bg-paper p-4 text-sm leading-7 text-muted">
-        این بخش برای انتخاب موضوع مراقبت است. وجود یک موضوع در فهرست، تأیید اثر درمانی روغن نیست؛ موضوعات پزشکی به ارزیابی متخصص نیاز دارند.
-      </p>
+      <div ref={flowStart} tabIndex={-1} role="group" aria-label="انتخاب نیازهای مراقبت"
+        className="scroll-mt-28 outline-none" style={{ overflowAnchor: "none" }}>
       {result ? (
         <ResultPanel result={result} selections={[...new Set(labels)]} onEdit={editAnswers} onReset={reset} />
       ) : reviewingTopics ? (
@@ -361,46 +375,58 @@ export function OilGuideQuestionnaire({ initialData }: { initialData: InitialDat
           </div>
         </section>
       ) : (
-        <section className="rounded-[2rem] border border-line bg-white p-5 shadow-sm md:p-8">
+        <section className="rounded-3xl border border-line bg-white p-4 shadow-sm md:p-6">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-xl font-bold text-forest">{steps[stepIndex]?.label ?? steps[0].label}</h2>
             <span className="rounded-full bg-cream px-3 py-2 text-xs text-forest">مرحله {(stepIndex + 1).toLocaleString("fa-IR")} از {steps.length.toLocaleString("fa-IR")}</span>
           </div>
           {currentStep === "category" ? (
             <>
-              <p className="mt-3 text-sm leading-7 text-muted">می‌توانید بیش از یک دسته را انتخاب کنید.</p>
-              <div className="mt-5 grid gap-3 sm:grid-cols-2" data-testid="oil-category-choices">
+              <p className="mt-3 text-sm leading-7 text-muted">انتخاب چند دسته ممکن است. {selectedCategories.length > 0 ? `${selectedCategories.length.toLocaleString("fa-IR")} دسته انتخاب شده` : ""}</p>
+              <div className="mt-4 grid grid-cols-2 gap-2" data-testid="oil-category-choices">
                 {oilGuideTaxonomy.categories.map(category => (
-                  <ChoiceButton key={category.id} selected={selectedCategories.includes(category.id)} title={category.nameFa}
-                    subtitle={oilGuideTaxonomy.problems.filter(p => p.categoryId === category.id).slice(0, 3).map(p => p.nameFa).join("، ")}
+                  <ChoiceButton compact key={category.id} selected={selectedCategories.includes(category.id)} title={category.nameFa}
+                    subtitle={`${oilGuideTaxonomy.problems.filter(p => p.categoryId === category.id).length.toLocaleString("fa-IR")} موضوع`}
                     onClick={() => toggleCategory(category.id)} />
                 ))}
               </div>
             </>
           ) : currentStep === "concern" ? (
-            <div className="mt-5 space-y-7" data-testid="oil-need-choices">
-              <p className="text-sm leading-7 text-muted">نیازهای جزئی یا کاربردهای کلی مرتبط را انتخاب کنید. انتخاب چند موضوع ممکن است.</p>
-              {selection.categories.map(category => (
-                <section key={category.id} className="space-y-4 rounded-2xl border border-line p-4">
-                  <h3 className="text-lg font-bold text-forest">{category.nameFa}</h3>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {selection.problems.filter(p => p.categoryId === category.id).map(problem => (
-                      <ChoiceButton key={problem.id} selected={selectedProblems.includes(problem.id)} title={problem.nameFa}
-                        subtitle={problem.medicalContext ? "موضوع پزشکی؛ انتخاب آن توصیه درمانی نیست" : null}
-                        onClick={() => setSelectedProblems(current => toggleValue(current, problem.id))} />
+            <div className="mt-4 space-y-4" data-testid="oil-need-choices">
+              <p className="text-sm leading-7 text-muted">هر دسته را باز کنید و نیازهایتان را انتخاب کنید؛ انتخاب‌های دسته‌های دیگر حفظ می‌شوند.</p>
+              <div role="group" aria-label="دسته‌های انتخاب‌شده" className="flex flex-wrap gap-2" data-testid="oil-category-switcher">
+                {selection.categories.map(category => {
+                  const count = selection.problems.filter(p => p.categoryId === category.id && selectedProblems.includes(p.id)).length +
+                    selection.concerns.filter(c => c.categoryId === category.id && selectedConcerns.includes(c.id)).length;
+                  return <button key={category.id} type="button" aria-pressed={activeCategory?.id === category.id}
+                    aria-controls="oil-active-needs" onClick={() => setActiveCategoryId(category.id)}
+                    className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-semibold ${activeCategory?.id === category.id ? "border-forest bg-forest text-white" : "border-line bg-paper text-forest"}`}>
+                    {category.nameFa}{count > 0 ? ` · ${count.toLocaleString("fa-IR")}` : ""}
+                  </button>;
+                })}
+              </div>
+              {activeCategory ? <section id="oil-active-needs" key={activeCategory.id} className="space-y-3" aria-label={activeCategory.nameFa}>
+                <h3 className="text-sm font-bold text-forest">نیازهای {activeCategory.nameFa}</h3>
+                <div className="grid grid-cols-2 gap-2">
+                  {selection.problems.filter(p => p.categoryId === activeCategory.id).map(problem => (
+                    <ChoiceButton compact key={problem.id} selected={selectedProblems.includes(problem.id)} title={problem.nameFa}
+                      subtitle={problem.medicalContext ? "نیازمند ارزیابی متخصص" : null}
+                      onClick={() => setSelectedProblems(current => toggleValue(current, problem.id))} />
+                  ))}
+                </div>
+                <details className="rounded-xl bg-paper p-3">
+                  <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-forest">کاربردهای کلی {activeCategory.nameFa}</summary>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {selection.concerns.filter(c => c.categoryId === activeCategory.id).map(concern => (
+                      <ChoiceButton compact key={concern.id} selected={selectedConcerns.includes(concern.id)} title={concern.nameFa}
+                        onClick={() => setSelectedConcerns(current => toggleValue(current, concern.id))} />
                     ))}
                   </div>
-                  <details className="rounded-xl bg-paper p-3">
-                    <summary className="cursor-pointer text-sm font-semibold text-forest">کاربردهای کلی {category.nameFa}</summary>
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                      {selection.concerns.filter(c => c.categoryId === category.id).map(concern => (
-                        <ChoiceButton key={concern.id} selected={selectedConcerns.includes(concern.id)} title={concern.nameFa}
-                          onClick={() => setSelectedConcerns(current => toggleValue(current, concern.id))} />
-                      ))}
-                    </div>
-                  </details>
-                </section>
-              ))}
+                </details>
+              </section> : null}
+              <p className="text-xs leading-6 text-muted" aria-live="polite">
+                {(selectedProblems.length + selectedConcerns.length).toLocaleString("fa-IR")} موضوع انتخاب شده
+              </p>
             </div>
           ) : (
             <div className="mt-5 grid gap-3 sm:grid-cols-2">
@@ -408,7 +434,7 @@ export function OilGuideQuestionnaire({ initialData }: { initialData: InitialDat
               <ChoiceButton selected={!texture} title="ترجیح خاصی ندارم" onClick={() => setTexture("")} />
             </div>
           )}
-          <div className="mt-7 flex items-center justify-between gap-3 border-t border-line pt-5">
+          <div className="mt-5 flex items-center justify-between gap-3 border-t border-line pt-4">
             <button type="button" disabled={stepIndex === 0 || pending} onClick={() => setStepIndex(i => Math.max(0, i - 1))}
               className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line px-4 text-sm font-semibold text-forest disabled:opacity-40">
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />قبلی
@@ -421,7 +447,9 @@ export function OilGuideQuestionnaire({ initialData }: { initialData: InitialDat
           </div>
         </section>
       )}
-      <section className="rounded-3xl border border-line bg-paper p-5">
+      </div>
+      <p className="px-1 text-xs leading-6 text-muted">موضوعات این فهرست، تأیید اثر درمانی روغن نیستند؛ موضوعات پزشکی به ارزیابی متخصص نیاز دارند.</p>
+      <section className="rounded-2xl border border-line bg-paper px-4 py-2">
         <a href="/oil-guide/search" className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-forest">جستجو در دانشنامه<ArrowLeft className="h-4 w-4" /></a>
       </section>
     </main>

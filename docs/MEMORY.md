@@ -1,14 +1,26 @@
 # SHAHOO — Project Memory
 
-Owner-authorized continuity ledger, established 2026-12-02. **Recorded checkpoint: 2026-12-05 (W-027; UTC evidence in linked Issues/PRs and preserved laboratory logs).** Related governance: [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47). This is the one approved memory file; future work updates it in place.
+Owner-authorized continuity ledger, established 2026-12-02. **Recorded checkpoint: 2026-12-05 (W-028; UTC evidence in linked Issues/PRs and preserved laboratory logs).** Related governance: [Issue #47](https://github.com/shahoo-workspace/shahoo/issues/47). This is the one approved memory file; future work updates it in place.
 
 ## Current checkpoint
 
-- **Baseline:** main `ad244126995ba1813f37fe9bc9870dcdee099aa1` merges #101; tested d309ef7/equal tree, all exact-head executable/CodeQL checks passed, Manus skipped. #98/#99 accepted/closed; #35/#37 remain open. Live open-Issue index is17.
-- **Requester/priority decision maker:** O-OWNER selects Oil Guide category/need expansion from supplied v3.2 before oil choice/ranking/usage; executor A-ORIGIN-73, model/mode not independently verifiable. Taxonomy-label publication approval waived only for this phase.
-- **Active:** `codex/oil-guide-source-taxonomy` from ad24412, existing #37. Source now received; five categories/38 applications/59 needs match actual archive. Local UI, focused checks and browser verification passed; publication/merge pending at this source checkpoint.
-- **Cadence:** baseline44c3526/687passed/0failed/3explained skips; counters2/5 merged PRs,2/5 accepted whole Issues. No full local suite due; required exact-head CI remains mandatory.
-- **Boundaries:** no oil eligibility/ranking/usage change, live import, secret/provider operation or manually initiated deployment. Windows owner-host work paused. Payment11/17 merchant/operator gaps unchanged; #29/#33 untouched; #36 excluded. Next phase requires owner direction after this taxonomy report.
+- **Baseline:** main `eb12451cd1b3ea862017e47ce31ac09b77f634a1` merges #102, equal testedf11e5bc tree, all eight exact-head executable jobs/both CodeQL passed; optional Manus skipped. #37 phase1 taxonomy accepted, whole Issue open;17 live open Issues.
+- **Requester/priority decision maker:** O-OWNER requests mobile scroll fix and compact Oil Guide after viewing the owner-requested READY Preview. Executor A-ORIGIN-73; model/mode not independently verifiable.
+- **Active:** `codex/oil-guide-mobile-flow`, existing #37. Native scroll-anchor jump reproduced/control verified; local compact flow and focused browser checks passed. Exact-head CI/merge pending at this source checkpoint.
+- **Cadence:** baseline44c3526/687passed/0failed/3explained skips;3/5 merged PRs,2/5 accepted whole Issues. No full local suite due; mandatory CI remains.
+- **Boundaries:** taxonomy only; reader/ranking/safety/source labels unchanged. No live DB/provider/secret operation. Windows host work paused, #36 excluded; payment merchant/operator acceptance unchanged. Preview refreshed only for explicit owner visual review, never a Production-readiness claim.
+
+### W-028 — Mobile scroll anchoring and compact topic selection, 2026-12-05 UTC
+
+Requester/priority decision maker O-OWNER reports mobile scroll jumping after choosing two categories in the phase1 Preview, and requests a cleaner, compact UI. Executor/routine decision maker A-ORIGIN-73 (model/mode not independently verifiable). Existing #37 covers the questionnaire UX; duplicate scroll search found no separate matching Issue, no open PR; branch `codex/oil-guide-mobile-flow` starts at main `eb12451cd1b3ea862017e47ce31ac09b77f634a1`.
+
+Actual390×844 mobile reproduction: category taps did not scroll; tapping Continue after two categories changed scrollY734→2976 and heading y=-2403, focus remaining on the persistent bottom button. Temporary control disabling native scroll anchoring kept scrollY734, confirming the large jump mechanism, but heading remained above viewport (y=-161). Fix scopes overflow-anchor:none to the flow and explicitly focuses/positions the flow start below sticky header on deliberate stage/summary/result/edit/reset changes only. Ordinary selections do not scroll. No global document scroll override or route change.
+
+Compact branded two-column category/topic choices, reduced hero spacing, category switcher showing one need list at a time, selection counts and expandable general applications replace simultaneous long lists. All five/59/38 source categories/needs/applications and source medical flags retained; selections survive switches and stale selections are pruned.44px minimum touch targets, pressed state, named focus group and announced counts retained. No oil-ranking/mapping/usage activation, schema, provider, credentials or service configuration changes.
+
+EXECUTED — PASS:13 focused source-taxonomy/recommendation tests; independent tsc; canonical npm run typecheck including build; npm run lint0errors/11existing warnings. Actual isolated loopback Vite/PGlite Chromium regression passed390×844,360×740 and1280×900: no tap scroll jump; stage/summary/edit/reset heading visible below header with focus moved deliberately; one list at a time; multi-category retention/pruning; all59needs/38applications reachable; no horizontal overflow; zero POSTs. Committed `scripts/oil-guide-mobile.browser.mjs` provides a standalone clean-child-environment fixture, ephemeral loopback app, external browser-request blocking and deterministic cleanup; existing Chromium only, no install. Full suite not repeated: baseline44c3526/687passed/3explained skips,3/5 merged PRs and2/5 accepted whole Issues after #102. Required exact-head checks/merge pending at this source checkpoint.
+
+Prior #102 mergeeb12451 equals testedf11e5bc tree; eight executable jobs/both CodeQL passed, Manus skipped. Owner explicitly requested a hosted visual Preview: deploymentdpl_EU8FVtbx1pqWYNA7WnndeJXAU4DQ at https://shahoo-l49nve3jk-shahoo.vercel.app/oil-guide was READY/HTTP200 with new categories and readerdisabled. Initial invalid API targetpreview request rejected400 before creation; corrected API targetstaging created one non-Production deployment. No Production promotion or database operation. Next: review/merge this coherent fix after exact-head checks, then refresh one owner-review Preview and collect feedback. Whole #37 remains open for later need-to-oil work. Windows host work paused; licensing excluded.
 
 ### W-027 — Owner-supplied Oil Guide taxonomy first, 2026-12-05 UTC
 
