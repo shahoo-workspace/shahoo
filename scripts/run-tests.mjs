@@ -44,6 +44,7 @@ const applicationTests = [
   "src/server/sms/payping-providers.test.ts",
 ];
 const migrationTests = [
+  "src/server/seo/paths.test.ts",
   "src/server/notify/reconciliation-delivery.test.ts",
   "src/server/health-route.test.ts", "src/server/seo/torob-feed.test.ts",
   "src/server/db/migration-0502.test.ts", "src/server/db/migration-release-0019.test.ts",

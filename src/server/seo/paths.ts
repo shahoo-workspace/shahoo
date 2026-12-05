@@ -4,6 +4,8 @@ import { ensureSeed } from "../db/seed";
 import { articles, products, sitePages } from "../db/schema";
 
 const FIXED = ["/", "/products", "/magazine", "/oil-guide", "/contact"];
+// Only these CMS pages have dedicated root routes; other pages use /pages/$pageSlug.
+const ROOT_PAGES = new Set(["about", "contact", "shipping", "returns", "privacy", "terms"]);
 
 export async function publicPaths(): Promise<string[]> {
   await ensureSeed();
@@ -21,7 +23,7 @@ export async function publicPaths(): Promise<string[]> {
   ]);
   return [
     ...FIXED,
-    ...pageRows.map((row) => `/${row.slug}`),
+    ...pageRows.map((row) => ROOT_PAGES.has(row.slug) ? `/${row.slug}` : `/pages/${row.slug}`),
     ...productRows.map((row) => `/product/${row.slug}`),
     ...articleRows.map((row) => `/magazine/${row.slug}`),
   ];
