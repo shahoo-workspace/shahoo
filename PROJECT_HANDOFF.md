@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Active release-correctness checkpoint — 2026-12-05 (W-026)
+
+Existing #98/#99 are implemented on `codex/release-cms-checklist`, sharing a synthetic actual loopback application check: CMS custom sitemap paths now /pages/<slug>, dedicated root routes retained, canonical matching and draft404 verified. Checklist removes unsupported maintenance flag/destructive cleanup and reflects configured hold deadlines plus worker latency; it does not add a maintenance feature. After stopping the owned local app, GET/POST checkout connections refused; target-host/proxy/callback recovery remains separately unverified. Pricing/checkout23, Linux safety10 and new publicPaths1 tests passed. PR #100 merged as8de8369 with passed exact-head checks/equal tree; full release diff reviewed against that main and excludes prior WAF changes. Do not close #98/#99 before merge/acceptance.
+
+Retain full-local baseline44c3526/687pass/three explained skips; cadence1/5 merged PRs after #100,0/5 accepted Issues; no broad suite due. Windows owner-host work paused; no elevation/bootstrap retry. #35 canary deny removed, Preview log-only observation remains, per-rule metrics unverified. Prior dated checkpoints below are historical. See [release checklist](docs/RELEASE_CHECKLIST.md) and current [memory](docs/MEMORY.md).
+
 ## Active Preview edge checkpoint — 2026-12-05 (W-025)
 
 Main44c3526/#97 has equal tested tree and passed exact-head/merge-main executable CI/CodeQL. Full-local checkpoint687pass/zero fail/three explained skips; counters0/5 PRs,0/5 accepted Issues. [Final evidence](https://github.com/shahoo-workspace/shahoo/issues/35#issuecomment-7424912756). Owner pauses Windows host work; no elevation/bootstrap retry. #95 is closed; #94 remains open.
