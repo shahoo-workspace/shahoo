@@ -36,6 +36,12 @@
 
 Historical sections below may describe the state at the date shown in their heading. Verify current PR/Issue/deployment/database state before acting; do not treat an older dated snapshot as live status.
 
+## Active mobile Oil Guide checkpoint — 2026-12-05 (W-028)
+
+Owner reports mobile jump and clutter in the phase1 Preview. Existing #37 / branch `codex/oil-guide-mobile-flow` from mergemain eb12451 (#102). Actual two-category Continue scroll jump734→2976 reproduced; native scroll-anchor control confirmed cause, with persistent bottom focus also leaving the new heading offscreen. Scoped anchor opt-out and stage-only focus/scroll positioning now keep headings below sticky header. Compact two-column choices and one category's needs at a time preserve all5categories/59needs/38applications, selections and safety boundaries.
+
+13focused tests, canonical typecheck/build/lint passed; actual isolated mobile360/390 and desktop1280 browser regression passed selection stability, navigation visibility, persistence/pruning, alltopics, touch targets, no overflow/POST. Reproduce with `CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node scripts/oil-guide-mobile.browser.mjs` using existing Chromium, or omit executable override when the existing Playwright browser is available. Fixture creates/cleans a synthetic loopback app/PGlite and strips inherited service/DB env. Required exact-head checks/merge pending at this source checkpoint. Full cadence3/5PRs,2/5whole Issues, unchanged full baseline44c3526/687pass/3skips. Current Preview eb12451 was READY/HTTP200 at https://shahoo-l49nve3jk-shahoo.vercel.app/oil-guide before this fix; refresh once after checked merge for owner feedback. No host/provider/Production DB changes.
+
 ## Active Oil Guide taxonomy checkpoint — 2026-12-05 (W-027)
 
 Main `ad244126995ba1813f37fe9bc9870dcdee099aa1` includes merged #101 and accepted/closed #98/#99. Existing [Issue #37](https://github.com/shahoo-workspace/shahoo/issues/37) is now the owner's priority: expand source-backed customer categories/needs first. Source v3.2 archive received and verified; candidate `codex/oil-guide-source-taxonomy` exposes five categories, 38 applications and 59 needs even with the reader disabled. The owner waived taxonomy-label publication approval only. Oil ranking/safety gates, live imports and provider settings are unchanged; detailed needs end in a local selection summary, not oil results. See [current phase and provenance](docs/OIL_GUIDE_PRODUCT_AND_DESIGN_HANDOFF.md#13-source-backed-category-and-need-expansion--2026-12-05).
