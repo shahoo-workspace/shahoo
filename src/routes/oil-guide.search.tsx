@@ -8,7 +8,12 @@ export const Route = createFileRoute("/oil-guide/search")({
   }),
   loaderDeps: ({ search }) => search,
   loader: ({ deps }) => searchOilGuide({ data: { query: deps.q } }),
-  head: () => ({ meta: [{ title: "جستجو در راهنمای روغن | شاهو" }, { name: "robots", content: "noindex,follow" }] }),
+  head: () => ({
+    meta: [
+      { title: "جستجو در راهنمای روغن | شاهو" },
+      { name: "robots", content: "noindex,follow" },
+    ],
+  }),
   component: SearchPage,
 });
 

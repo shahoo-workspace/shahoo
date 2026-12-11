@@ -1,15 +1,14 @@
-import { irrToToman } from "./money";
+import { irrToToman } from "./money.ts";
+import { formatFaNumber, toPersianDigits } from "./digits.ts";
 
 export { irrToToman };
 
-const PERSIAN_DIGITS = ["۰", "۱", "۲", "۳", "۴", "۵", "۶", "۷", "۸", "۹"];
-
 export function toPersianNum(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return "";
-  return String(value).replace(/\d/g, (digit) => PERSIAN_DIGITS[Number(digit)] ?? digit);
+  return toPersianDigits(String(value));
 }
 
+/** Amount in toman with Persian digits and separators, e.g. ۱٬۹۹۰٬۰۰۰ تومان. */
 export function formatTomanFromIrr(irr: number): string {
-  const toman = irrToToman(irr);
-  return `${toPersianNum(toman.toLocaleString("en-US"))} تومان`;
+  return `${formatFaNumber(irrToToman(irr))} تومان`;
 }

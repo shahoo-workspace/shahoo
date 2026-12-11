@@ -14,7 +14,15 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { retireMedia } from "../cms/content.ts";
-import { auditLogs, inventory, inventoryLogs, opsDiagnostics, orders, payments, productImages } from "../db/schema.ts";
+import {
+  auditLogs,
+  inventory,
+  inventoryLogs,
+  opsDiagnostics,
+  orders,
+  payments,
+  productImages,
+} from "../db/schema.ts";
 import * as schema from "../db/schema.ts";
 import { LocalDiskStorage, type ObjectStorage } from "../media/disk.ts";
 import { lockLiveMediaAsset, removeFileOrRecord, retryPendingMediaCleanup } from "../media/lock.ts";
@@ -37,12 +45,14 @@ const migrations = [
   "0010_batch_04_home_sections.sql",
   "0011_batch_05_customer_account.sql",
   "0012_batch_07_inventory_audit.sql",
+  "0026_coupon_per_customer_limit.sql",
 ];
 
 async function open() {
   const pg = new PGlite();
   await pg.waitReady;
-  for (const name of migrations) await pg.exec(readFileSync(join(root, "migrations", name), "utf8"));
+  for (const name of migrations)
+    await pg.exec(readFileSync(join(root, "migrations", name), "utf8"));
   const db = drizzle(pg, { schema });
   await pg.exec(`
     insert into product_categories (id, slug, name, short_name, is_active) values ('cat-a', 'oils', 'روغن', 'روغن', true);
@@ -101,7 +111,12 @@ async function expiredOrder(db: Db, id: string) {
 }
 
 async function pay(db: Db, id: string, key: string) {
-  return captureVerifiedPayment(db, { orderId: id, idempotencyKey: key, token: `mock-ok:mock-${key}`, provider });
+  return captureVerifiedPayment(db, {
+    orderId: id,
+    idempotencyKey: key,
+    token: `mock-ok:mock-${key}`,
+    provider,
+  });
 }
 
 async function assertNothingMutated(db: Db, id: string) {
@@ -128,13 +143,20 @@ test("recovery: active category recovers an expired order and captures stock onc
   assert.equal(stock?.onHand, 4);
   const [order] = await db.select().from(orders).where(eq(orders.id, "a1"));
   assert.equal(order?.paymentStatus, "verified");
-  assert.equal((await db.select().from(inventoryLogs)).filter((row) => row.reason === "capture_recovered").length, 1);
+  assert.equal(
+    (await db.select().from(inventoryLogs)).filter((row) => row.reason === "capture_recovered")
+      .length,
+    1,
+  );
 });
 
 test("recovery: disabled category is rejected with no partial mutation", async () => {
   const { db } = await open();
   await expiredOrder(db, "a2");
-  await db.update(schema.productCategories).set({ isActive: false }).where(eq(schema.productCategories.id, "cat-a"));
+  await db
+    .update(schema.productCategories)
+    .set({ isActive: false })
+    .where(eq(schema.productCategories.id, "cat-a"));
   const result = await pay(db, "a2", "k-a2");
   assert.equal(result.ok, false);
   await assertNothingMutated(db, "a2");
@@ -143,7 +165,10 @@ test("recovery: disabled category is rejected with no partial mutation", async (
 test("recovery: deleted (missing) category is rejected with no partial mutation", async () => {
   const { db } = await open();
   await expiredOrder(db, "a3");
-  await db.update(schema.productCategories).set({ deletedAt: new Date() }).where(eq(schema.productCategories.id, "cat-a"));
+  await db
+    .update(schema.productCategories)
+    .set({ deletedAt: new Date() })
+    .where(eq(schema.productCategories.id, "cat-a"));
   const result = await pay(db, "a3", "k-a3");
   assert.equal(result.ok, false);
   await assertNothingMutated(db, "a3");
@@ -155,7 +180,10 @@ test("recovery: unpublished or deleted product is rejected", async () => {
   await db.update(schema.products).set({ status: "draft" }).where(eq(schema.products.id, "prod-a"));
   assert.equal((await pay(db, "a4", "k-a4")).ok, false);
   await assertNothingMutated(db, "a4");
-  await db.update(schema.products).set({ status: "published", deletedAt: new Date() }).where(eq(schema.products.id, "prod-a"));
+  await db
+    .update(schema.products)
+    .set({ status: "published", deletedAt: new Date() })
+    .where(eq(schema.products.id, "prod-a"));
   assert.equal((await pay(db, "a4", "k-a4b")).ok, false);
   await assertNothingMutated(db, "a4");
 });
@@ -163,7 +191,10 @@ test("recovery: unpublished or deleted product is rejected", async () => {
 test("recovery: inactive variant is rejected", async () => {
   const { db } = await open();
   await expiredOrder(db, "a5");
-  await db.update(schema.productVariants).set({ status: "archived" }).where(eq(schema.productVariants.id, "var-a"));
+  await db
+    .update(schema.productVariants)
+    .set({ status: "archived" })
+    .where(eq(schema.productVariants.id, "var-a"));
   assert.equal((await pay(db, "a5", "k-a5")).ok, false);
   await assertNothingMutated(db, "a5");
 });
@@ -177,10 +208,24 @@ test("recovery rejects a soft-deleted variant without mutating any line or payme
   `);
   await expiredOrder(db, "a-soft-delete");
   await db.insert(schema.orderItems).values({
-    id: "oi-a-soft-delete-b", orderId: "a-soft-delete", variantId: "var-b", productName: "روغن", variantLabel: "بسته دیگر", sku: "SKU-A-2", quantity: 1, unitPriceIrr: 100000, lineTotalIrr: 100000,
+    id: "oi-a-soft-delete-b",
+    orderId: "a-soft-delete",
+    variantId: "var-b",
+    productName: "روغن",
+    variantLabel: "بسته دیگر",
+    sku: "SKU-A-2",
+    quantity: 1,
+    unitPriceIrr: 100000,
+    lineTotalIrr: 100000,
   });
-  await db.update(orders).set({ subtotalIrr: 200000, totalIrr: 200000 }).where(eq(orders.id, "a-soft-delete"));
-  await db.update(schema.productVariants).set({ deletedAt: new Date() }).where(eq(schema.productVariants.id, "var-a"));
+  await db
+    .update(orders)
+    .set({ subtotalIrr: 200000, totalIrr: 200000 })
+    .where(eq(orders.id, "a-soft-delete"));
+  await db
+    .update(schema.productVariants)
+    .set({ deletedAt: new Date() })
+    .where(eq(schema.productVariants.id, "var-a"));
   assert.equal((await pay(db, "a-soft-delete", "k-a-soft-delete")).ok, false);
   await assertNothingMutated(db, "a-soft-delete");
   const stocks = await db.select().from(inventory);
@@ -199,9 +244,15 @@ test("payment against an existing hold still captures after variant soft-deletio
   const { db, pg } = await open();
   t.after(() => pg.close());
   await expiredOrder(db, "a-held");
-  await db.update(orders).set({ status: "awaiting_payment", stockState: "held" }).where(eq(orders.id, "a-held"));
+  await db
+    .update(orders)
+    .set({ status: "awaiting_payment", stockState: "held" })
+    .where(eq(orders.id, "a-held"));
   await db.update(inventory).set({ reserved: 1 }).where(eq(inventory.variantId, "var-a"));
-  await db.update(schema.productVariants).set({ deletedAt: new Date() }).where(eq(schema.productVariants.id, "var-a"));
+  await db
+    .update(schema.productVariants)
+    .set({ deletedAt: new Date() })
+    .where(eq(schema.productVariants.id, "var-a"));
   assert.equal((await pay(db, "a-held", "k-a-held")).ok, true);
   const [order] = await db.select().from(orders).where(eq(orders.id, "a-held"));
   assert.equal(order?.status, "paid");
@@ -222,7 +273,15 @@ test("recovery: a second valid line does not get decremented when the first line
   `);
   await expiredOrder(db, "a6");
   await db.insert(schema.orderItems).values({
-    id: "oi-a6b", orderId: "a6", variantId: "var-b", productName: "b", variantLabel: "b", sku: "SKU-B-1", quantity: 1, unitPriceIrr: 1000, lineTotalIrr: 1000,
+    id: "oi-a6b",
+    orderId: "a6",
+    variantId: "var-b",
+    productName: "b",
+    variantLabel: "b",
+    sku: "SKU-B-1",
+    quantity: 1,
+    unitPriceIrr: 1000,
+    lineTotalIrr: 1000,
   });
   assert.equal((await pay(db, "a6", "k-a6")).ok, false);
   for (const row of await db.select().from(inventory)) assert.equal(row.onHand, 5);
@@ -234,7 +293,10 @@ test("already-paid order is unchanged by a later category deactivation and canno
   const { db } = await open();
   await expiredOrder(db, "a7");
   assert.equal((await pay(db, "a7", "k-a7")).ok, true);
-  await db.update(schema.productCategories).set({ isActive: false }).where(eq(schema.productCategories.id, "cat-a"));
+  await db
+    .update(schema.productCategories)
+    .set({ isActive: false })
+    .where(eq(schema.productCategories.id, "cat-a"));
   const replay = await pay(db, "a7", "k-a7");
   assert.equal(replay.ok && replay.already, true);
   const other = await pay(db, "a7", "k-a7-other");
@@ -249,21 +311,50 @@ test("already-paid order is unchanged by a later category deactivation and canno
 
 async function paidOrder(db: Db) {
   await db.insert(orders).values({
-    id: "b1", publicCode: "SH-20261117-B1", status: "paid", paymentStatus: "verified", stockState: "captured", ...orderBase,
+    id: "b1",
+    publicCode: "SH-20261117-B1",
+    status: "paid",
+    paymentStatus: "verified",
+    stockState: "captured",
+    ...orderBase,
   });
   await db.insert(schema.orderItems).values({
-    id: "oi-b1", orderId: "b1", variantId: "var-a", productName: "روغن", variantLabel: "۳۰ میلی", sku: "SKU-A-1", quantity: 1, unitPriceIrr: 100000, lineTotalIrr: 100000,
+    id: "oi-b1",
+    orderId: "b1",
+    variantId: "var-a",
+    productName: "روغن",
+    variantLabel: "۳۰ میلی",
+    sku: "SKU-A-1",
+    quantity: 1,
+    unitPriceIrr: 100000,
+    lineTotalIrr: 100000,
   });
-  await db.update(inventory).set({ onHand: 4, reserved: 0 }).where(eq(inventory.variantId, "var-a"));
+  await db
+    .update(inventory)
+    .set({ onHand: 4, reserved: 0 })
+    .where(eq(inventory.variantId, "var-a"));
 }
 const payRow = (id: string, status: string, over: Record<string, unknown> = {}) => ({
-  id, orderId: "b1", provider: "mock", status, amountIrr: 100000, currency: "IRR", idempotencyKey: `idem-${id}`, ...over,
+  id,
+  orderId: "b1",
+  provider: "mock",
+  status,
+  amountIrr: 100000,
+  currency: "IRR",
+  idempotencyKey: `idem-${id}`,
+  ...over,
 });
 
 test("paid cancel links the ledger refund to the verified payment among several attempts", async () => {
   const { db } = await open();
   await paidOrder(db);
-  await db.insert(payments).values([payRow("pay-failed", "failed"), payRow("pay-pending", "pending"), payRow("pay-good", "verified")]);
+  await db
+    .insert(payments)
+    .values([
+      payRow("pay-failed", "failed"),
+      payRow("pay-pending", "pending"),
+      payRow("pay-good", "verified"),
+    ]);
   const result = await settlePaidCancel(db, "admin-1", "SH-20261117-B1", "تعیین تکلیف آزمون");
   assert.equal(result.ok, true);
   const refunds = (await db.select().from(payments)).filter((row) => row.provider === "ledger");
@@ -278,7 +369,9 @@ test("paid cancel links the ledger refund to the verified payment among several 
 test("paid cancel with no verified payment fails safely and changes nothing", async () => {
   const { db } = await open();
   await paidOrder(db);
-  await db.insert(payments).values([payRow("pay-failed", "failed"), payRow("pay-pending", "pending")]);
+  await db
+    .insert(payments)
+    .values([payRow("pay-failed", "failed"), payRow("pay-pending", "pending")]);
   const result = await settlePaidCancel(db, "admin-1", "SH-20261117-B1", "تعیین تکلیف آزمون");
   assert.equal(result.ok, false);
   const [order] = await db.select().from(orders).where(eq(orders.id, "b1"));
@@ -287,27 +380,49 @@ test("paid cancel with no verified payment fails safely and changes nothing", as
   assert.equal(order?.stockState, "captured");
   const [stock] = await db.select().from(inventory);
   assert.equal(stock?.onHand, 4);
-  assert.equal((await db.select().from(payments)).filter((row) => row.provider === "ledger").length, 0);
+  assert.equal(
+    (await db.select().from(payments)).filter((row) => row.provider === "ledger").length,
+    0,
+  );
   assert.equal((await db.select().from(schema.returnRequests)).length, 0);
-  assert.equal((await db.select().from(auditLogs)).some((row) => row.action === "order.settled_cancel"), false);
+  assert.equal(
+    (await db.select().from(auditLogs)).some((row) => row.action === "order.settled_cancel"),
+    false,
+  );
 });
 
 test("a verified payment of another order is never used", async () => {
   const { db } = await open();
   await paidOrder(db);
-  await db.insert(orders).values({ id: "b2", publicCode: "SH-20261117-B2", status: "paid", paymentStatus: "verified", stockState: "captured", ...orderBase });
+  await db.insert(orders).values({
+    id: "b2",
+    publicCode: "SH-20261117-B2",
+    status: "paid",
+    paymentStatus: "verified",
+    stockState: "captured",
+    ...orderBase,
+  });
   await db.insert(payments).values(payRow("pay-other", "verified", { orderId: "b2" }));
-  assert.equal((await settlePaidCancel(db, "admin-1", "SH-20261117-B1", "تعیین تکلیف آزمون")).ok, false);
+  assert.equal(
+    (await settlePaidCancel(db, "admin-1", "SH-20261117-B1", "تعیین تکلیف آزمون")).ok,
+    false,
+  );
 });
 
 test("repeated paid cancel creates one refund and does not restock twice", async () => {
   const { db } = await open();
   await paidOrder(db);
   await db.insert(payments).values(payRow("pay-good", "verified"));
-  assert.equal((await settlePaidCancel(db, "admin-1", "SH-20261117-B1", "تعیین تکلیف آزمون")).ok, true);
+  assert.equal(
+    (await settlePaidCancel(db, "admin-1", "SH-20261117-B1", "تعیین تکلیف آزمون")).ok,
+    true,
+  );
   const again = await settlePaidCancel(db, "admin-1", "SH-20261117-B1", "تعیین تکلیف آزمون");
   assert.equal(again.ok && again.already, true);
-  assert.equal((await db.select().from(payments)).filter((row) => row.provider === "ledger").length, 1);
+  assert.equal(
+    (await db.select().from(payments)).filter((row) => row.provider === "ledger").length,
+    1,
+  );
   const [stock] = await db.select().from(inventory);
   assert.equal(stock?.onHand, 5);
 });
@@ -315,10 +430,15 @@ test("repeated paid cancel creates one refund and does not restock twice", async
 // ---------------------------------------------------------------- Issue C
 async function mediaFixture(db: Db, dir: string) {
   const disk = new LocalDiskStorage(dir);
-  for (const n of ["unused", "shared", "other"]) await disk.put(`med-${n}01.jpg`, Uint8Array.from([1, 2, 3]));
+  for (const n of ["unused", "shared", "other"])
+    await disk.put(`med-${n}01.jpg`, Uint8Array.from([1, 2, 3]));
   await db.insert(schema.mediaAssets).values(
     ["unused", "shared", "other"].map((n) => ({
-      id: `med-${n}`, filename: `med-${n}01.jpg`, mimeType: "image/jpeg", storageKey: `local:med-${n}01.jpg`, publicUrl: `/media/file/med-${n}`,
+      id: `med-${n}`,
+      filename: `med-${n}01.jpg`,
+      mimeType: "image/jpeg",
+      storageKey: `local:med-${n}01.jpg`,
+      publicUrl: `/media/file/med-${n}`,
     })),
   );
   return disk;
@@ -339,7 +459,13 @@ test("media: unused asset is retired and its file removed; referenced asset is r
   await withStorage(async (dir) => {
     const { db } = await open();
     const disk = await mediaFixture(db, dir);
-    await db.insert(productImages).values({ id: "img-1", productId: "prod-a", mediaId: "med-shared", url: "/media/file/med-shared", isPrimary: true });
+    await db.insert(productImages).values({
+      id: "img-1",
+      productId: "prod-a",
+      mediaId: "med-shared",
+      url: "/media/file/med-shared",
+      isPrimary: true,
+    });
     assert.equal((await retireMedia(db, "admin-1", "med-shared")).ok, false);
     assert.ok(await disk.read("med-shared01.jpg"));
     assert.equal((await retireMedia(db, "admin-1", "med-unused")).ok, true);
@@ -352,10 +478,22 @@ test("media: attach, replace, banner and cover are refused once the asset is ret
     const { db } = await open();
     await mediaFixture(db, dir);
     assert.equal((await retireMedia(db, "admin-1", "med-unused")).ok, true);
-    assert.equal((await attachMediaToProduct(db, "admin-1", "prod-a", "med-unused", true)).ok, false);
-    await db.insert(productImages).values({ id: "img-1", productId: "prod-a", mediaId: "med-other", url: "/media/file/med-other", isPrimary: true });
+    assert.equal(
+      (await attachMediaToProduct(db, "admin-1", "prod-a", "med-unused", true)).ok,
+      false,
+    );
+    await db.insert(productImages).values({
+      id: "img-1",
+      productId: "prod-a",
+      mediaId: "med-other",
+      url: "/media/file/med-other",
+      isPrimary: true,
+    });
     assert.equal((await replaceProductMediaLink(db, "admin-1", "img-1", "med-unused")).ok, false);
-    assert.equal((await db.select().from(productImages).where(eq(productImages.mediaId, "med-unused"))).length, 0);
+    assert.equal(
+      (await db.select().from(productImages).where(eq(productImages.mediaId, "med-unused"))).length,
+      0,
+    );
     await db.transaction(async (tx) => {
       assert.equal(await lockLiveMediaAsset(tx, "med-unused"), null);
       assert.ok(await lockLiveMediaAsset(tx, "med-other"));
@@ -368,8 +506,21 @@ test("media: replacing one image keeps a still-shared old asset, and detaching t
     const { db } = await open();
     const disk = await mediaFixture(db, dir);
     await db.insert(productImages).values([
-      { id: "img-1", productId: "prod-a", mediaId: "med-shared", url: "/media/file/med-shared", isPrimary: true },
-      { id: "img-2", productId: "prod-a", mediaId: "med-shared", url: "/media/file/med-shared", isPrimary: false, sortOrder: 1 },
+      {
+        id: "img-1",
+        productId: "prod-a",
+        mediaId: "med-shared",
+        url: "/media/file/med-shared",
+        isPrimary: true,
+      },
+      {
+        id: "img-2",
+        productId: "prod-a",
+        mediaId: "med-shared",
+        url: "/media/file/med-shared",
+        isPrimary: false,
+        sortOrder: 1,
+      },
     ]);
     assert.equal((await replaceProductMediaLink(db, "admin-1", "img-1", "med-other")).ok, true);
     assert.equal((await retireMedia(db, "admin-1", "med-shared")).ok, false);
@@ -387,12 +538,20 @@ test("media: a failed transaction leaves no reference and the asset stays live",
     await assert.rejects(
       db.transaction(async (tx) => {
         assert.ok(await lockLiveMediaAsset(tx, "med-unused"));
-        await tx.insert(productImages).values({ id: "img-x", productId: "prod-a", mediaId: "med-unused", url: "/media/file/med-unused" });
+        await tx.insert(productImages).values({
+          id: "img-x",
+          productId: "prod-a",
+          mediaId: "med-unused",
+          url: "/media/file/med-unused",
+        });
         throw new Error("boom");
       }),
     );
     assert.equal((await db.select().from(productImages)).length, 0);
-    const [asset] = await db.select().from(schema.mediaAssets).where(eq(schema.mediaAssets.id, "med-unused"));
+    const [asset] = await db
+      .select()
+      .from(schema.mediaAssets)
+      .where(eq(schema.mediaAssets.id, "med-unused"));
     assert.equal(asset?.deletedAt, null);
     assert.ok(await disk.read("med-unused01.jpg"));
   });
@@ -406,8 +565,14 @@ test("media: invariant after attach and retire are issued together (PGlite is si
       attachMediaToProduct(db, "admin-1", "prod-a", "med-unused", false),
       retireMedia(db, "admin-1", "med-unused"),
     ]);
-    const [asset] = await db.select().from(schema.mediaAssets).where(eq(schema.mediaAssets.id, "med-unused"));
-    const refs = await db.select().from(productImages).where(eq(productImages.mediaId, "med-unused"));
+    const [asset] = await db
+      .select()
+      .from(schema.mediaAssets)
+      .where(eq(schema.mediaAssets.id, "med-unused"));
+    const refs = await db
+      .select()
+      .from(productImages)
+      .where(eq(productImages.mediaId, "med-unused"));
     assert.equal(attached.ok && retired.ok, false, "both cannot succeed");
     if (refs.length > 0) assert.equal(asset?.deletedAt, null, "a referenced asset must stay live");
     else assert.ok(asset?.deletedAt, "an unreferenced winner of retire is soft-deleted");
@@ -418,15 +583,41 @@ test("media: failed filesystem deletion is recorded and a retry removes the file
   await withStorage(async (dir) => {
     const { db } = await open();
     const disk = await mediaFixture(db, dir);
-    const broken: ObjectStorage = { put: disk.put.bind(disk), read: disk.read.bind(disk), remove: async () => { throw new Error("EIO"); }, storageKey: disk.storageKey.bind(disk) };
-    await db.update(schema.mediaAssets).set({ deletedAt: new Date() }).where(eq(schema.mediaAssets.id, "med-unused"));
+    const broken: ObjectStorage = {
+      put: disk.put.bind(disk),
+      read: disk.read.bind(disk),
+      remove: async () => {
+        throw new Error("EIO");
+      },
+      storageKey: disk.storageKey.bind(disk),
+    };
+    await db
+      .update(schema.mediaAssets)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.mediaAssets.id, "med-unused"));
     assert.equal(await removeFileOrRecord(db, "med-unused", "med-unused01.jpg", broken), false);
-    assert.equal((await db.select().from(opsDiagnostics).where(eq(opsDiagnostics.kind, "media.file_cleanup"))).length, 1);
+    assert.equal(
+      (await db.select().from(opsDiagnostics).where(eq(opsDiagnostics.kind, "media.file_cleanup")))
+        .length,
+      1,
+    );
     assert.ok(await disk.read("med-unused01.jpg"));
-    assert.deepEqual(await retryPendingMediaCleanup(db, broken), { removed: 0, skipped: 0, failed: 1 });
-    assert.deepEqual(await retryPendingMediaCleanup(db, disk), { removed: 1, skipped: 0, failed: 0 });
+    assert.deepEqual(await retryPendingMediaCleanup(db, broken), {
+      removed: 0,
+      skipped: 0,
+      failed: 1,
+    });
+    assert.deepEqual(await retryPendingMediaCleanup(db, disk), {
+      removed: 1,
+      skipped: 0,
+      failed: 0,
+    });
     assert.equal(await disk.read("med-unused01.jpg"), null);
-    assert.deepEqual(await retryPendingMediaCleanup(db, disk), { removed: 0, skipped: 0, failed: 0 });
+    assert.deepEqual(await retryPendingMediaCleanup(db, disk), {
+      removed: 0,
+      skipped: 0,
+      failed: 0,
+    });
   });
 });
 
@@ -434,9 +625,20 @@ test("media: retry never removes a file whose asset is live or referenced", asyn
   await withStorage(async (dir) => {
     const { db } = await open();
     const disk = await mediaFixture(db, dir);
-    const broken: ObjectStorage = { put: disk.put.bind(disk), read: disk.read.bind(disk), remove: async () => { throw new Error("EIO"); }, storageKey: disk.storageKey.bind(disk) };
+    const broken: ObjectStorage = {
+      put: disk.put.bind(disk),
+      read: disk.read.bind(disk),
+      remove: async () => {
+        throw new Error("EIO");
+      },
+      storageKey: disk.storageKey.bind(disk),
+    };
     await removeFileOrRecord(db, "med-other", "med-other01.jpg", broken); // asset still live
-    assert.deepEqual(await retryPendingMediaCleanup(db, disk), { removed: 0, skipped: 1, failed: 0 });
+    assert.deepEqual(await retryPendingMediaCleanup(db, disk), {
+      removed: 0,
+      skipped: 1,
+      failed: 0,
+    });
     assert.ok(await disk.read("med-other01.jpg"));
   });
 });

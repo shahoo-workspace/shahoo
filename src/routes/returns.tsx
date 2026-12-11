@@ -12,7 +12,10 @@ export const Route = createFileRoute("/returns")({
     return page;
   },
   head: ({ loaderData }) => ({
-    meta: [{ title: loaderData?.seoTitle ?? "بازگشت کالا" }, { name: "description", content: loaderData?.seoDescription ?? "" }],
+    meta: [
+      { title: loaderData?.seoTitle ?? "بازگشت کالا" },
+      { name: "description", content: loaderData?.seoDescription ?? "" },
+    ],
     links: loaderData ? canonicalLink(loaderData.origin, `/${loaderData.slug}`) : [],
   }),
   component: ReturnsPage,
@@ -21,13 +24,17 @@ export const Route = createFileRoute("/returns")({
 function ReturnsPage() {
   const page = Route.useLoaderData();
   const { profile } = rootRoute.useLoaderData();
-  return <>
-    {page && <ContentPage page={page} />}
-    <section className="mx-auto max-w-3xl space-y-4 px-4 py-8">
-      {page ? <h2>پیگیری تلفنی مرجوعی</h2> : <h1>مرجوعی تلفنی</h1>}
-      {profile.returnInstructions && <p className="whitespace-pre-line">{profile.returnInstructions}</p>}
-      {profile.supportHours && <p>{profile.supportHours}</p>}
-      <ContactLines profile={profile} />
-    </section>
-  </>;
+  return (
+    <>
+      {page && <ContentPage page={page} />}
+      <section className="mx-auto max-w-3xl space-y-4 px-4 py-8">
+        {page ? <h2>پیگیری تلفنی مرجوعی</h2> : <h1>مرجوعی تلفنی</h1>}
+        {profile.returnInstructions && (
+          <p className="whitespace-pre-line">{profile.returnInstructions}</p>
+        )}
+        {profile.supportHours && <p>{profile.supportHours}</p>}
+        <ContactLines profile={profile} />
+      </section>
+    </>
+  );
 }

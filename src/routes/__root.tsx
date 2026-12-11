@@ -1,25 +1,27 @@
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { type ReactNode } from "react";
-import { AuthProvider } from "@/lib/auth/provider";
-import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { Shell } from "@/components/site/shell";
 import { getShell } from "@/server/storefront/api";
+import { socialMeta } from "@/lib/seo";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRoute({
   loader: () => getShell(),
-  head: () => ({
+  head: ({ loaderData }) => ({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "شاهو | محصولات طبیعی" },
-      { name: "description", content: "فروشگاه محصولات طبیعی شاهو؛ روغن پرس سرد، کره مغزیجات و گیاهان دست‌چین." },
+      {
+        name: "description",
+        content: "فروشگاه محصولات طبیعی شاهو؛ روغن پرس سرد، کره مغزیجات و گیاهان دست‌چین.",
+      },
       { name: "theme-color", content: "#173D28" },
-      { property: "og:title", content: "شاهو | محصولات طبیعی" },
-      { property: "og:description", content: "فروشگاه محصولات طبیعی شاهو؛ روغن پرس سرد، کره مغزیجات و گیاهان دست‌چین." },
-      { property: "og:type", content: "website" },
-      { property: "og:image", content: "/og.jpg" },
-      { name: "twitter:card", content: "summary_large_image" },
+      ...socialMeta({
+        origin: loaderData?.origin ?? "",
+        title: "شاهو | محصولات طبیعی",
+        description: "فروشگاه محصولات طبیعی شاهو؛ روغن پرس سرد، کره مغزیجات و گیاهان دست‌چین.",
+      }),
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
@@ -48,13 +50,8 @@ function RootShell({ children }: { children: ReactNode }) {
 function RootComponent() {
   const shell = Route.useLoaderData();
   return (
-    <>
-      <PreviewHostBridge />
-      <AuthProvider>
-        <Shell shell={shell}>
-          <Outlet />
-        </Shell>
-      </AuthProvider>
-    </>
+    <Shell shell={shell}>
+      <Outlet />
+    </Shell>
   );
 }

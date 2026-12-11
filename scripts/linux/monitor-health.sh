@@ -45,14 +45,38 @@ fi
 if ! find "$MEDIA_BACKUP_DIR" -maxdepth 1 -type f -name 'shahoo_media_*.tar.gz' -mmin -1560 -print -quit 2>/dev/null | grep -q .; then
   ISSUES+=("no media backup newer than 26 hours")
 fi
+# Off-site copy (T14): checked only once OFFSITE_STAGING_DIR is configured.
+if [[ -n "${OFFSITE_STAGING_DIR:-}" ]] && ! find "$OFFSITE_STAGING_DIR" -maxdepth 1 -type f -name 'last-offsite-ok' -mmin -1560 -print -quit 2>/dev/null | grep -q .; then
+  ISSUES+=("no verified off-site backup newer than 26 hours")
+fi
+
+json_escape() {
+  local value=${1//\\/\\\\}
+  value=${value//\"/\\\"}
+  value=${value//$'\n'/\\n}
+  value=${value//$'\r'/}
+  value=${value//$'\t'/ }
+  printf '%s' "$value"
+}
 
 if ((${#ISSUES[@]})); then
   printf 'SHAHOO health issues:\n'
   printf ' - %s\n' "${ISSUES[@]}"
+  MESSAGE="SHAHOO health alert: $(printf '%s; ' "${ISSUES[@]}")"
   if [[ -n "${TELEGRAM_BOT_TOKEN:-}" && -n "${TELEGRAM_CHAT_ID:-}" ]]; then
-    MESSAGE="SHAHOO health alert: $(printf '%s; ' "${ISSUES[@]}")"
     curl -fsS --max-time 10 -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
-      --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" --data-urlencode "text=${MESSAGE}" >/dev/null
+      --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" --data-urlencode "text=${MESSAGE}" >/dev/null \
+      || echo "WARN: Telegram alert delivery failed." >&2
+  fi
+  # Bale (T31): same JSON body as scripts/windows/monitor-health.ps1, HTTPS webhook only.
+  if [[ -n "${BALE_WEBHOOK_URL:-}" ]]; then
+    if [[ "$BALE_WEBHOOK_URL" != https://* ]]; then
+      echo "WARN: BALE_WEBHOOK_URL must start with https://; Bale alert not sent." >&2
+    else
+      curl -fsS --max-time 10 -X POST "$BALE_WEBHOOK_URL" -H 'Content-Type: application/json; charset=utf-8' \
+        --data-binary "{\"text\":\"$(json_escape "$MESSAGE")\"}" >/dev/null \
+        || echo "WARN: Bale alert delivery failed." >&2
+    fi
   fi
   exit 1
 fi

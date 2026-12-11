@@ -3,7 +3,8 @@ import { isIP } from "node:net";
 /**
  * Admin login throttle policy.
  *
- * Account: 5 failures inside 15 minutes, then a 15-minute lock.
+ * Account: 5 failures inside 15 minutes from the same client IP, then a 15-minute lock
+ * for that (account, IP) pair (checklist #12: no remote lockout of the owner).
  * IP: 20 failures inside 30 minutes, then a 30-minute lock.
  * The window is measured from last_failure_at. When it expires, the failure
  * counter and the audit counter start over. An active lock is never cleared
@@ -40,7 +41,12 @@ export type ThrottleState = {
   auditsWritten: number;
 };
 
-const EMPTY: ThrottleState = { failures: 0, lockedUntil: null, lastFailureAt: null, auditsWritten: 0 };
+const EMPTY: ThrottleState = {
+  failures: 0,
+  lockedUntil: null,
+  lastFailureAt: null,
+  auditsWritten: 0,
+};
 
 export function windowMs(kind: ThrottleKind): number {
   return kind === "account" ? ACCOUNT_WINDOW_MS : IP_WINDOW_MS;
@@ -54,19 +60,32 @@ export function isLocked(state: ThrottleState, now: number): boolean {
   return state.lockedUntil !== null && state.lockedUntil > now;
 }
 
-export function prepareThrottle(state: ThrottleState, now: number, kind: ThrottleKind): ThrottleState {
+export function prepareThrottle(
+  state: ThrottleState,
+  now: number,
+  kind: ThrottleKind,
+): ThrottleState {
   if (isLocked(state, now)) return state;
   if (state.lockedUntil !== null && state.lockedUntil <= now) return { ...EMPTY };
-  if (state.lastFailureAt === null || now - state.lastFailureAt >= windowMs(kind)) return { ...EMPTY };
+  if (state.lastFailureAt === null || now - state.lastFailureAt >= windowMs(kind))
+    return { ...EMPTY };
   return state;
 }
 
-export function normalizeThrottle(state: ThrottleState, now: number, kind: ThrottleKind = "account"): ThrottleState {
+export function normalizeThrottle(
+  state: ThrottleState,
+  now: number,
+  kind: ThrottleKind = "account",
+): ThrottleState {
   return prepareThrottle(state, now, kind);
 }
 
 /** True when cleanup may delete the row. Active locks and open windows stay. */
-export function canDeleteThrottleRow(state: ThrottleState, now: number, kind: ThrottleKind): boolean {
+export function canDeleteThrottleRow(
+  state: ThrottleState,
+  now: number,
+  kind: ThrottleKind,
+): boolean {
   if (isLocked(state, now)) return false;
   const prepared = prepareThrottle(state, now, kind);
   return prepared.failures === 0 && prepared.lockedUntil === null;
@@ -77,7 +96,11 @@ export function failureDelayMs(failures: number): number {
   return Math.min(MAX_DELAY_MS, 100 * 2 ** (failures - 1));
 }
 
-export function nextAfterFailure(state: ThrottleState, now: number, kind: ThrottleKind): ThrottleState {
+export function nextAfterFailure(
+  state: ThrottleState,
+  now: number,
+  kind: ThrottleKind,
+): ThrottleState {
   const current = prepareThrottle(state, now, kind);
   if (isLocked(current, now)) return current;
   const failures = current.failures + 1;
@@ -92,7 +115,10 @@ export function nextAfterFailure(state: ThrottleState, now: number, kind: Thrott
 }
 
 /** At most a few failure rows, then one lock row. Further tries write nothing. */
-export function auditPlan(before: ThrottleState, after: ThrottleState): "failure" | "lock" | "none" {
+export function auditPlan(
+  before: ThrottleState,
+  after: ThrottleState,
+): "failure" | "lock" | "none" {
   const becameLocked = after.lockedUntil !== null && before.lockedUntil === null;
   if (becameLocked) return "lock";
   if (before.auditsWritten < FAILURE_AUDITS_MAX) return "failure";
@@ -112,9 +138,12 @@ function canonicalIp(value: string | null): string | null {
     // Node commonly exposes IPv4 peers as mapped IPv6; keep one budget identity.
     const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(normalized);
     if (!mapped) return normalized;
-    const high = Number.parseInt(mapped[1], 16); const low = Number.parseInt(mapped[2], 16);
+    const high = Number.parseInt(mapped[1], 16);
+    const low = Number.parseInt(mapped[2], 16);
     return [high >> 8, high & 255, low >> 8, low & 255].join(".");
-  } catch { return null; } // Scoped/ambiguous literals are not public throttle keys.
+  } catch {
+    return null;
+  } // Scoped/ambiguous literals are not public throttle keys.
 }
 
 /**

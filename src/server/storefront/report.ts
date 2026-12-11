@@ -29,7 +29,11 @@ export async function loadFoundationReport(): Promise<FoundationReport> {
     .select({ value: count() })
     .from(inventory)
     .where(sql`${inventory.onHand} <= ${inventory.lowStockThreshold}`);
-  const [seed] = await db.select().from(settings).where(eq(settings.key, "foundation.seed")).limit(1);
+  const [seed] = await db
+    .select()
+    .from(settings)
+    .where(eq(settings.key, "foundation.seed"))
+    .limit(1);
   const version = z.object({ version: z.number() }).safeParse(seed?.value);
   return {
     connected: true,

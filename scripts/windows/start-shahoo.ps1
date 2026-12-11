@@ -12,7 +12,7 @@ Set-Location $ProjectRoot
 
 $EnvPath = Join-Path $ProjectRoot $EnvFile
 if (-not (Test-Path $EnvPath)) {
-    Copy-Item (Join-Path $ProjectRoot ".env.production.example") $EnvPath
+    Copy-Item (Join-Path $ProjectRoot ".env.windows.example") $EnvPath
     Write-Error "Created .env from the template. Configure DATABASE_URL and secrets, then run this script again."
 }
 . (Join-Path $ScriptDir "runtime-env.ps1")

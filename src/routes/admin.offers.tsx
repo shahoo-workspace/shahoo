@@ -11,7 +11,8 @@ export const Route = createFileRoute("/admin/offers")({
 function OffersPage() {
   const session = parent.useLoaderData();
   if (!session.authenticated) return null;
-  const canRead = session.permissions.includes("settings.read") || session.permissions.includes("settings.write");
+  const canRead =
+    session.permissions.includes("settings.read") || session.permissions.includes("settings.write");
   if (!canRead) return <AdminDenied message="این بخش برای نقش شما باز نیست." />;
   return (
     <div>

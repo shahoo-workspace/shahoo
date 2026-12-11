@@ -8,7 +8,9 @@ export { sameCartIntent } from "./cart-intents";
 const writeGate = createCartWriteGate();
 const intents = createCartIntentStore(
   () => window.sessionStorage,
-  () => { if (typeof window !== "undefined") window.dispatchEvent(new Event("shahoo-cart-retry")); },
+  () => {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event("shahoo-cart-retry"));
+  },
 );
 export const getCartIntents = intents.read;
 export const setCartRetry = intents.saveRetry;
@@ -18,11 +20,17 @@ export const clearCartAdd = intents.clearAdd;
 // Checkout's existing truthiness guard also fails closed for an uncertain add or unreadable storage.
 export function getCartRetry() {
   const state = getCartIntents();
-  return state.retry ?? (state.retryInvalid || state.addPending || !state.storageAvailable ? true : null);
+  return (
+    state.retry ?? (state.retryInvalid || state.addPending || !state.storageAvailable ? true : null)
+  );
 }
 
-export function cartRevision() { return writeGate.revision(); }
-export function cartWritePending() { return writeGate.pending(); }
+export function cartRevision() {
+  return writeGate.revision();
+}
+export function cartWritePending() {
+  return writeGate.pending();
+}
 export function beginCartWrite(): (() => void) | null {
   const release = writeGate.begin();
   if (!release) return null;
@@ -46,7 +54,9 @@ let adoptPromise: Promise<void> | null = null;
 let bypassLegacy = false;
 
 /** Explicitly skip legacy adoption for this page lifetime, without deleting the old data. */
-export function bypassBrowserCart() { bypassLegacy = true; }
+export function bypassBrowserCart() {
+  bypassLegacy = true;
+}
 
 /** Moves a well-formed old browser cart into Postgres once, then forgets the local copy. */
 export function adoptBrowserCartOnce(): Promise<void> {

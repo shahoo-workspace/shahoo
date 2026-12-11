@@ -37,7 +37,9 @@ export type CheckoutContext = {
   guestPolicy?: { allowGuest: boolean; holdMinutes: number } | null;
   cart: CartSnapshot;
   methods: ShippingChoice[];
+  /** @deprecated use onlinePayment */
   paypingEnabled?: boolean;
+  onlinePayment?: { key: string; label: string; sandbox: boolean } | null;
   account: { fullName: string; mobile: string } | null;
   addresses: Array<{
     id: string;
@@ -86,7 +88,9 @@ export type PlaceOrderInput = {
   cartExpectation?: CheckoutCartExpectation;
 };
 
-export type PlaceOrderResult = { ok: true; orderId: string; publicCode: string } | { ok: false; message: string; code?: "cart_changed" | "owner_changed" };
+export type PlaceOrderResult =
+  | { ok: true; orderId: string; publicCode: string }
+  | { ok: false; message: string; code?: "cart_changed" | "owner_changed" };
 
 export type OrderSummary = {
   publicCode: string;
@@ -139,7 +143,12 @@ export type OrderView = {
   }>;
   events: Array<{ id: string; statusLabel: string; note: string; createdAtLabel: string }>;
   canCancel: boolean;
-  customerPayment?: { orderId: string; mode: "start" | "resume" | "blocked"; canCancel?: boolean };
+  customerPayment?: {
+    orderId: string;
+    mode: "start" | "resume" | "blocked";
+    canCancel?: boolean;
+    gatewayLabel?: string;
+  };
   canManagePayments?: boolean;
   paymentRecovery?: Array<{
     id: string;
@@ -152,6 +161,8 @@ export type OrderView = {
     settlementReady: boolean;
     canCancel?: boolean;
     canReverse?: boolean;
+    /** Generic gateways (Zarinpal/Zibal) can be re-verified by payment code alone. */
+    canReverify?: boolean;
     createdAtLabel: string;
   }>;
   staffNote: string | null;

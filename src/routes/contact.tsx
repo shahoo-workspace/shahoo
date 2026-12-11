@@ -10,7 +10,10 @@ export const Route = createFileRoute("/contact")({
     return { shell, origin };
   },
   head: ({ loaderData }) => ({
-    meta: [{ title: "تماس با شاهو" }, { name: "description", content: "راه‌های ارتباط با فروشگاه شاهو." }],
+    meta: [
+      { title: "تماس با شاهو" },
+      { name: "description", content: "راه‌های ارتباط با فروشگاه شاهو." },
+    ],
     links: canonicalLink(loaderData?.origin ?? "", "/contact"),
   }),
   component: ContactRoute,

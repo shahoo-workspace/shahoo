@@ -4,10 +4,21 @@ import test from "node:test";
 
 function runNode(env, script) {
   return new Promise((resolve) => {
-    const child = spawn(process.execPath, ["--experimental-strip-types", "--import", "./scripts/ts-alias-register.mjs", "--input-type=module", "-e", script], {
-      cwd: process.cwd(),
-      env: { ...process.env, ...env },
-    });
+    const child = spawn(
+      process.execPath,
+      [
+        "--experimental-strip-types",
+        "--import",
+        "./scripts/ts-alias-register.mjs",
+        "--input-type=module",
+        "-e",
+        script,
+      ],
+      {
+        cwd: process.cwd(),
+        env: { ...process.env, ...env },
+      },
+    );
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (chunk) => {

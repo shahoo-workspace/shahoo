@@ -1,4 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
+import { SiteLink } from "./site-link";
+import { brandImage } from "@/lib/brand-assets";
 import { Heart, Menu, Search, User, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { ShellData, TrustMarkItem } from "@/lib/store-types";
@@ -40,9 +42,11 @@ export function Shell({ shell, children }: { shell: ShellData; children: ReactNo
       try {
         await adoptBrowserCartOnce();
         const cart = await getCart();
-        if (!cancelled && ticket === readSequence.current && revision === cartRevision()) setCount(cart.count);
+        if (!cancelled && ticket === readSequence.current && revision === cartRevision())
+          setCount(cart.count);
       } catch {
-        if (!cancelled && ticket === readSequence.current && revision === cartRevision()) setCount(null);
+        if (!cancelled && ticket === readSequence.current && revision === cartRevision())
+          setCount(null);
       }
     };
     const onChange = (event: Event) => {
@@ -51,11 +55,19 @@ export function Shell({ shell, children }: { shell: ShellData; children: ReactNo
       if (typeof detail === "number" && document.visibilityState !== "hidden") setCount(detail);
       void load();
     };
-    const onWrite = () => { if (cartWritePending()) setCount(null); void load(); };
-    const onFocus = () => { setCount(null); void load(); };
+    const onWrite = () => {
+      if (cartWritePending()) setCount(null);
+      void load();
+    };
+    const onFocus = () => {
+      setCount(null);
+      void load();
+    };
     const onVisibility = () => {
-      if (document.visibilityState === "hidden") { readSequence.current += 1; setCount(null); }
-      else onFocus();
+      if (document.visibilityState === "hidden") {
+        readSequence.current += 1;
+        setCount(null);
+      } else onFocus();
     };
     window.addEventListener("shahoo-cart", onChange);
     window.addEventListener("shahoo-cart-write", onWrite);
@@ -87,9 +99,13 @@ export function Shell({ shell, children }: { shell: ShellData; children: ReactNo
         رفتن به محتوای اصلی
       </a>
       {shell.promo ? (
-        <div className="bg-deep px-4 py-2 text-center text-xs font-medium text-gold-soft">{shell.promo}</div>
+        <div className="bg-deep px-4 py-2 text-center text-xs font-medium text-gold-soft">
+          {shell.promo}
+        </div>
       ) : null}
-      <header className={`${shell.layout.stickyHeader ? "sticky top-0" : "relative"} z-30 border-b border-gold/50 bg-ivory/95 backdrop-blur`}>
+      <header
+        className={`${shell.layout.stickyHeader ? "sticky top-0" : "relative"} z-30 border-b border-gold/50 bg-ivory/95 backdrop-blur`}
+      >
         <div className="mx-auto flex max-w-6xl items-center gap-2 px-4 py-3 sm:gap-3">
           <button
             type="button"
@@ -102,27 +118,35 @@ export function Shell({ shell, children }: { shell: ShellData; children: ReactNo
           </button>
           <Link to="/" className="shrink-0">
             <img
-              src={shell.logos.header}
+              {...brandImage(shell.logos.header, "header")}
+              decoding="async"
               alt={shell.profile.brandName || "شاهو | SHAHOO"}
-              style={{ height: shell.layout.headerLogoHeight }} className="w-auto max-h-20 max-w-28 object-contain sm:max-w-36"
+              style={{ height: shell.layout.headerLogoHeight }}
+              className="w-auto max-h-20 max-w-28 object-contain sm:max-w-36"
             />
           </Link>
-          <nav className="hidden flex-1 items-center justify-center gap-1 lg:flex" aria-label="منوی اصلی">
+          <nav
+            className="hidden flex-1 items-center justify-center gap-1 lg:flex"
+            aria-label="منوی اصلی"
+          >
             {shell.nav.map((item) => {
               const active = navActive(item.href, pathname);
               return (
-                <a
+                <SiteLink
                   key={item.href + item.label}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={`rounded-full px-3 py-2 text-sm font-bold ${active ? "bg-forest text-ivory" : "text-forest hover:bg-cream"}`}
                 >
                   {item.label}
-                </a>
+                </SiteLink>
               );
             })}
           </nav>
-          <form action="/search" className="ms-auto hidden min-w-0 flex-1 items-center md:flex lg:max-w-56 lg:flex-none">
+          <form
+            action="/search"
+            className="ms-auto hidden min-w-0 flex-1 items-center md:flex lg:max-w-56 lg:flex-none"
+          >
             <label className="relative w-full">
               <span className="sr-only">جستجو</span>
               <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
@@ -149,25 +173,39 @@ export function Shell({ shell, children }: { shell: ShellData; children: ReactNo
           >
             <User className="h-5 w-5" />
           </Link>
-          <CartDrawer count={count} pathname={pathname} onOpen={() => setOpen(false)} onCount={onDrawerCount} />
+          <CartDrawer
+            count={count}
+            pathname={pathname}
+            onOpen={() => setOpen(false)}
+            onCount={onDrawerCount}
+          />
         </div>
         {open ? (
-          <nav className="space-y-1 border-t border-gold/40 bg-cream px-4 py-3 lg:hidden" aria-label="منوی موبایل">
+          <nav
+            className="space-y-1 border-t border-gold/40 bg-cream px-4 py-3 lg:hidden"
+            aria-label="منوی موبایل"
+          >
             {shell.nav.map((item) => {
               const active = navActive(item.href, pathname);
               return (
-                <a
+                <SiteLink
                   key={item.href + item.label}
                   href={item.href}
                   aria-current={active ? "page" : undefined}
                   className={`block min-h-12 rounded-2xl px-3 py-3 text-sm font-bold ${active ? "bg-forest text-ivory" : "text-forest hover:bg-ivory"}`}
                 >
                   {item.label}
-                </a>
+                </SiteLink>
               );
             })}
             <form action="/search" className="pt-2">
-              <input name="q" aria-label="جستجوی محصول" placeholder="جستجوی محصول" suppressHydrationWarning className="h-11 w-full rounded-full border border-line bg-paper px-4 text-sm focus:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest" />
+              <input
+                name="q"
+                aria-label="جستجوی محصول"
+                placeholder="جستجوی محصول"
+                suppressHydrationWarning
+                className="h-11 w-full rounded-full border border-line bg-paper px-4 text-sm focus:border-gold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
+              />
             </form>
           </nav>
         ) : null}
@@ -176,11 +214,22 @@ export function Shell({ shell, children }: { shell: ShellData; children: ReactNo
         {children}
       </main>
       <footer className="mt-16 border-t-4 border-gold bg-deep text-ivory">
-        <div className={`mx-auto grid max-w-6xl gap-10 px-4 py-12 md:grid-cols-[1.2fr_1fr_1fr] ${shell.layout.footerAlignment === "center" ? "text-center justify-items-center" : "text-start"}`}>
+        <div
+          className={`mx-auto grid max-w-6xl gap-10 px-4 py-12 md:grid-cols-[1.2fr_1fr_1fr] ${shell.layout.footerAlignment === "center" ? "text-center justify-items-center" : "text-start"}`}
+        >
           <div>
-            <img src={shell.logos.footer} alt={shell.profile.brandName || "شاهو | SHAHOO"} style={{ height: shell.layout.footerLogoHeight }} className="w-auto max-h-36 max-w-48 object-contain" />
+            <img
+              {...brandImage(shell.logos.footer, "footer")}
+              loading="lazy"
+              decoding="async"
+              alt={shell.profile.brandName || "شاهو | SHAHOO"}
+              style={{ height: shell.layout.footerLogoHeight }}
+              className="w-auto max-h-36 max-w-48 object-contain"
+            />
             {shell.profile.tagline.trim() ? (
-              <p className="mt-4 max-w-sm text-sm leading-7 text-gold-soft">{shell.profile.tagline}</p>
+              <p className="mt-4 max-w-sm text-sm leading-7 text-gold-soft">
+                {shell.profile.tagline}
+              </p>
             ) : null}
             <ContactLines profile={shell.profile} className="mt-4 space-y-1 text-sm leading-7" />
           </div>
@@ -190,9 +239,12 @@ export function Shell({ shell, children }: { shell: ShellData; children: ReactNo
               <ul className="space-y-1 text-sm">
                 {column.links.map((item) => (
                   <li key={item.href + item.label}>
-                    <a href={item.href} className="inline-flex min-h-11 items-center hover:text-gold-soft">
+                    <SiteLink
+                      href={item.href}
+                      className="inline-flex min-h-11 items-center hover:text-gold-soft"
+                    >
                       {item.label}
-                    </a>
+                    </SiteLink>
                   </li>
                 ))}
               </ul>
@@ -204,7 +256,9 @@ export function Shell({ shell, children }: { shell: ShellData; children: ReactNo
 
         <div className="border-t border-forest px-4 py-4 text-center text-xs leading-6 text-gold-soft">
           {shell.profile.copyright.trim() ? <p>{shell.profile.copyright}</p> : null}
-          <p className="mt-1 text-ivory/60">تمامی حقوق مادی و معنوی برای فروشگاه آنلاین محصولات طبیعی شاهو محفوظ است.</p>
+          <p className="mt-1 text-ivory/60">
+            تمامی حقوق مادی و معنوی برای فروشگاه آنلاین محصولات طبیعی شاهو محفوظ است.
+          </p>
         </div>
       </footer>
     </div>
@@ -220,7 +274,8 @@ function TrustMarksSection({ marks }: { marks?: TrustMarkItem[] }) {
         <div className="space-y-1">
           <h3 className="text-sm font-bold text-gold-soft">اصالت، مجوزها و نمادهای اعتماد</h3>
           <p className="max-w-xl text-xs leading-6 text-ivory/80">
-            فروشگاه اینترنتی شاهو متعهد به شفافیت در عرضه، اصالت فرابکر محصولات ارگانیک و رعایت حقوق مصرف‌کنندگان است.
+            فروشگاه اینترنتی شاهو متعهد به شفافیت در عرضه، اصالت فرابکر محصولات ارگانیک و رعایت حقوق
+            مصرف‌کنندگان است.
           </p>
         </div>
         <div className="flex items-center gap-3">

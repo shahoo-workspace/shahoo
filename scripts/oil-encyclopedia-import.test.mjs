@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildImportDdl, dataFileToTable, extractTableNames, extractViewNames, namespaceSchemaSql, normalizeTableRows, sortTablesByDependencies } from "./import-oil-encyclopedia.mjs";
+import {
+  buildImportDdl,
+  dataFileToTable,
+  extractTableNames,
+  extractViewNames,
+  namespaceSchemaSql,
+  normalizeTableRows,
+  sortTablesByDependencies,
+} from "./import-oil-encyclopedia.mjs";
 
 const sample = [
   "CREATE EXTENSION IF NOT EXISTS pg_trgm;",
@@ -31,7 +39,10 @@ test("DDL namespacing keeps encyclopedia relations isolated", () => {
   assert.match(ddl, /FROM oil_encyclopedia\.oils JOIN oil_encyclopedia\.claims/);
   assert.match(ddl, /LEFT JOIN oil_encyclopedia\.public_oil_profiles/);
   assert.match(ddl, /ON SCHEMA oil_encyclopedia TO shahoo_oil_encyclopedia_reader/);
-  assert.match(ddl, /IN SCHEMA oil_encyclopedia REVOKE ALL ON TABLES FROM shahoo_oil_encyclopedia_reader/);
+  assert.match(
+    ddl,
+    /IN SCHEMA oil_encyclopedia REVOKE ALL ON TABLES FROM shahoo_oil_encyclopedia_reader/,
+  );
   assert.match(ddl, /ALL TABLES IN SCHEMA oil_encyclopedia FROM shahoo_oil_encyclopedia_reader/);
   assert.match(ddl, /ON oil_encyclopedia\.public_oil_profiles TO shahoo_oil_encyclopedia_reader/);
   assert.match(ddl, /CREATE EXTENSION IF NOT EXISTS pg_trgm/);
@@ -44,7 +55,9 @@ test("active JSON filenames map to SQL table names", () => {
 });
 
 test("v3.2 import DDL reconciles the table_decisions JSON columns", () => {
-  const ddl = buildImportDdl(sample.replace("CREATE TABLE oils", "-- SHAHOO Oil Encyclopedia v3.1\nCREATE TABLE oils"));
+  const ddl = buildImportDdl(
+    sample.replace("CREATE TABLE oils", "-- SHAHOO Oil Encyclopedia v3.1\nCREATE TABLE oils"),
+  );
   assert.match(ddl, /SHAHOO Oil Encyclopedia v3.2/);
   assert.equal(ddl.includes("ALTER TABLE oil_encyclopedia.table_decisions ADD COLUMN"), false);
 });
@@ -66,7 +79,6 @@ test("legacy Table_Decisions keys normalize to the v3.2 SQL columns", () => {
   );
 });
 
-
 test("active JSON tables are imported in foreign-key dependency order", () => {
   const order = sortTablesByDependencies(
     ["oil_application_relations", "oils", "applications", "claims"],
@@ -78,10 +90,14 @@ test("active JSON tables are imported in foreign-key dependency order", () => {
   assert.ok(order.indexOf("oils") < order.indexOf("oil_application_relations"));
   assert.ok(order.indexOf("applications") < order.indexOf("oil_application_relations"));
   assert.throws(
-    () => sortTablesByDependencies(["a", "b"], [
-      { parentTable: "a", childTable: "b" },
-      { parentTable: "b", childTable: "a" },
-    ]),
+    () =>
+      sortTablesByDependencies(
+        ["a", "b"],
+        [
+          { parentTable: "a", childTable: "b" },
+          { parentTable: "b", childTable: "a" },
+        ],
+      ),
     /Foreign-key dependency cycle/,
   );
 });

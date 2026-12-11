@@ -6,12 +6,16 @@
 export function migrationGuard(env = process.env) {
   const databaseUrl = env.DATABASE_URL?.trim() ?? "";
   if (!databaseUrl) {
-    return { ok: false, message: "DATABASE_URL is required to migrate. Refusing to skip or fall back to PGlite." };
+    return {
+      ok: false,
+      message: "DATABASE_URL is required to migrate. Refusing to skip or fall back to PGlite.",
+    };
   }
   if (env.NODE_ENV === "production" && env.SHAHOO_ALLOW_PRODUCTION_MIGRATE !== "1") {
     return {
       ok: false,
-      message: "Production migration requires SHAHOO_ALLOW_PRODUCTION_MIGRATE=1 in addition to DATABASE_URL.",
+      message:
+        "Production migration requires SHAHOO_ALLOW_PRODUCTION_MIGRATE=1 in addition to DATABASE_URL.",
     };
   }
   return { ok: true, databaseUrl };

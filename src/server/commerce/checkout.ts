@@ -1,6 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { and, asc, eq, sql } from "drizzle-orm";
-import type { CheckoutContext, PlaceOrderInput, PlaceOrderResult, QuoteResult, ShippingChoice } from "@/lib/commerce-types";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import type {
+  CheckoutContext,
+  PlaceOrderInput,
+  PlaceOrderResult,
+  QuoteResult,
+  ShippingChoice,
+} from "@/lib/commerce-types";
 import { deliveryAreas } from "../offers/delivery-area";
 import { isUnapprovedSeedShipping, servesDestination } from "@/lib/public-shipping";
 import { recordNotice } from "../notify/events";
@@ -26,10 +32,15 @@ import {
   productCategories,
   shippingMethods,
 } from "../db/schema";
-import { isIdempotencyConflict } from "../db/sql-error";
+import { isIdempotencyConflict, postgresSqlState } from "../db/sql-error";
 import { checkoutIdempotencyKey, isLineSellable } from "../../lib/commerce-integrity.ts";
-import { checkoutOwnerExpectationMatches, sameCheckoutCart } from "../../lib/checkout-cart-safety.ts";
+import {
+  checkoutOwnerExpectationMatches,
+  sameCheckoutCart,
+} from "../../lib/checkout-cart-safety.ts";
 import { payPingConfigured } from "../payments/payping.ts";
+import { onlinePaymentInfo } from "../payments/gateways/index.ts";
+import { formatTomanForSms } from "../notify/sms-format.ts";
 import { readLoginIp } from "../auth/request-ip";
 import { guestCheckoutPolicy, reserveGuestCheckout } from "./guest-checkout-limit";
 import { loadCart, resolveCart, type CartContext } from "./cart";
@@ -44,13 +55,26 @@ import {
   replayDecision,
   shippingCharge,
 } from "./pricing";
+import { claimCouponUse } from "./coupon-claim";
 
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const CART_CHANGED = "سبد خرید یا قیمت کالاها تغییر کرده است. سبد را تازه‌سازی و سفارش را دوباره بررسی کنید.";
-const OWNER_CHANGED = "حساب کاربری تغییر کرده است. برای حفظ اطلاعات، صفحه را کامل بارگذاری دوباره کنید.";
+const CART_CHANGED =
+  "سبد خرید یا قیمت کالاها تغییر کرده است. سبد را تازه‌سازی و سفارش را دوباره بررسی کنید.";
+const OWNER_CHANGED =
+  "حساب کاربری تغییر کرده است. برای حفظ اطلاعات، صفحه را کامل بارگذاری دوباره کنید.";
+
+/** Max unpaid orders holding stock per buyer. SHAHOO_MAX_OPEN_ORDERS (1..20, default 3). */
+export function maxOpenUnpaidOrders(env: NodeJS.ProcessEnv = process.env): number {
+  const raw = env.SHAHOO_MAX_OPEN_ORDERS?.trim();
+  const value = raw && /^\d{1,2}$/.test(raw) ? Number(raw) : 3;
+  return value >= 1 && value <= 20 ? value : 3;
+}
 
 class CheckoutError extends Error {
-  constructor(message: string, readonly code?: "cart_changed" | "owner_changed") {
+  constructor(
+    message: string,
+    readonly code?: "cart_changed" | "owner_changed",
+  ) {
     super(message);
     this.name = "CheckoutError";
   }
@@ -60,19 +84,28 @@ export async function checkoutContext(): Promise<CheckoutContext> {
   const db = await openDb();
   const cart = await resolveCart(db, false);
   const customer = await readCustomer(db);
-  if (cart && cart.customerId !== (customer?.id ?? null)) throw new Error("Checkout session changed during context read");
+  if (cart && cart.customerId !== (customer?.id ?? null))
+    throw new Error("Checkout session changed during context read");
   const policy = guestCheckoutPolicy();
   return {
-    guestPolicy: policy ? { allowGuest: policy.allowGuest, holdMinutes: policy.holdMs / 60_000 } : null,
+    guestPolicy: policy
+      ? { allowGuest: policy.allowGuest, holdMinutes: policy.holdMs / 60_000 }
+      : null,
     cart: cart ? await loadCart(db, cart.id) : { count: 0, lines: [], subtotalIrr: 0 },
     methods: await listMethods(db),
     paypingEnabled: Boolean(customer) && payPingConfigured(process.env),
+    onlinePayment: customer ? onlinePaymentInfo(process.env) : null,
     account: customer ? { fullName: customer.fullName, mobile: customer.mobile } : null,
     addresses: customer ? await listAddresses(db, customer.id) : [],
   };
 }
 
-export async function quoteCheckout(shippingMethodId: string, rawCoupon: string, province = "", city = ""): Promise<QuoteResult> {
+export async function quoteCheckout(
+  shippingMethodId: string,
+  rawCoupon: string,
+  province = "",
+  city = "",
+): Promise<QuoteResult> {
   const db = await openDb();
   const cart = await resolveCart(db, false);
   const snapshot = cart ? await loadCart(db, cart.id) : { count: 0, lines: [], subtotalIrr: 0 };
@@ -81,7 +114,8 @@ export async function quoteCheckout(shippingMethodId: string, rawCoupon: string,
     .from(shippingMethods)
     .where(and(eq(shippingMethods.id, shippingMethodId), eq(shippingMethods.isActive, true)))
     .limit(1);
-  if (method && !servesDestination((await deliveryAreas(db)).get(method.id) ?? {}, province, city)) throw new CheckoutError("این روش برای مقصد انتخاب‌شده فعال نیست.");
+  if (method && !servesDestination((await deliveryAreas(db)).get(method.id) ?? {}, province, city))
+    throw new CheckoutError("این روش برای مقصد انتخاب‌شده فعال نیست.");
   if (method && isUnapprovedSeedShipping(method)) {
     return {
       subtotalIrr: snapshot.subtotalIrr,
@@ -142,18 +176,29 @@ export async function commitCheckout(
   input: PlaceOrderInput,
   cart: CartContext | null,
   customer: { id: string; fullName: string; mobile: string } | null,
-): Promise<{ ok: true; orderId: string; publicCode: string; receiptToken: string } | { ok: false; message: string; code?: "cart_changed" | "owner_changed" }> {
+): Promise<
+  | { ok: true; orderId: string; publicCode: string; receiptToken: string }
+  | { ok: false; message: string; code?: "cart_changed" | "owner_changed" }
+> {
   // This is a comparison with the authenticated session, never authorization from the client.
-  if ((input.cartExpectation?.ownerMobile !== undefined && cart && cart.customerId !== (customer?.id ?? null)) || !checkoutOwnerExpectationMatches(input.cartExpectation?.ownerMobile, customer?.mobile ?? null)) {
+  if (
+    (input.cartExpectation?.ownerMobile !== undefined &&
+      cart &&
+      cart.customerId !== (customer?.id ?? null)) ||
+    !checkoutOwnerExpectationMatches(input.cartExpectation?.ownerMobile, customer?.mobile ?? null)
+  ) {
     return { ok: false, message: OWNER_CHANGED, code: "owner_changed" };
   }
-  if (!cart) return input.cartExpectation
-    ? { ok: false, message: CART_CHANGED, code: "cart_changed" }
-    : { ok: false, message: "سبد خالی است." };
+  if (!cart)
+    return input.cartExpectation
+      ? { ok: false, message: CART_CHANGED, code: "cart_changed" }
+      : { ok: false, message: "سبد خالی است." };
   const idempotencyKey = checkoutIdempotencyKey(input.idempotencyKey);
   if (!idempotencyKey) return { ok: false, message: "کلید ثبت سفارش معتبر نیست." };
-  const saved = input.addressId && customer ? await ownedAddress(db, customer.id, input.addressId) : null;
-  if (input.addressId && !customer) return { ok: false, message: "برای استفاده از نشانی ذخیره‌شده باید وارد حساب شوید." };
+  const saved =
+    input.addressId && customer ? await ownedAddress(db, customer.id, input.addressId) : null;
+  if (input.addressId && !customer)
+    return { ok: false, message: "برای استفاده از نشانی ذخیره‌شده باید وارد حساب شوید." };
   if (input.addressId && !saved) return { ok: false, message: "این نشانی برای حساب شما نیست." };
   const address = resolveCheckoutAddress(input, customer, saved);
   if ("error" in address) return { ok: false, message: address.error };
@@ -161,7 +206,11 @@ export async function commitCheckout(
   const couponCode = normalizeCouponCode(input.couponCode);
   if (couponCode === null) return { ok: false, message: "شکل کد تخفیف درست نیست." };
 
-  const [existing] = await db.select().from(orders).where(eq(orders.idempotencyKey, idempotencyKey)).limit(1);
+  const [existing] = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.idempotencyKey, idempotencyKey))
+    .limit(1);
   if (existing) {
     if (replayDecision(existing.buyerKey, cart.buyerKey) !== "replay") {
       return { ok: false, message: "این تلاش ثبت سفارش برای این سبد نیست. صفحه را تازه کنید." };
@@ -173,32 +222,78 @@ export async function commitCheckout(
   const guestPolicy = customer ? null : guestCheckoutPolicy();
   if (!customer) {
     if (!guestPolicy) return { ok: false, message: "ثبت سفارش مهمان موقتاً در دسترس نیست." };
-    if (!guestPolicy.allowGuest) return { ok: false, message: "برای ثبت سفارش ابتدا وارد حساب شوید." };
+    if (!guestPolicy.allowGuest)
+      return { ok: false, message: "برای ثبت سفارش ابتدا وارد حساب شوید." };
     const rate = await reserveGuestCheckout(db, { ip: readLoginIp(), cartKey: cart.buyerKey });
-    if (!rate.ok) return { ok: false, message: `تعداد ثبت سفارش از این مرورگر یا شبکه زیاد است. ${rate.retryAfterSec} ثانیه دیگر تلاش کنید.` };
+    if (!rate.ok)
+      return {
+        ok: false,
+        message: `تعداد ثبت سفارش از این مرورگر یا شبکه زیاد است. ${rate.retryAfterSec} ثانیه دیگر تلاش کنید.`,
+      };
   }
 
   try {
     const receiptToken = newSessionToken();
-    const created = await db.transaction(async (tx) => {
-      const order = await insertOrder(tx, input, address, couponCode, cart, addressId, idempotencyKey, hashSessionToken(receiptToken), guestPolicy?.holdMs);
-      await writeAudit(tx, {
-        actorType: customer ? "customer" : "anonymous",
-        actorId: customer?.id ?? null,
-        action: "order.placed",
-        entityType: "order",
-        entityId: order.id,
-        metadata: { publicCode: order.publicCode, mobile: maskMobile(address.mobile), totalIrr: order.totalIrr },
-      });
-      return order;
-    });
+    const created = await withLockRetry(() =>
+      db.transaction(async (tx) => {
+        // Bound stock that one buyer can hold with unpaid orders (checklist #7).
+        // Keyed by customer when signed in, otherwise by the delivery mobile.
+        const openLimit = maxOpenUnpaidOrders();
+        const holder = customer ? `customer:${customer.id}` : `mobile:${address.mobile}`;
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`open-orders:${holder}`}))`);
+        const [open] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(orders)
+          .where(
+            and(
+              customer ? eq(orders.customerId, customer.id) : eq(orders.mobile, address.mobile),
+              eq(orders.status, "awaiting_payment"),
+              eq(orders.paymentStatus, "unpaid"),
+              eq(orders.stockState, "held"),
+            ),
+          );
+        if (Number(open?.n ?? 0) >= openLimit) {
+          throw new CheckoutError(
+            `شما ${openLimit} سفارش پرداخت‌نشدهٔ باز دارید. ابتدا یکی از آن‌ها را پرداخت یا لغو کنید.`,
+          );
+        }
+        const order = await insertOrder(
+          tx,
+          input,
+          address,
+          couponCode,
+          cart,
+          addressId,
+          idempotencyKey,
+          hashSessionToken(receiptToken),
+          guestPolicy?.holdMs,
+        );
+        await writeAudit(tx, {
+          actorType: customer ? "customer" : "anonymous",
+          actorId: customer?.id ?? null,
+          action: "order.placed",
+          entityType: "order",
+          entityId: order.id,
+          metadata: {
+            publicCode: order.publicCode,
+            mobile: maskMobile(address.mobile),
+            totalIrr: order.totalIrr,
+          },
+        });
+        return order;
+      }),
+    );
     return { ok: true, orderId: created.id, publicCode: created.publicCode, receiptToken };
   } catch (error) {
     if (error instanceof CheckoutError) {
       // A simultaneous request with this key may have consumed the cart while
       // this transaction waited for the cart lock. It is still a replay.
       if (error.code === "cart_changed") {
-        const [again] = await db.select().from(orders).where(eq(orders.idempotencyKey, idempotencyKey)).limit(1);
+        const [again] = await db
+          .select()
+          .from(orders)
+          .where(eq(orders.idempotencyKey, idempotencyKey))
+          .limit(1);
         if (again && replayDecision(again.buyerKey, cart.buyerKey) === "replay") {
           return reopenReceipt(db, again.id, again.publicCode);
         }
@@ -206,13 +301,42 @@ export async function commitCheckout(
       return { ok: false, message: error.message, ...(error.code ? { code: error.code } : {}) };
     }
     if (isIdempotencyConflict(error)) {
-      const [again] = await db.select().from(orders).where(eq(orders.idempotencyKey, idempotencyKey)).limit(1);
+      const [again] = await db
+        .select()
+        .from(orders)
+        .where(eq(orders.idempotencyKey, idempotencyKey))
+        .limit(1);
       if (again && replayDecision(again.buyerKey, cart.buyerKey) === "replay") {
         return reopenReceipt(db, again.id, again.publicCode);
       }
       return { ok: false, message: "ثبت دوباره این سفارش ممکن نیست. صفحه را تازه کنید." };
     }
+    if (isTransientLockFailure(error)) {
+      return {
+        ok: false,
+        message: "فروشگاه در این لحظه شلوغ است. چند ثانیه دیگر دوباره «ثبت سفارش» را بزنید.",
+      };
+    }
     throw error;
+  }
+}
+
+/** Deadlock (40P01) or serialization failure (40001): safe to retry the whole transaction. */
+export function isTransientLockFailure(error: unknown): boolean {
+  const state = postgresSqlState(error);
+  return state === "40P01" || state === "40001";
+}
+
+export async function withLockRetry<T>(run: () => Promise<T>, attempts = 3): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      if (attempt >= attempts || !isTransientLockFailure(error)) throw error;
+      await new Promise((resolve) =>
+        setTimeout(resolve, 25 * attempt + Math.floor(Math.random() * 50)),
+      );
+    }
   }
 }
 
@@ -241,14 +365,27 @@ async function insertOrder(
   accessTokenHash: string,
   guestHoldMs?: number,
 ): Promise<{ id: string; publicCode: string; totalIrr: number }> {
-  const locked = await tx.select({ id: carts.id, customerId: carts.customerId }).from(carts).where(eq(carts.id, cart.id)).for("update");
-  if (locked.length === 0) throw input.cartExpectation ? new CheckoutError(CART_CHANGED, "cart_changed") : new CheckoutError("سبد پیدا نشد.");
-  if (input.cartExpectation?.ownerMobile !== undefined && locked[0]?.customerId !== cart.customerId) {
+  const locked = await tx
+    .select({ id: carts.id, customerId: carts.customerId })
+    .from(carts)
+    .where(eq(carts.id, cart.id))
+    .for("update");
+  if (locked.length === 0)
+    throw input.cartExpectation
+      ? new CheckoutError(CART_CHANGED, "cart_changed")
+      : new CheckoutError("سبد پیدا نشد.");
+  if (
+    input.cartExpectation?.ownerMobile !== undefined &&
+    locked[0]?.customerId !== cart.customerId
+  ) {
     throw new CheckoutError(OWNER_CHANGED, "owner_changed");
   }
   // Check all cart items, including any that the joins below cannot resolve.
   const cartRows = input.cartExpectation
-    ? await tx.select({ variantId: cartItems.variantId }).from(cartItems).where(eq(cartItems.cartId, cart.id))
+    ? await tx
+        .select({ variantId: cartItems.variantId })
+        .from(cartItems)
+        .where(eq(cartItems.cartId, cart.id))
     : null;
   const rows = await tx
     .select({
@@ -272,14 +409,23 @@ async function insertOrder(
     .innerJoin(products, eq(productVariants.productId, products.id))
     .innerJoin(productCategories, eq(products.categoryId, productCategories.id))
     .innerJoin(inventory, eq(inventory.variantId, productVariants.id))
-    .where(eq(cartItems.cartId, cart.id));
-  if (input.cartExpectation && (
-    cartRows?.length !== rows.length ||
-    !sameCheckoutCart(input.cartExpectation, {
-      cartId: cart.id,
-      lines: rows.map((row) => ({ variantId: row.variantId, quantity: row.quantity, unitPriceIrr: row.priceIrr })),
-    })
-  )) throw new CheckoutError(CART_CHANGED, "cart_changed");
+    .where(eq(cartItems.cartId, cart.id))
+    // Inventory rows are locked in this order below; a global order (variant id)
+    // means two checkouts sharing products cannot deadlock (checklist #15).
+    .orderBy(asc(cartItems.variantId));
+  if (
+    input.cartExpectation &&
+    (cartRows?.length !== rows.length ||
+      !sameCheckoutCart(input.cartExpectation, {
+        cartId: cart.id,
+        lines: rows.map((row) => ({
+          variantId: row.variantId,
+          quantity: row.quantity,
+          unitPriceIrr: row.priceIrr,
+        })),
+      }))
+  )
+    throw new CheckoutError(CART_CHANGED, "cart_changed");
   if (rows.length === 0) throw new CheckoutError("سبد خالی است.");
 
   let subtotal = 0;
@@ -307,7 +453,30 @@ async function insertOrder(
     .from(shippingMethods)
     .where(and(eq(shippingMethods.id, input.shippingMethodId), eq(shippingMethods.isActive, true)))
     .limit(1);
-  if (!method || isUnapprovedSeedShipping(method) || !servesDestination((await deliveryAreas(tx)).get(method.id) ?? {}, address.province, address.city)) throw new CheckoutError("روش ارسال معتبر نیست.");
+  if (
+    !method ||
+    isUnapprovedSeedShipping(method) ||
+    !servesDestination(
+      (await deliveryAreas(tx)).get(method.id) ?? {},
+      address.province,
+      address.city,
+    )
+  )
+    throw new CheckoutError("روش ارسال معتبر نیست.");
+
+  // All commerce paths acquire inventory before coupon locks (including late
+  // capture and hold release). Keep the variant order stable across checkouts.
+  await tx
+    .select({ id: inventory.variantId })
+    .from(inventory)
+    .where(
+      inArray(
+        inventory.variantId,
+        rows.map((row) => row.variantId),
+      ),
+    )
+    .orderBy(asc(inventory.variantId))
+    .for("update");
 
   let discount = 0;
   let appliedCode: string | null = null;
@@ -317,18 +486,14 @@ async function insertOrder(
     if (!coupon) throw new CheckoutError("این کد تخفیف پیدا نشد.");
     const decision = evaluateCoupon(subtotal, toRule(coupon), Date.now());
     if (!decision.ok) throw new CheckoutError(decision.message);
-    const bumped = await tx
-      .update(coupons)
-      .set({ usedCount: sql`${coupons.usedCount} + 1`, updatedAt: new Date() })
-      .where(
-        and(
-          eq(coupons.id, coupon.id),
-          eq(coupons.isActive, true),
-          sql`(${coupons.usageLimit} is null or ${coupons.usedCount} < ${coupons.usageLimit})`,
-        ),
-      )
-      .returning({ id: coupons.id });
-    if (bumped.length === 0) throw new CheckoutError("ظرفیت این کد تمام شده است.");
+    const claim = await claimCouponUse(tx, {
+      couponId: coupon.id,
+      customerId: cart.customerId,
+      mobile: address.mobile,
+    });
+    if (claim === "per_customer")
+      throw new CheckoutError("سهم استفادهٔ شما از این کد تخفیف تمام شده است.");
+    if (claim !== "ok") throw new CheckoutError("ظرفیت این کد تمام شده است.");
     discount = decision.discountIrr;
     appliedCode = coupon.code;
     appliedCouponId = coupon.id;
@@ -341,7 +506,11 @@ async function insertOrder(
   let publicCode = "";
   for (let attempt = 0; attempt < 5; attempt += 1) {
     publicCode = newPublicCode();
-    const [clash] = await tx.select({ id: orders.id }).from(orders).where(eq(orders.publicCode, publicCode)).limit(1);
+    const [clash] = await tx
+      .select({ id: orders.id })
+      .from(orders)
+      .where(eq(orders.publicCode, publicCode))
+      .limit(1);
     if (!clash) break;
     if (attempt === 4) throw new CheckoutError("ثبت سفارش موقتاً ممکن نیست. دوباره تلاش کنید.");
   }
@@ -384,8 +553,17 @@ async function insertOrder(
         reserved: sql`${inventory.reserved} + ${row.quantity}`,
         updatedAt: new Date(),
       })
-      .where(and(eq(inventory.variantId, row.variantId), sql`(${inventory.onHand} - ${inventory.reserved}) >= ${row.quantity}`))
-      .returning({ variantId: inventory.variantId, onHand: inventory.onHand, reserved: inventory.reserved });
+      .where(
+        and(
+          eq(inventory.variantId, row.variantId),
+          sql`(${inventory.onHand} - ${inventory.reserved}) >= ${row.quantity}`,
+        ),
+      )
+      .returning({
+        variantId: inventory.variantId,
+        onHand: inventory.onHand,
+        reserved: inventory.reserved,
+      });
     if (reserved.length === 0) throw new CheckoutError(`موجودی «${row.productName}» کافی نیست.`);
     const stockAfter = reserved[0]!;
     await tx.insert(inventoryLogs).values({
@@ -426,6 +604,14 @@ async function insertOrder(
     recipient: address.mobile,
     customerId: cart.customerId,
     orderId,
+    sms: {
+      event: "order.placed",
+      params: [
+        ["Order", publicCode],
+        ["Amount", formatTomanForSms(totalIrr)],
+      ],
+      dedupe: orderId,
+    },
   });
   for (const row of rows) {
     await consumeCartLines(tx, cart.id, [{ variantId: row.variantId, quantity: row.quantity }]);
@@ -441,7 +627,13 @@ export async function consumeCartLines(
   for (const row of lines) {
     const removed = await tx
       .delete(cartItems)
-      .where(and(eq(cartItems.cartId, cartId), eq(cartItems.variantId, row.variantId), eq(cartItems.quantity, row.quantity)))
+      .where(
+        and(
+          eq(cartItems.cartId, cartId),
+          eq(cartItems.variantId, row.variantId),
+          eq(cartItems.quantity, row.quantity),
+        ),
+      )
       .returning({ id: cartItems.id });
     if (removed.length !== 1) throw new CheckoutError("سبد هنگام ثبت تغییر کرد. دوباره تلاش کنید.");
   }
@@ -470,12 +662,18 @@ async function priceCoupon(
   db: AppDatabase,
   code: string,
   subtotalIrr: number,
-): Promise<{ ok: true; discountIrr: number; description: string } | { ok: false; message: string }> {
+): Promise<
+  { ok: true; discountIrr: number; description: string } | { ok: false; message: string }
+> {
   const [coupon] = await db.select().from(coupons).where(eq(coupons.code, code)).limit(1);
   if (!coupon) return { ok: false, message: "این کد تخفیف پیدا نشد." };
   const decision = evaluateCoupon(subtotalIrr, toRule(coupon), Date.now());
   if (!decision.ok) return decision;
-  return { ok: true, discountIrr: decision.discountIrr, description: coupon.description || "کد اعمال شد." };
+  return {
+    ok: true,
+    discountIrr: decision.discountIrr,
+    description: coupon.description || "کد اعمال شد.",
+  };
 }
 
 function toRule(coupon: {
@@ -503,13 +701,28 @@ function toRule(coupon: {
 export function resolveCheckoutAddress(
   input: PlaceOrderInput,
   customer: { fullName: string; mobile: string } | null,
-  saved: { recipientName: string; recipientMobile: string; province: string; city: string; addressLine: string; postalCode: string; plaque: string; unit: string } | null,
+  saved: {
+    recipientName: string;
+    recipientMobile: string;
+    province: string;
+    city: string;
+    addressLine: string;
+    postalCode: string;
+    plaque: string;
+    unit: string;
+  } | null,
 ): Address | { error: string } {
   if (input.addressId) {
     if (!customer || !saved) return { error: "این نشانی برای حساب شما نیست." };
-    const fullName = (saved.recipientName.trim() || input.fullName.trim() || customer.fullName).slice(0, 80);
+    const fullName = (
+      saved.recipientName.trim() ||
+      input.fullName.trim() ||
+      customer.fullName
+    ).slice(0, 80);
     if (fullName.length < 3) return { error: "نام گیرنده را کامل بنویسید." };
-    const mobile = saved.recipientMobile ? normalizeIranMobile(saved.recipientMobile) : customer.mobile;
+    const mobile = saved.recipientMobile
+      ? normalizeIranMobile(saved.recipientMobile)
+      : customer.mobile;
     if (!mobile) return { error: "شماره موبایل گیرنده معتبر نیست." };
     const note = optionalText(input.customerNote, "توضیح");
     if (typeof note !== "string") return { error: note.error };
@@ -528,7 +741,10 @@ export function resolveCheckoutAddress(
   return readAddress(input, customer?.mobile ?? null);
 }
 
-function readAddress(input: PlaceOrderInput, mobileOverride: string | null): Address | { error: string } {
+function readAddress(
+  input: PlaceOrderInput,
+  mobileOverride: string | null,
+): Address | { error: string } {
   const fullName = cleanText(input.fullName, 2, 80);
   if (!fullName) return { error: "نام را بین ۲ تا ۸۰ حرف بنویسید." };
   const city = cleanText(input.city, 2, 40);
@@ -546,7 +762,17 @@ function readAddress(input: PlaceOrderInput, mobileOverride: string | null): Add
   if (typeof unit !== "string") return { error: unit.error };
   const note = optionalText(input.customerNote, "توضیح");
   if (typeof note !== "string") return { error: note.error };
-  return { fullName, mobile, province: input.province, city, addressLine, postalCode, plaque, unit, note };
+  return {
+    fullName,
+    mobile,
+    province: input.province,
+    city,
+    addressLine,
+    postalCode,
+    plaque,
+    unit,
+    note,
+  };
 }
 
 function optionalText(value: string, label: string): string | { error: string } {
@@ -577,6 +803,9 @@ async function reopenReceipt(
   publicCode: string,
 ): Promise<{ ok: true; orderId: string; publicCode: string; receiptToken: string }> {
   const token = newSessionToken();
-  await db.update(orders).set({ accessTokenHash: hashSessionToken(token) }).where(eq(orders.id, orderId));
+  await db
+    .update(orders)
+    .set({ accessTokenHash: hashSessionToken(token) })
+    .where(eq(orders.id, orderId));
   return { ok: true, orderId, publicCode, receiptToken: token };
 }

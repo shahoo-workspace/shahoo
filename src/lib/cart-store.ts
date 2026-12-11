@@ -28,7 +28,8 @@ export const useWishlist = create<WishlistState>()(
     (set, get) => ({
       ...EMPTY_GUEST_WISHLIST,
       pending: [],
-      set: (next) => set({ ids: next.ids, scope: next.scope, pending: next.pending ?? get().pending }),
+      set: (next) =>
+        set({ ids: next.ids, scope: next.scope, pending: next.pending ?? get().pending }),
       reconcile: (server) => {
         const { ids, scope } = get();
         const next = reconcileWishlist({ ids, scope }, server);
@@ -41,9 +42,11 @@ export const useWishlist = create<WishlistState>()(
       partialize: (state) => ({ ids: state.ids, scope: state.scope, pending: state.pending }),
       migrate: (persisted) => {
         const old = (persisted ?? {}) as { ids?: unknown; scope?: unknown; pending?: unknown };
-        const strings = (value: unknown) => (Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : []);
+        const strings = (value: unknown) =>
+          Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
         // Version 1 had no owner tag; version 2 had no pending list. Keep what is known, never merge an untagged list.
-        const scope: WishlistScope = old.scope === "guest" || old.scope === "account" ? old.scope : "unknown";
+        const scope: WishlistScope =
+          old.scope === "guest" || old.scope === "account" ? old.scope : "unknown";
         return { ids: strings(old.ids), scope, pending: strings(old.pending) };
       },
     },

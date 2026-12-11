@@ -1,7 +1,13 @@
 import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { irrToToman } from "../../lib/money";
 import { getDb } from "../db/client";
-import { inventory, productCategories, productImages, productVariants, products } from "../db/schema";
+import {
+  inventory,
+  productCategories,
+  productImages,
+  productVariants,
+  products,
+} from "../db/schema";
 import { requestOrigin } from "./origin";
 
 export interface TorobProductItem {
@@ -49,40 +55,49 @@ export async function generateTorobProductFeed(): Promise<TorobFeedResponse> {
       imageUrl: productImages.url,
     })
     .from(products)
-    .innerJoin(productCategories, and(
-      eq(productCategories.id, products.categoryId),
-      eq(productCategories.isActive, true),
-      isNull(productCategories.deletedAt),
-    ))
-    .innerJoin(productVariants, and(
-      eq(productVariants.productId, products.id),
-      eq(productVariants.status, "active"),
-      isNull(productVariants.deletedAt),
-    ))
+    .innerJoin(
+      productCategories,
+      and(
+        eq(productCategories.id, products.categoryId),
+        eq(productCategories.isActive, true),
+        isNull(productCategories.deletedAt),
+      ),
+    )
+    .innerJoin(
+      productVariants,
+      and(
+        eq(productVariants.productId, products.id),
+        eq(productVariants.status, "active"),
+        isNull(productVariants.deletedAt),
+      ),
+    )
     .innerJoin(inventory, eq(inventory.variantId, productVariants.id))
-    .leftJoin(productImages, and(
-      eq(productImages.productId, products.id),
-      eq(productImages.isPrimary, true),
-    ))
-    .where(and(
-      eq(products.status, "published"),
-      isNull(products.deletedAt),
-      gt(productVariants.priceIrr, 0),
-    ));
+    .leftJoin(
+      productImages,
+      and(eq(productImages.productId, products.id), eq(productImages.isPrimary, true)),
+    )
+    .where(
+      and(
+        eq(products.status, "published"),
+        isNull(products.deletedAt),
+        gt(productVariants.priceIrr, 0),
+      ),
+    );
 
   const items: TorobProductItem[] = rows.map((row) => {
     const currentPrice = irrToToman(Number(row.priceIrr));
-    const comparePrice = row.compareAtPriceIrr == null
-      ? currentPrice
-      : irrToToman(Number(row.compareAtPriceIrr));
+    const comparePrice =
+      row.compareAtPriceIrr == null ? currentPrice : irrToToman(Number(row.compareAtPriceIrr));
     const oldPrice = comparePrice > currentPrice ? comparePrice : currentPrice;
     const imageLinks = row.imageUrl
-      ? [row.imageUrl.startsWith("http")
-          ? row.imageUrl
-          : `${origin}${row.imageUrl.startsWith("/") ? "" : "/"}${row.imageUrl}`]
+      ? [
+          row.imageUrl.startsWith("http")
+            ? row.imageUrl
+            : `${origin}${row.imageUrl.startsWith("/") ? "" : "/"}${row.imageUrl}`,
+        ]
       : [];
 
-    const spec: Record<string, string> = { "برند": "شاهو (SHAHOO)" };
+    const spec: Record<string, string> = { برند: "شاهو (SHAHOO)" };
     if (row.unit) spec["واحد"] = row.unit;
 
     return {
@@ -104,7 +119,9 @@ export async function generateTorobProductFeed(): Promise<TorobFeedResponse> {
 }
 
 /** The route and focused tests share this HTTP boundary; feed generation stays unchanged. */
-export function createTorobFeedHandler(generate: () => Promise<TorobFeedResponse> = generateTorobProductFeed) {
+export function createTorobFeedHandler(
+  generate: () => Promise<TorobFeedResponse> = generateTorobProductFeed,
+) {
   return async () => {
     try {
       const feed = await generate();

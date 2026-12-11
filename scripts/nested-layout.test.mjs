@@ -3,7 +3,13 @@ import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { pathToFileURL, fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToString } from "react-dom/server";
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import test from "node:test";
 import ts from "typescript";
 
@@ -42,7 +48,11 @@ async function renderChild(Layout) {
 test("admin, customer, and magazine layouts render the child route", async () => {
   const outfile = fileURLToPath(new URL("./_layout-bundle.mjs", import.meta.url));
   try {
-    for (const entry of ["src/routes/admin.orders.tsx", "src/routes/admin.customers.tsx", "src/routes/magazine.tsx"]) {
+    for (const entry of [
+      "src/routes/admin.orders.tsx",
+      "src/routes/admin.customers.tsx",
+      "src/routes/magazine.tsx",
+    ]) {
       const loaded = await loadLayout(entry, outfile);
       const Layout = loaded.OrdersLayout ?? loaded.CustomersLayout ?? loaded.MagazineLayout;
       assert.equal(typeof Layout, "function", `${entry} did not export a layout`);
@@ -59,7 +69,10 @@ test("generated route tree nests detail pages and removes customer support", () 
   assert.equal(tree.includes("account.support"), false);
   assert.equal(tree.includes("/account/support"), false);
   assert.match(tree, /AdminOrdersCodeRouteImport[\s\S]*parentRoute: typeof AdminOrdersRoute/);
-  assert.match(tree, /AdminCustomersCustomerIdRouteImport[\s\S]*parentRoute: typeof AdminCustomersRoute/);
+  assert.match(
+    tree,
+    /AdminCustomersCustomerIdRouteImport[\s\S]*parentRoute: typeof AdminCustomersRoute/,
+  );
   assert.match(tree, /MagazineArticleIdRouteImport[\s\S]*parentRoute: typeof MagazineRoute/);
   assert.match(tree, /from '\.\/routes\/admin\.orders\.index'/);
   assert.match(tree, /from '\.\/routes\/magazine\.index'/);

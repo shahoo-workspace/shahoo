@@ -19,7 +19,9 @@ export async function requireCustomer(): Promise<{ db: AppDatabase; customer: Cu
 }
 
 /** Every future admin mutation must start here, then call writeAudit. */
-export async function requireAdmin(permission?: string): Promise<{ db: AppDatabase; admin: AdminPrincipal }> {
+export async function requireAdmin(
+  permission?: string,
+): Promise<{ db: AppDatabase; admin: AdminPrincipal }> {
   const db = await openDb();
   await ensureAdminFromEnv(db);
   const admin = await readAdmin(db);
@@ -30,9 +32,14 @@ export async function requireAdmin(permission?: string): Promise<{ db: AppDataba
   return { db, admin };
 }
 
-export async function requireAdminAny(permissions: string[]): Promise<{ db: AppDatabase; admin: AdminPrincipal }> {
+export async function requireAdminAny(
+  permissions: string[],
+): Promise<{ db: AppDatabase; admin: AdminPrincipal }> {
   const result = await requireAdmin();
-  if (permissions.length > 0 && !permissions.some((key) => result.admin.permissions.includes(key))) {
+  if (
+    permissions.length > 0 &&
+    !permissions.some((key) => result.admin.permissions.includes(key))
+  ) {
     throw new SessionError("این دسترسی برای نقش شما فعال نیست.");
   }
   return result;

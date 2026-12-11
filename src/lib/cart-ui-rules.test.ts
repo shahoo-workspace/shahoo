@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CART_UPDATE_FAILED, clampDraftQuantity, createCartWriteGate, createLatestGate } from "./cart-ui-rules.ts";
+import {
+  CART_UPDATE_FAILED,
+  clampDraftQuantity,
+  createCartWriteGate,
+  createLatestGate,
+} from "./cart-ui-rules.ts";
 
 test("a stale response cannot overwrite a newer action", async () => {
   const gate = createLatestGate();

@@ -5,7 +5,13 @@ import { submitReviewFn } from "@/server/catalog/review-api";
 import { toPersianNum } from "@/lib/format";
 import { buttonPrimary, fieldClass, panelClass } from "./ui";
 
-export function ReviewsPanel({ productId, reviews }: { productId: string; reviews: PublicReview[] }) {
+export function ReviewsPanel({
+  productId,
+  reviews,
+}: {
+  productId: string;
+  reviews: PublicReview[];
+}) {
   const [rating, setRating] = useState(5);
   const [body, setBody] = useState("");
   const { pending, message, run } = useGuardedAction();
@@ -21,7 +27,9 @@ export function ReviewsPanel({ productId, reviews }: { productId: string; review
   return (
     <section className="mx-auto max-w-6xl px-4 pb-12">
       <h2 className="text-xl font-bold text-forest">نظر خریداران</h2>
-      <p className="mt-2 text-sm leading-7 text-muted">فقط نظر تأییدشده نمایش داده می‌شود. امتیاز ساختگی ساخته نمی‌شود.</p>
+      <p className="mt-2 text-sm leading-7 text-muted">
+        فقط نظر تأییدشده نمایش داده می‌شود. امتیاز ساختگی ساخته نمی‌شود.
+      </p>
       {reviews.length === 0 ? <p className="mt-4 text-sm">هنوز نظر تأییدشده‌ای نیست.</p> : null}
       <ul className="mt-4 space-y-3">
         {reviews.map((review) => (
@@ -37,7 +45,11 @@ export function ReviewsPanel({ productId, reviews }: { productId: string; review
       <form onSubmit={submit} className={`${panelClass} mt-4 space-y-3 p-4`}>
         <label className="block text-sm font-bold text-forest">
           امتیاز
-          <select className={`${fieldClass} mt-2`} value={rating} onChange={(event) => setRating(Number(event.target.value))}>
+          <select
+            className={`${fieldClass} mt-2`}
+            value={rating}
+            onChange={(event) => setRating(Number(event.target.value))}
+          >
             {[5, 4, 3, 2, 1].map((value) => (
               <option key={value} value={value}>
                 {toPersianNum(value)}
@@ -45,7 +57,14 @@ export function ReviewsPanel({ productId, reviews }: { productId: string; review
             ))}
           </select>
         </label>
-        <textarea className={fieldClass} value={body} onChange={(event) => setBody(event.target.value)} rows={4} aria-label="تجربه خرید" placeholder="تجربه خرید" />
+        <textarea
+          className={fieldClass}
+          value={body}
+          onChange={(event) => setBody(event.target.value)}
+          rows={4}
+          aria-label="تجربه خرید"
+          placeholder="تجربه خرید"
+        />
         {message ? (
           <p className="text-sm font-bold text-forest" role={message.error ? "alert" : "status"}>
             {message.text}

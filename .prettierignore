@@ -1,0 +1,11 @@
+# Generated, vendored or prose files that Prettier must not rewrite.
+src/routeTree.gen.ts
+package-lock.json
+migrations/
+docs/
+*.md
+public/
+brand-sources/
+.output/
+.tanstack/
+.vercel/

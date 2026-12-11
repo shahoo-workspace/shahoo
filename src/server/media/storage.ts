@@ -18,11 +18,24 @@ export {
   type ObjectStorage,
 } from "./disk.ts";
 
-export async function storeUploadedImage(db: AppDatabase, actorId: string, bytes: Uint8Array, alt: string) {
+export async function storeUploadedImage(
+  db: AppDatabase,
+  actorId: string,
+  bytes: Uint8Array,
+  alt: string,
+) {
   const clean = sanitizeImage(bytes);
-  if (!clean) return { ok: false as const, message: "فقط تصویر JPEG، PNG یا GIF سالم تا ۴ مگابایت و ۴۰۹۶ پیکسل پذیرفته می‌شود." };
+  if (!clean)
+    return {
+      ok: false as const,
+      message: "فقط تصویر JPEG، PNG یا GIF سالم تا ۴ مگابایت و ۴۰۹۶ پیکسل پذیرفته می‌شود.",
+    };
   const storage = openStorage();
-  if (!storage) return { ok: false as const, message: "فضای ذخیره فایل تنظیم نشده است. نشانی ابری ساخته نمی‌شود." };
+  if (!storage)
+    return {
+      ok: false as const,
+      message: "فضای ذخیره فایل تنظیم نشده است. نشانی ابری ساخته نمی‌شود.",
+    };
   const id = `med-${crypto.randomUUID()}`;
   const name = `${id}.${clean.ext}`;
   try {
@@ -59,7 +72,13 @@ export async function storeUploadedImage(db: AppDatabase, actorId: string, bytes
   return { ok: true as const, id, publicUrl: `/media/file/${id}` };
 }
 
-export async function attachMediaToProduct(db: AppDatabase, actorId: string, productId: string, mediaId: string, primary: boolean) {
+export async function attachMediaToProduct(
+  db: AppDatabase,
+  actorId: string,
+  productId: string,
+  mediaId: string,
+  primary: boolean,
+) {
   return db.transaction(async (tx) => {
     const [product] = await tx
       .select()
@@ -74,14 +93,21 @@ export async function attachMediaToProduct(db: AppDatabase, actorId: string, pro
       .from(productImages)
       .where(and(eq(productImages.productId, productId), eq(productImages.mediaId, mediaId)))
       .limit(1);
-    if (primary) await tx.update(productImages).set({ isPrimary: false }).where(eq(productImages.productId, productId));
+    if (primary)
+      await tx
+        .update(productImages)
+        .set({ isPrimary: false })
+        .where(eq(productImages.productId, productId));
     if (existing) {
-      await tx.update(productImages).set({
-        isPrimary: primary ? true : existing.isPrimary,
-        url: media.publicUrl,
-        alt: media.alt,
-        sortOrder: primary ? 0 : existing.sortOrder,
-      }).where(eq(productImages.id, existing.id));
+      await tx
+        .update(productImages)
+        .set({
+          isPrimary: primary ? true : existing.isPrimary,
+          url: media.publicUrl,
+          alt: media.alt,
+          sortOrder: primary ? 0 : existing.sortOrder,
+        })
+        .where(eq(productImages.id, existing.id));
     } else {
       await tx.insert(productImages).values({
         id: `img-${crypto.randomUUID()}`,
@@ -106,13 +132,26 @@ export async function attachMediaToProduct(db: AppDatabase, actorId: string, pro
 }
 
 /** Point a product image at another asset. The previous file is not deleted here. */
-export async function replaceProductMediaLink(db: AppDatabase, actorId: string, imageId: string, mediaId: string) {
+export async function replaceProductMediaLink(
+  db: AppDatabase,
+  actorId: string,
+  imageId: string,
+  mediaId: string,
+) {
   return db.transaction(async (tx) => {
-    const [image] = await tx.select().from(productImages).where(eq(productImages.id, imageId)).for("update").limit(1);
+    const [image] = await tx
+      .select()
+      .from(productImages)
+      .where(eq(productImages.id, imageId))
+      .for("update")
+      .limit(1);
     const media = await lockLiveMediaAsset(tx, mediaId);
     if (!image || !media) return { ok: false as const, message: "محصول یا تصویر پیدا نشد." };
     const previousMediaId = image.mediaId;
-    await tx.update(productImages).set({ mediaId: media.id, url: media.publicUrl, alt: media.alt }).where(eq(productImages.id, image.id));
+    await tx
+      .update(productImages)
+      .set({ mediaId: media.id, url: media.publicUrl, alt: media.alt })
+      .where(eq(productImages.id, image.id));
     await writeAudit(tx, {
       actorType: "admin",
       actorId,
@@ -127,10 +166,16 @@ export async function replaceProductMediaLink(db: AppDatabase, actorId: string, 
 
 export async function detachProductImage(db: AppDatabase, actorId: string, imageId: string) {
   return db.transaction(async (tx) => {
-    const [image] = await tx.select().from(productImages).where(eq(productImages.id, imageId)).for("update").limit(1);
+    const [image] = await tx
+      .select()
+      .from(productImages)
+      .where(eq(productImages.id, imageId))
+      .for("update")
+      .limit(1);
     if (!image) return { ok: false as const, message: "تصویر پیدا نشد." };
     await tx.select().from(products).where(eq(products.id, image.productId)).for("update").limit(1);
-    if (image.isPrimary) return { ok: false as const, message: "تصویر اصلی را فقط با انتخاب تصویر دیگر عوض کنید." };
+    if (image.isPrimary)
+      return { ok: false as const, message: "تصویر اصلی را فقط با انتخاب تصویر دیگر عوض کنید." };
     await tx.delete(productImages).where(eq(productImages.id, image.id));
     await writeAudit(tx, {
       actorType: "admin",
@@ -144,17 +189,35 @@ export async function detachProductImage(db: AppDatabase, actorId: string, image
   });
 }
 
-export async function reorderProductImages(db: AppDatabase, actorId: string, productId: string, ids: string[]) {
-  if (ids.length > 20 || new Set(ids).size !== ids.length) return { ok: false as const, message: "ترتیب تصاویر معتبر نیست." };
+export async function reorderProductImages(
+  db: AppDatabase,
+  actorId: string,
+  productId: string,
+  ids: string[],
+) {
+  if (ids.length > 20 || new Set(ids).size !== ids.length)
+    return { ok: false as const, message: "ترتیب تصاویر معتبر نیست." };
   return db.transaction(async (tx) => {
-    const [product] = await tx.select({ id: products.id }).from(products).where(and(eq(products.id, productId), isNull(products.deletedAt))).for("update").limit(1);
+    const [product] = await tx
+      .select({ id: products.id })
+      .from(products)
+      .where(and(eq(products.id, productId), isNull(products.deletedAt)))
+      .for("update")
+      .limit(1);
     if (!product) return { ok: false as const, message: "محصول پیدا نشد." };
-    const rows = await tx.select({ id: productImages.id }).from(productImages).where(eq(productImages.productId, productId)).for("update");
+    const rows = await tx
+      .select({ id: productImages.id })
+      .from(productImages)
+      .where(eq(productImages.productId, productId))
+      .for("update");
     if (rows.length !== ids.length || rows.some((row) => !ids.includes(row.id))) {
       return { ok: false as const, message: "فهرست تصاویر تغییر کرده است؛ صفحه را تازه کنید." };
     }
     for (const [index, id] of ids.entries()) {
-      await tx.update(productImages).set({ sortOrder: index + 1 }).where(and(eq(productImages.id, id), eq(productImages.productId, productId)));
+      await tx
+        .update(productImages)
+        .set({ sortOrder: index + 1 })
+        .where(and(eq(productImages.id, id), eq(productImages.productId, productId)));
     }
     await writeAudit(tx, {
       actorType: "admin",

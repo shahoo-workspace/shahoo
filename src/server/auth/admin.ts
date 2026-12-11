@@ -1,5 +1,10 @@
 import { eq, sql } from "drizzle-orm";
-import { failureDelayMs, isLocked, loginFailureMessage, prepareThrottle } from "@/lib/login-throttle";
+import {
+  failureDelayMs,
+  isLocked,
+  loginFailureMessage,
+  prepareThrottle,
+} from "@/lib/login-throttle";
 import type { ActionResult, AdminSession } from "@/lib/session-types";
 import { adminSessions, adminUsers } from "../db/schema";
 import { writeAudit } from "./audit";
@@ -9,17 +14,33 @@ import { hashSessionToken, newSessionToken } from "./crypto";
 import { openDb } from "./db";
 import { requireAdmin, SessionError } from "./guard";
 import { maskIdentifier, normalizeIranMobile } from "./mobile";
-import { ADMIN_SESSION_MS } from "./policy";
+import { ADMIN_SESSION_MS, adminIdleMs } from "./policy";
 import { readLoginIp } from "./request-ip";
 import { readAdmin } from "./sessions";
-import { accountKey, applySuccessThrottle, cleanupExpiredThrottle, readThrottle, recordLoginFailures, throttleSubject } from "./throttle";
+import {
+  accountKey,
+  applySuccessThrottle,
+  cleanupExpiredThrottle,
+  readThrottle,
+  recordIpPressure,
+  recordLoginFailures,
+  throttleSubject,
+} from "./throttle";
 
-import { AdminPasswordBusyError, hashAdminPassword, isAdminPasswordHash, verifyAdminPassword } from "./admin-password.mjs";
+import {
+  AdminPasswordBusyError,
+  hashAdminPassword,
+  isAdminPasswordHash,
+  verifyAdminPassword,
+} from "./admin-password.mjs";
 
 let timingPad: Promise<string> | null = null;
 
 function padHash(): Promise<string> {
-  timingPad ??= hashAdminPassword("shahoo-admin-timing-pad").catch((error: unknown) => { timingPad = null; throw error; });
+  timingPad ??= hashAdminPassword("shahoo-admin-timing-pad").catch((error: unknown) => {
+    timingPad = null;
+    throw error;
+  });
   return timingPad;
 }
 
@@ -48,12 +69,24 @@ export async function loginAdmin(identifier: string, password: string): Promise<
   await ensureAdminFromEnv(db);
   const mobile = normalizeIranMobile(identifier);
   const now = Date.now();
-  const accountHash = throttleSubject("admin_login_account", accountKey(identifier, mobile));
   const ip = readLoginIp();
+  // Checklist #12: the account lock is scoped to (account, client IP). A stranger who
+  // knows the admin e-mail can no longer lock the owner out from another network;
+  // the separate per-IP bucket still caps guessing from any single address.
+  const accountHash = throttleSubject(
+    "admin_login_account",
+    ip ? `${accountKey(identifier, mobile)}|ip:${ip}` : accountKey(identifier, mobile),
+  );
   const ipHash = ip ? throttleSubject("admin_login_ip", ip) : null;
   await cleanupExpiredThrottle(db, now);
-  const accountState = prepareThrottle(await readThrottle(db, "admin_login_account", accountHash), now, "account");
-  const ipState = ipHash ? prepareThrottle(await readThrottle(db, "admin_login_ip", ipHash), now, "ip") : null;
+  const accountState = prepareThrottle(
+    await readThrottle(db, "admin_login_account", accountHash),
+    now,
+    "account",
+  );
+  const ipState = ipHash
+    ? prepareThrottle(await readThrottle(db, "admin_login_ip", ipHash), now, "ip")
+    : null;
   if (isLocked(accountState, now) || (ipState !== null && isLocked(ipState, now))) {
     return { ok: false, message: loginFailureMessage(true) };
   }
@@ -67,29 +100,52 @@ export async function loginAdmin(identifier: string, password: string): Promise<
         .where(sql`lower(${adminUsers.email}) = ${email}`)
         .limit(1);
 
-  const usable = Boolean(user && !user.deletedAt && user.status === "active" && isAdminPasswordHash(user.passwordHash ?? ""));
+  const usable = Boolean(
+    user &&
+    !user.deletedAt &&
+    user.status === "active" &&
+    isAdminPasswordHash(user.passwordHash ?? ""),
+  );
   let matches: boolean;
   try {
-    matches = await verifyAdminPassword(password, usable && user?.passwordHash ? user.passwordHash : await padHash());
+    matches = await verifyAdminPassword(
+      password,
+      usable && user?.passwordHash ? user.passwordHash : await padHash(),
+    );
   } catch (error) {
-    if (error instanceof AdminPasswordBusyError) return { ok: false, message: "سامانه ورود موقتاً شلوغ است؛ کمی بعد دوباره تلاش کنید." };
+    if (error instanceof AdminPasswordBusyError) {
+      // Flooding the KDF slots costs the caller's IP budget, so it cannot be free.
+      if (ipHash) await recordIpPressure(db, ipHash, now);
+      return { ok: false, message: "سامانه ورود موقتاً شلوغ است؛ کمی بعد دوباره تلاش کنید." };
+    }
     throw error;
   }
   if (!usable || !matches || !user) {
-    const recorded = await recordLoginFailures(db, { accountHash, ipHash, now }, async (tx, result) => {
-      const accountAudit = result.account.audit;
-      const ipAudit = result.ip?.audit ?? "none";
-      const kind = accountAudit === "lock" || ipAudit === "lock" ? "lock" : accountAudit === "failure" || ipAudit === "failure" ? "failure" : "none";
-      if (kind === "none") return;
-      await writeAudit(tx, {
-        actorType: "anonymous",
-        action: kind === "lock" ? "admin.login_locked" : "admin.login_failed",
-        entityType: "admin_user",
-        entityId: user?.id ?? null,
-        metadata: { identifier: maskIdentifier(identifier) },
-      });
-    });
-    const lockedNow = isLocked(recorded.account.state, now) || (recorded.ip !== null && isLocked(recorded.ip.state, now));
+    const recorded = await recordLoginFailures(
+      db,
+      { accountHash, ipHash, now },
+      async (tx, result) => {
+        const accountAudit = result.account.audit;
+        const ipAudit = result.ip?.audit ?? "none";
+        const kind =
+          accountAudit === "lock" || ipAudit === "lock"
+            ? "lock"
+            : accountAudit === "failure" || ipAudit === "failure"
+              ? "failure"
+              : "none";
+        if (kind === "none") return;
+        await writeAudit(tx, {
+          actorType: "anonymous",
+          action: kind === "lock" ? "admin.login_locked" : "admin.login_failed",
+          entityType: "admin_user",
+          entityId: user?.id ?? null,
+          metadata: { identifier: maskIdentifier(identifier) },
+        });
+      },
+    );
+    const lockedNow =
+      isLocked(recorded.account.state, now) ||
+      (recorded.ip !== null && isLocked(recorded.ip.state, now));
     await pause(failureDelayMs(recorded.account.state.failures));
     return { ok: false, message: loginFailureMessage(lockedNow) };
   }
@@ -102,7 +158,7 @@ export async function loginAdmin(identifier: string, password: string): Promise<
       id: sessionId,
       adminUserId: user.id,
       tokenHash: hashSessionToken(token),
-      expiresAt: new Date(Date.now() + ADMIN_SESSION_MS),
+      expiresAt: new Date(Date.now() + Math.min(adminIdleMs(), ADMIN_SESSION_MS)),
     });
     await writeAudit(tx, {
       actorType: "admin",
@@ -120,7 +176,10 @@ export async function loginAdmin(identifier: string, password: string): Promise<
 export async function logoutAdmin(): Promise<ActionResult> {
   try {
     const { db, admin } = await requireAdmin();
-    await db.update(adminSessions).set({ revokedAt: new Date() }).where(eq(adminSessions.id, admin.sessionId));
+    await db
+      .update(adminSessions)
+      .set({ revokedAt: new Date() })
+      .where(eq(adminSessions.id, admin.sessionId));
     await writeAudit(db, {
       actorType: "admin",
       actorId: admin.id,
@@ -134,4 +193,3 @@ export async function logoutAdmin(): Promise<ActionResult> {
   clearSessionCookie(ADMIN_COOKIE);
   return { ok: true };
 }
-

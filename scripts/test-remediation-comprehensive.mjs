@@ -3,12 +3,15 @@ import assert from "node:assert/strict";
 
 import { resolveCarrierTracking } from "../src/lib/carrier-tracking.ts";
 import { DEFAULT_PRODUCT_FAQS, DEFAULT_TRUST_MARKS } from "../src/lib/cms-defaults.ts";
-import { isLineSellable, combinedCartQuantity } from "../src/lib/commerce-integrity.ts";
-import { formatTomanFromIrr, irrToToman, toPersianNum } from "../src/lib/format.ts";
-import { IRAN_PROVINCES, getCitiesForProvince, isValidCityForProvince } from "../src/lib/iran-cities.ts";
+import { isLineSellable } from "../src/lib/commerce-integrity.ts";
+import { formatTomanFromIrr, irrToToman } from "../src/lib/format.ts";
+import {
+  IRAN_PROVINCES,
+  getCitiesForProvince,
+  isValidCityForProvince,
+} from "../src/lib/iran-cities.ts";
 import { buildInvoiceSheetXml, sanitizeSpreadsheetText } from "../src/lib/invoice-export.ts";
-import { localStorageAllowed, openStorage, objectNameForStorageKey, localObjectName } from "../src/server/media/disk.ts";
-import { resolveDatabasePlan, isProductionEnv, migrationGuard, otpEchoAllowed, mockPaymentAllowed } from "../src/server/env/runtime.ts";
+import { localStorageAllowed, openStorage } from "../src/server/media/disk.ts";
 
 test("Remediation Suite 1: Storage Provider and S3 Variables Parity", () => {
   // Alias disk -> local
@@ -16,8 +19,22 @@ test("Remediation Suite 1: Storage Provider and S3 Variables Parity", () => {
   assert.equal(localStorageAllowed({ NODE_ENV: "development", STORAGE_PROVIDER: "local" }), true);
   // Production enforcement
   assert.equal(localStorageAllowed({ NODE_ENV: "production", STORAGE_PROVIDER: "disk" }), false);
-  assert.equal(localStorageAllowed({ NODE_ENV: "production", STORAGE_PROVIDER: "disk", ALLOW_LOCAL_STORAGE: "true" }), true);
-  assert.equal(localStorageAllowed({ NODE_ENV: "production", STORAGE_PROVIDER: "local", ALLOW_LOCAL_STORAGE: "1" }), true);
+  assert.equal(
+    localStorageAllowed({
+      NODE_ENV: "production",
+      STORAGE_PROVIDER: "disk",
+      ALLOW_LOCAL_STORAGE: "true",
+    }),
+    true,
+  );
+  assert.equal(
+    localStorageAllowed({
+      NODE_ENV: "production",
+      STORAGE_PROVIDER: "local",
+      ALLOW_LOCAL_STORAGE: "1",
+    }),
+    true,
+  );
 
   // S3 dual variable resolution
   const modern = openStorage({
@@ -144,8 +161,8 @@ test("Remediation Suite 5: Currency Conversion & Exact Integer Arithmetic", () =
   assert.equal(irrToToman(150_000_000), 15_000_000);
 
   // Formatting strings
-  assert.equal(formatTomanFromIrr(150_000_000), "۱۵,۰۰۰,۰۰۰ تومان");
-  assert.equal(formatTomanFromIrr(2_500_000), "۲۵۰,۰۰۰ تومان");
+  assert.equal(formatTomanFromIrr(150_000_000), "۱۵٬۰۰۰٬۰۰۰ تومان");
+  assert.equal(formatTomanFromIrr(2_500_000), "۲۵۰٬۰۰۰ تومان");
 });
 
 test("Remediation Suite 6: Iranian Geography Data Completeness", () => {

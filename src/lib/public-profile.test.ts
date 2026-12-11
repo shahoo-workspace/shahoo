@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { contactRows, isSuppressedContact, parseProfileContact, publicPromo, storyIsConfigured, SEEDED_PROMO } from "./public-profile.ts";
+import {
+  contactRows,
+  isSuppressedContact,
+  parseProfileContact,
+  publicPromo,
+  storyIsConfigured,
+  SEEDED_PROMO,
+} from "./public-profile.ts";
 
 const empty = { phone: "", email: "", address: "", whatsapp: "", instagram: "", telegram: "" };
 
@@ -44,9 +51,25 @@ test("an explicit contact profile is rendered with real links", () => {
   assert.equal(rows.find((row) => row.key === "phone")?.href, "tel:02188776655");
   assert.equal(rows.find((row) => row.key === "email")?.href, "mailto:hello@example.com");
   assert.equal(rows.find((row) => row.key === "address")?.href, null);
-  assert.match(rows.find((row) => row.key === "whatsapp")?.href ?? "", /^https:\/\/wa\.me\/989120001122$/);
-  assert.equal(rows.find((row) => row.key === "instagram")?.href, "https://instagram.com/shahoo.shop");
-  assert.equal(publicPromo("ارسال سفارش‌های ثبت‌شده جداگانه هماهنگ می‌شود"), "ارسال سفارش‌های ثبت‌شده جداگانه هماهنگ می‌شود");
-  assert.equal(storyIsConfigured({ title: "معرفی", about: "متن تأییدشده فروشگاه.", philosophy: "جمله تأییدشده." }), true);
+  assert.match(
+    rows.find((row) => row.key === "whatsapp")?.href ?? "",
+    /^https:\/\/wa\.me\/989120001122$/,
+  );
+  assert.equal(
+    rows.find((row) => row.key === "instagram")?.href,
+    "https://instagram.com/shahoo.shop",
+  );
+  assert.equal(
+    publicPromo("ارسال سفارش‌های ثبت‌شده جداگانه هماهنگ می‌شود"),
+    "ارسال سفارش‌های ثبت‌شده جداگانه هماهنگ می‌شود",
+  );
+  assert.equal(
+    storyIsConfigured({
+      title: "معرفی",
+      about: "متن تأییدشده فروشگاه.",
+      philosophy: "جمله تأییدشده.",
+    }),
+    true,
+  );
   assert.equal(parseProfileContact({ ...empty, phone: "۰۲۱-۱۲۳۴۵۶۷۸" }).ok, false);
 });

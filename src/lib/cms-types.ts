@@ -192,7 +192,12 @@ export type ProfileDraft = {
   telegram: string;
 };
 
-export type StoreLayoutSettings = { stickyHeader: boolean; headerLogoHeight: number; footerLogoHeight: number; footerAlignment: "start" | "center" };
+export type StoreLayoutSettings = {
+  stickyHeader: boolean;
+  headerLogoHeight: number;
+  footerLogoHeight: number;
+  footerAlignment: "start" | "center";
+};
 
 export type StoreLayoutDraft = StoreLayoutSettings;
 

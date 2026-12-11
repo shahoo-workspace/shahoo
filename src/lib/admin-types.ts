@@ -20,7 +20,19 @@ export type AdminOrderRow = OrderSummary & {
   customerMobile: string;
 };
 export type AdminOrderList = {
-  reconciliation?: { q: string; page: number; pages: number; total: number; rows: Array<{ id: string; publicCode: string; amountIrr: number; category: "settlement" | "verification"; ageMinutes: number }> };
+  reconciliation?: {
+    q: string;
+    page: number;
+    pages: number;
+    total: number;
+    rows: Array<{
+      id: string;
+      publicCode: string;
+      amountIrr: number;
+      category: "settlement" | "verification";
+      ageMinutes: number;
+    }>;
+  };
   denied: false;
   rows: AdminOrderRow[];
   page: number;
@@ -162,5 +174,10 @@ export type StaffRow = {
   roles: string[];
   self: boolean;
 };
-export type StaffDesk = { denied: false; admins: StaffRow[]; roleChoices: Array<{ key: string; name: string }>; canWrite: boolean };
+export type StaffDesk = {
+  denied: false;
+  admins: StaffRow[];
+  roleChoices: Array<{ key: string; name: string }>;
+  canWrite: boolean;
+};
 export type DeskDenied = { denied: true; message: string };

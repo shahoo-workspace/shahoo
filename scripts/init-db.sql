@@ -90,7 +90,9 @@ SELECT format('GRANT USAGE ON SCHEMA public TO %I', :'app_user')
 SELECT format('REVOKE ALL ON ALL TABLES IN SCHEMA public FROM %I', :'app_user')
 \gexec
 SELECT format('GRANT %s ON TABLE %I.%I TO %I',
-  CASE WHEN c.relkind = 'm' OR c.relname = '_migrations' THEN 'SELECT' ELSE 'SELECT, INSERT, UPDATE, DELETE' END,
+  CASE WHEN c.relkind = 'm' OR c.relname = '_migrations' THEN 'SELECT'
+       WHEN c.relname = 'audit_logs' THEN 'SELECT, INSERT'
+       ELSE 'SELECT, INSERT, UPDATE, DELETE' END,
   n.nspname, c.relname, :'app_user')
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND c.relkind IN ('r','p','v','m')

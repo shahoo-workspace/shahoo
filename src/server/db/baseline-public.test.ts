@@ -41,7 +41,9 @@ function asContact(value: Record<string, unknown> | undefined) {
 async function open(includeHomepageMigrations = true) {
   const pg = new PGlite();
   await pg.waitReady;
-  const selected = includeHomepageMigrations ? migrations : migrations.slice(0, migrations.indexOf("0009_batch_04_home_copy.sql"));
+  const selected = includeHomepageMigrations
+    ? migrations
+    : migrations.slice(0, migrations.indexOf("0009_batch_04_home_copy.sql"));
   for (const name of selected) await pg.exec(readFileSync(join(root, "migrations", name), "utf8"));
   return { pg, db: drizzle(pg, { schema }) };
 }
@@ -49,7 +51,9 @@ async function open(includeHomepageMigrations = true) {
 test("fresh baseline publishes no sample contact, shipping price, or brand claim", async () => {
   const { pg, db } = await open();
   await seedFoundation(db, { demo: false });
-  const settings = await pg.query<{ key: string; value: Record<string, unknown> }>("select key, value from settings");
+  const settings = await pg.query<{ key: string; value: Record<string, unknown> }>(
+    "select key, value from settings",
+  );
   const map = new Map(settings.rows.map((row) => [row.key, row.value]));
   const profile = asContact(map.get("store.profile"));
   assert.deepEqual(contactRows(profile), []);
@@ -67,7 +71,9 @@ test("fresh baseline publishes no sample contact, shipping price, or brand claim
     }),
     false,
   );
-  const shipping = await pg.query<{ price_irr: number; free_over_irr: number | null }>("select price_irr, free_over_irr from shipping_methods");
+  const shipping = await pg.query<{ price_irr: number; free_over_irr: number | null }>(
+    "select price_irr, free_over_irr from shipping_methods",
+  );
   assert.equal(shipping.rows.length, 0);
 
   const saved = await applyStoreProfile(db, "admin-test", {
@@ -79,7 +85,9 @@ test("fresh baseline publishes no sample contact, shipping price, or brand claim
     telegram: "shahoo_shop",
   });
   assert.equal(saved.ok, true);
-  const next = await pg.query<{ value: Record<string, unknown> }>("select value from settings where key = 'store.profile'");
+  const next = await pg.query<{ value: Record<string, unknown> }>(
+    "select value from settings where key = 'store.profile'",
+  );
   const rows = contactRows(asContact(next.rows[0]?.value));
   assert.equal(rows.find((row) => row.key === "phone")?.href, "tel:02188776655");
   assert.equal(rows.find((row) => row.key === "email")?.text, "hello@example.com");
@@ -95,9 +103,13 @@ test("fresh baseline publishes no sample contact, shipping price, or brand claim
     isActive: true,
   });
   assert.equal(shipped.ok, true);
-  const methods = await pg.query<{ id: string; key: string; price_irr: number | string; free_over_irr: number | null; is_active: boolean }>(
-    "select id, key, price_irr, free_over_irr, is_active from shipping_methods",
-  );
+  const methods = await pg.query<{
+    id: string;
+    key: string;
+    price_irr: number | string;
+    free_over_irr: number | null;
+    is_active: boolean;
+  }>("select id, key, price_irr, free_over_irr, is_active from shipping_methods");
   assert.equal(methods.rows.length, 1);
   const method = methods.rows[0]!;
   assert.equal(method.is_active, true);
@@ -125,9 +137,19 @@ test("Batch 04 copy migration changes only legacy seed text and is repeatable", 
   const migration = readFileSync(join(root, "migrations/0009_batch_04_home_copy.sql"), "utf8");
   await pg.exec(migration);
   await pg.exec(migration);
-  const rows = (await pg.query<{ id: string; title: string; subtitle: string; body: string; config: { limit?: number; flags?: string[] }; sort_order: number; is_active: boolean }>(
-    "select id, title, subtitle, body, config, sort_order, is_active from homepage_sections order by id",
-  )).rows;
+  const rows = (
+    await pg.query<{
+      id: string;
+      title: string;
+      subtitle: string;
+      body: string;
+      config: { limit?: number; flags?: string[] };
+      sort_order: number;
+      is_active: boolean;
+    }>(
+      "select id, title, subtitle, body, config, sort_order, is_active from homepage_sections order by id",
+    )
+  ).rows;
   const best = rows.find((row) => row.id === "sec-best")!;
   assert.equal(best.subtitle, "انتخاب‌هایی که مشتریان شاهو بیشتر سراغشان می‌روند.");
   assert.equal(best.body, "متن مدیر");
@@ -137,7 +159,10 @@ test("Batch 04 copy migration changes only legacy seed text and is repeatable", 
   const fresh = rows.find((row) => row.id === "sec-new")!;
   assert.equal(fresh.title, "تازه‌های ماه");
   assert.equal(fresh.subtitle, "تازه به شاهو رسیده‌اند؛ نگاهی به انتخاب‌های جدید بیندازید.");
-  assert.equal(rows.find((row) => row.id === "sec-offers")?.subtitle, "انتخاب‌های ویژه‌ای که شاید همان چیزی باشند که دنبالش هستید.");
+  assert.equal(
+    rows.find((row) => row.id === "sec-offers")?.subtitle,
+    "انتخاب‌های ویژه‌ای که شاید همان چیزی باشند که دنبالش هستید.",
+  );
   assert.equal(rows.find((row) => row.id === "sec-featured")?.title, "برگزیده‌ها");
   assert.equal(rows.find((row) => row.id === "unrelated")?.subtitle, "متن مدیر");
   assert.equal(rows.length, 5);
@@ -154,8 +179,10 @@ test("Batch 04 copy migration preserves custom or differently identified CMS val
     insert into audit_logs (id, actor_type, action, entity_type, entity_id)
       values ('section-edit', 'admin', 'content.section_updated', 'homepage_section', 'sec-best');
   `);
-  const before = (await pg.query("select id, title, subtitle from homepage_sections order by id")).rows;
+  const before = (await pg.query("select id, title, subtitle from homepage_sections order by id"))
+    .rows;
   await pg.exec(readFileSync(join(root, "migrations/0009_batch_04_home_copy.sql"), "utf8"));
-  const after = (await pg.query("select id, title, subtitle from homepage_sections order by id")).rows;
+  const after = (await pg.query("select id, title, subtitle from homepage_sections order by id"))
+    .rows;
   assert.deepEqual(after, before);
 });

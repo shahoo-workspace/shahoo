@@ -42,13 +42,15 @@ test("0017–0019 preserve an existing order and shipment on upgrade from 0016",
     FROM shipping_logs s JOIN orders o ON o.id = s.order_id
     WHERE s.id = 'legacy-shipment'
   `);
-  assert.deepEqual(shipment.rows, [{
-    public_code: "SH-QA-0016",
-    carrier: "manual",
-    tracking_code: "QA-TRACK",
-    sender_snapshot: null,
-    recipient_snapshot: null,
-  }]);
+  assert.deepEqual(shipment.rows, [
+    {
+      public_code: "SH-QA-0016",
+      carrier: "manual",
+      tracking_code: "QA-TRACK",
+      sender_snapshot: null,
+      recipient_snapshot: null,
+    },
+  ]);
 
   await db.exec(`
     INSERT INTO content_revisions (id, entity_type, entity_id, version, snapshot)
@@ -59,14 +61,20 @@ test("0017–0019 preserve an existing order and shipment on upgrade from 0016",
     SET sender_snapshot = '{"city":"Tehran"}', recipient_snapshot = '{"city":"Rasht"}'
     WHERE id = 'legacy-shipment';
   `);
-  await assert.rejects(db.exec(`
+  await assert.rejects(
+    db.exec(`
     INSERT INTO content_revisions (id, entity_type, entity_id, version, snapshot)
     VALUES ('duplicate-revision', 'page', 'page-1', 1, '{}');
-  `), { code: "23505" });
-  await assert.rejects(db.exec(`
+  `),
+    { code: "23505" },
+  );
+  await assert.rejects(
+    db.exec(`
     INSERT INTO order_fulfillment_work (id, order_id)
     VALUES ('duplicate-packing', 'legacy-order');
-  `), { code: "23505" });
+  `),
+    { code: "23505" },
+  );
 
   for (const name of releaseMigrations) {
     await db.exec(readFileSync(new URL(name, migrationsDir), "utf8"));
@@ -77,11 +85,13 @@ test("0017–0019 preserve an existing order and shipment on upgrade from 0016",
     FROM shipping_logs s JOIN order_fulfillment_work f ON f.order_id = s.order_id
     WHERE s.id = 'legacy-shipment'
   `);
-  assert.deepEqual(saved.rows, [{
-    sender_snapshot: { city: "Tehran" },
-    recipient_snapshot: { city: "Rasht" },
-    picked_items: [],
-    package_count: 1,
-    revision: { title: "Fixture" },
-  }]);
+  assert.deepEqual(saved.rows, [
+    {
+      sender_snapshot: { city: "Tehran" },
+      recipient_snapshot: { city: "Rasht" },
+      picked_items: [],
+      package_count: 1,
+      revision: { title: "Fixture" },
+    },
+  ]);
 });

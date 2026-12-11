@@ -84,12 +84,31 @@ test("stock hold and checkout replay stay bound to the same buyer", () => {
 });
 
 test("customer order and payment statuses map to Persian labels, not raw values", () => {
-  const statuses = ["pending_payment", "paid", "processing", "ready_to_ship", "handed_to_carrier", "delivered", "cancelled", "returned", "refund_recorded", "partial_refund_recorded", "expired"];
+  const statuses = [
+    "pending_payment",
+    "paid",
+    "processing",
+    "ready_to_ship",
+    "handed_to_carrier",
+    "delivered",
+    "cancelled",
+    "returned",
+    "refund_recorded",
+    "partial_refund_recorded",
+    "expired",
+  ];
   for (const status of statuses) {
     assert.notEqual(orderStatusLabel(status), "وضعیت نامشخص", status);
     assert.notEqual(orderStatusLabel(status), status, status);
   }
-  for (const status of ["unpaid", "verified", "failed", "expired", "refund_recorded", "partial_refund_recorded"]) {
+  for (const status of [
+    "unpaid",
+    "verified",
+    "failed",
+    "expired",
+    "refund_recorded",
+    "partial_refund_recorded",
+  ]) {
     assert.notEqual(paymentStatusLabel(status), "وضعیت پرداخت نامشخص", status);
     assert.notEqual(paymentStatusLabel(status), status, status);
   }

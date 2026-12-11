@@ -11,16 +11,25 @@ import { customerOrderSummaries } from "../commerce/orders.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 const migrations = [
-  "0002_shahoo_foundation.sql", "0003_commerce_cart.sql", "0004_batch_0501.sql", "0005_batch_0502.sql",
-  "0006_completion.sql", "0007_media_primary.sql", "0008_batch_02.sql", "0009_batch_04_home_copy.sql",
-  "0010_batch_04_home_sections.sql", "0011_batch_05_customer_account.sql",
+  "0002_shahoo_foundation.sql",
+  "0003_commerce_cart.sql",
+  "0004_batch_0501.sql",
+  "0005_batch_0502.sql",
+  "0006_completion.sql",
+  "0007_media_primary.sql",
+  "0008_batch_02.sql",
+  "0009_batch_04_home_copy.sql",
+  "0010_batch_04_home_sections.sql",
+  "0011_batch_05_customer_account.sql",
   "0012_batch_07_inventory_audit.sql",
+  "0026_coupon_per_customer_limit.sql",
 ];
 
 async function open() {
   const pg = new PGlite();
   await pg.waitReady;
-  for (const name of migrations) await pg.exec(readFileSync(join(root, "migrations", name), "utf8"));
+  for (const name of migrations)
+    await pg.exec(readFileSync(join(root, "migrations", name), "utf8"));
   const db = drizzle(pg, { schema });
   await db.insert(customers).values([
     { id: "cust-a", mobile: "09120000001", fullName: "آزاده رضایی", status: "active" },

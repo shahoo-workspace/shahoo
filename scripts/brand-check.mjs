@@ -44,18 +44,14 @@ export function computeBrandWarnings({ hasCanvas, workspaceRoot = "/workspace" }
       );
     }
     if (!siteHasCustomCard(site)) {
-      warnings.push(
-        `BRAND WARNING: ${sitePath} must declare "card": "custom" for ${cardPath}.`,
-      );
+      warnings.push(`BRAND WARNING: ${sitePath} must declare "card": "custom" for ${cardPath}.`);
     }
   } else if (hasCanvas) {
     warnings.push(
       `BRAND WARNING: ${join(workspaceRoot, "public/og.jpg")} is missing; provide an approved 1200x630 share card.`,
     );
   } else {
-    warnings.push(
-      `BRAND ${hasCanvas ? "WARNING" : "NOTE"}: no custom public/og.jpg is present.`,
-    );
+    warnings.push(`BRAND ${hasCanvas ? "WARNING" : "NOTE"}: no custom public/og.jpg is present.`);
   }
 
   if (hasCanvas && !siteDeclaresOgTypeGame(site)) {
@@ -106,11 +102,17 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       if (messages[i].startsWith("BRAND NOTE:")) messages.splice(i, 1);
     }
   }
-  console.log(JSON.stringify({
-    ok: warnings.length === 0,
-    workspaceRoot,
-    warnings: warnings.length,
-    messages,
-  }, null, 2));
+  console.log(
+    JSON.stringify(
+      {
+        ok: warnings.length === 0,
+        workspaceRoot,
+        warnings: warnings.length,
+        messages,
+      },
+      null,
+      2,
+    ),
+  );
   process.exitCode = warnings.length === 0 ? 0 : 1;
 }

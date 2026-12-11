@@ -1,32 +1,24 @@
 ## Summary
 
-Describe the change and its user or operator impact.
+What changed and why (user/operator impact).
 
-## Related Issues
+## Related
 
-Link the GitHub Issues addressed. Do not duplicate the full issue description here.
+Issues / STATUS queue rows. Do not copy Issue text.
 
-## Scope and safety
+## Checks
 
-- [ ] No Production database, provider, DNS, deployment or secret was changed.
-- [ ] No real credentials, connection strings, OTPs, customer data or private payloads were added.
-- [ ] Existing RTL, SHAHOO branding, server authorization and transaction boundaries are preserved.
-- [ ] Historical documents moved to the archive remain available; active code/tests/scripts were not deleted without reference checks.
+- [ ] `npm run typecheck`
+- [ ] `npm run lint`
+- [ ] `npm run test:project` (counts: …)
+- [ ] Other (PostgreSQL, Windows, Docker, browser) — say which, and on what environment
 
-## Verification
+For anything not run, say why.
 
-Record exact commands, environment and source SHA where relevant.
+## Safety
 
-- [ ] Typecheck
-- [ ] Lint
-- [ ] Project tests
-- [ ] Build
-- [ ] PostgreSQL tests (state whether real PostgreSQL or PGlite)
-- [ ] Platform-specific tests (Windows/Docker/browser, if applicable)
-- [ ] Security/secret scan (state whether current tree only or full Git history)
+- [ ] No secret, credential, OTP, customer data or private provider payload added.
+- [ ] No Production, provider, DNS, deployment or owner-server change (or explicit owner approval linked).
+- [ ] `docs/STATUS.md` and `CHANGELOG.md` updated if the state changed.
 
-For each unchecked item, state why it was not executed. Do not combine counts from different source snapshots.
-
-## Remaining risk
-
-List deferred checks, operational dependencies and any owner decision still required.
+## Left for the owner / risks

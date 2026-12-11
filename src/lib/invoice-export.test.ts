@@ -15,7 +15,7 @@ test("XLSX text sanitizer escapes XML and neutralizes formula prefixes", () => {
 test("invoice worksheet emits every line and sanitizes untrusted customer/product text", () => {
   const lines = Array.from({ length: 12 }, (_, index) => ({
     id: `line-${index + 1}`,
-    name: index === 0 ? "=HYPERLINK(\"https://example.test\")" : `محصول ${index + 1}`,
+    name: index === 0 ? '=HYPERLINK("https://example.test")' : `محصول ${index + 1}`,
     label: "+500ml",
     sku: `SKU-${index + 1}`,
     quantity: 1,
@@ -46,5 +46,5 @@ test("invoice worksheet emits every line and sanitizes untrusted customer/produc
   assert.ok(xml.includes("&apos;@customer"));
   assert.ok(xml.includes("&apos;=malicious"));
   assert.ok(xml.includes("SKU-12"));
-  assert.ok(xml.includes("<row r=\"20\">"));
+  assert.ok(xml.includes('<row r="20">'));
 });

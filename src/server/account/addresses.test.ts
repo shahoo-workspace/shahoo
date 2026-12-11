@@ -22,12 +22,14 @@ const migrations = [
   "0010_batch_04_home_sections.sql",
   "0011_batch_05_customer_account.sql",
   "0012_batch_07_inventory_audit.sql",
+  "0026_coupon_per_customer_limit.sql",
 ];
 
 async function open() {
   const pg = new PGlite();
   await pg.waitReady;
-  for (const name of migrations) await pg.exec(readFileSync(join(root, "migrations", name), "utf8"));
+  for (const name of migrations)
+    await pg.exec(readFileSync(join(root, "migrations", name), "utf8"));
   const db = drizzle(pg, { schema });
   await db.insert(customers).values([
     { id: "cust-a", mobile: "09120000001", fullName: "آزاده رضایی", status: "active" },
@@ -59,7 +61,11 @@ describe("customer address book", () => {
     assert.equal(first.addresses[0]?.postalCode, "1234567890");
     assert.equal(first.addresses[0]?.isDefault, true);
 
-    const edited = await saveAddress(db, "cust-a", { ...address, id: first.addresses[0]!.id, recipientName: "آزاده کریمی" });
+    const edited = await saveAddress(db, "cust-a", {
+      ...address,
+      id: first.addresses[0]!.id,
+      recipientName: "آزاده کریمی",
+    });
     assert.equal(edited.ok, true);
     if (!edited.ok) return;
     assert.equal(edited.addresses[0]?.recipientName, "آزاده کریمی");
@@ -108,11 +114,13 @@ describe("customer address book", () => {
     const created = await saveAddress(db, "cust-a", address);
     assert.equal(created.ok, true);
     if (!created.ok) return;
-    await assert.rejects(() => db.insert(customerAddresses).values({
-      ...created.addresses[0]!,
-      id: "second-default",
-      customerId: "cust-a",
-      isDefault: true,
-    }));
+    await assert.rejects(() =>
+      db.insert(customerAddresses).values({
+        ...created.addresses[0]!,
+        id: "second-default",
+        customerId: "cust-a",
+        isDefault: true,
+      }),
+    );
   });
 });

@@ -67,7 +67,8 @@ function asCandidate(row) {
     nameFa: text(row.nameFa ?? row.oil_name_fa),
     nameEn: text(row.nameEn ?? row.oil_name_en),
     scientificName: text(row.scientificName ?? row.scientific_name) || null,
-    recommendationEligible: row.recommendationEligible === true || row.recommendation_eligible === true,
+    recommendationEligible:
+      row.recommendationEligible === true || row.recommendation_eligible === true,
     safetyDecision: text(row.safetyDecision ?? row.safety_decision) || null,
     concernIds: strings(row.concernIds ?? row.concern_ids),
     categoryIds: strings(row.categoryIds ?? row.category_ids),
@@ -88,8 +89,9 @@ function asCandidate(row) {
 
 /** @param {RecommendationCandidate} candidate */
 function hasReviewedSafety(candidate) {
-  return candidate.safetyDecision === "eligible" || (
-    candidate.safetyDecision === "eligible_with_caution" && candidate.safetyWarnings.length > 0
+  return (
+    candidate.safetyDecision === "eligible" ||
+    (candidate.safetyDecision === "eligible_with_caution" && candidate.safetyWarnings.length > 0)
   );
 }
 
@@ -135,16 +137,21 @@ export function buildRecommendationCandidatePool(canonicalOilRows) {
     existing.useHairTypes ||= candidate.useHairTypes;
     if (candidate.safetyDecision === "excluded" || existing.safetyDecision === "excluded") {
       existing.safetyDecision = "excluded";
-    } else if (!["eligible", "eligible_with_caution"].includes(candidate.safetyDecision ?? "") ||
-               !["eligible", "eligible_with_caution"].includes(existing.safetyDecision ?? "")) {
+    } else if (
+      !["eligible", "eligible_with_caution"].includes(candidate.safetyDecision ?? "") ||
+      !["eligible", "eligible_with_caution"].includes(existing.safetyDecision ?? "")
+    ) {
       existing.safetyDecision = "needs_review";
-    } else if (candidate.safetyDecision === "eligible_with_caution" || existing.safetyDecision === "eligible_with_caution") {
+    } else if (
+      candidate.safetyDecision === "eligible_with_caution" ||
+      existing.safetyDecision === "eligible_with_caution"
+    ) {
       existing.safetyDecision = "eligible_with_caution";
     } else {
       existing.safetyDecision ||= candidate.safetyDecision;
     }
   }
-  return [...byId.values()].sort((a, b) => a.oilId < b.oilId ? -1 : a.oilId > b.oilId ? 1 : 0);
+  return [...byId.values()].sort((a, b) => (a.oilId < b.oilId ? -1 : a.oilId > b.oilId ? 1 : 0));
 }
 
 /** @param {string[]} selected @param {string[]} available */
@@ -177,7 +184,11 @@ export function rankOilRecommendations(candidates, answers) {
     { key: "concern", weight: WEIGHTS.concern, selected: selected.concernIds },
     { key: "category", weight: WEIGHTS.category, selected: selected.categoryIds },
     { key: "area", weight: WEIGHTS.area, selected: selected.areaSlugs },
-    { key: "texture", weight: WEIGHTS.texture, selected: selected.texture ? [selected.texture] : [] },
+    {
+      key: "texture",
+      weight: WEIGHTS.texture,
+      selected: selected.texture ? [selected.texture] : [],
+    },
   ]);
   const applicable = factors.filter((factor) => factor.selected.length > 0);
   const totalWeight = applicable.reduce((sum, factor) => sum + factor.weight, 0);
@@ -191,17 +202,24 @@ export function rankOilRecommendations(candidates, answers) {
       !candidate.oilId ||
       !candidate.nameFa ||
       !["eligible", "eligible_with_caution"].includes(candidate.safetyDecision ?? "") ||
-      (candidate.safetyDecision === "eligible_with_caution" && candidate.safetyWarnings.length === 0)
-    ) continue;
+      (candidate.safetyDecision === "eligible_with_caution" &&
+        candidate.safetyWarnings.length === 0)
+    )
+      continue;
 
     const matches = {
       concern: overlap(selected.concernIds, candidate.concernIds),
       category: overlap(selected.categoryIds, candidate.categoryIds),
       area: overlap(selected.areaSlugs, candidate.areaSlugs),
-      texture: selected.texture ? (candidate.texture === selected.texture ? [selected.texture] : []) : [],
+      texture: selected.texture
+        ? candidate.texture === selected.texture
+          ? [selected.texture]
+          : []
+        : [],
     };
     // Preferences only order oils with a reviewed relationship to the selected need.
-    if (!matches.category.length || (selected.concernIds.length && !matches.concern.length)) continue;
+    if (!matches.category.length || (selected.concernIds.length && !matches.concern.length))
+      continue;
     let weightedPoints = 0;
     /** @type {ScoreBreakdown[]} */
     const breakdown = [];
@@ -225,10 +243,12 @@ export function rankOilRecommendations(candidates, answers) {
       ...candidate,
       score,
       breakdown,
-      reasonCodes: breakdown.filter((item) => item.matchedCount > 0).map((item) => ({
-        key: item.key,
-        matchedIds: item.matchedIds,
-      })),
+      reasonCodes: breakdown
+        .filter((item) => item.matchedCount > 0)
+        .map((item) => ({
+          key: item.key,
+          matchedIds: item.matchedIds,
+        })),
     });
   }
 

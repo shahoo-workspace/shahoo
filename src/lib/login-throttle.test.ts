@@ -18,7 +18,12 @@ import {
   type ThrottleState,
 } from "./login-throttle.ts";
 
-const fresh: ThrottleState = { failures: 0, lockedUntil: null, lastFailureAt: null, auditsWritten: 0 };
+const fresh: ThrottleState = {
+  failures: 0,
+  lockedUntil: null,
+  lastFailureAt: null,
+  auditsWritten: 0,
+};
 
 function failuresWithin(kind: "account" | "ip", count: number, now: number): ThrottleState {
   let state = fresh;
@@ -92,18 +97,38 @@ test("expired locks and expired windows can be deleted", () => {
   };
   assert.equal(canDeleteThrottleRow(expiredLock, now, "account"), true);
   assert.equal(prepareThrottle(expiredLock, now, "account").failures, 0);
-  const openWindow: ThrottleState = { failures: 2, lockedUntil: null, lastFailureAt: now - 1000, auditsWritten: 2 };
+  const openWindow: ThrottleState = {
+    failures: 2,
+    lockedUntil: null,
+    lastFailureAt: now - 1000,
+    auditsWritten: 2,
+  };
   assert.equal(canDeleteThrottleRow(openWindow, now, "ip"), false);
-  const oldWindow: ThrottleState = { failures: 2, lockedUntil: null, lastFailureAt: now - IP_WINDOW_MS, auditsWritten: 2 };
+  const oldWindow: ThrottleState = {
+    failures: 2,
+    lockedUntil: null,
+    lastFailureAt: now - IP_WINDOW_MS,
+    auditsWritten: 2,
+  };
   assert.equal(canDeleteThrottleRow(oldWindow, now, "ip"), true);
   assert.equal(canDeleteThrottleRow(oldWindow, now, "account"), true);
 });
 
 test("a successful login may drop an expired ip bucket but not an open one", () => {
   const now = 4_000_000;
-  const openIp: ThrottleState = { failures: 3, lockedUntil: null, lastFailureAt: now - 1000, auditsWritten: 3 };
+  const openIp: ThrottleState = {
+    failures: 3,
+    lockedUntil: null,
+    lastFailureAt: now - 1000,
+    auditsWritten: 3,
+  };
   assert.equal(canDeleteThrottleRow(openIp, now, "ip"), false);
-  const expiredIp: ThrottleState = { failures: 3, lockedUntil: null, lastFailureAt: now - IP_WINDOW_MS, auditsWritten: 3 };
+  const expiredIp: ThrottleState = {
+    failures: 3,
+    lockedUntil: null,
+    lastFailureAt: now - IP_WINDOW_MS,
+    auditsWritten: 3,
+  };
   assert.equal(canDeleteThrottleRow(expiredIp, now, "ip"), true);
 });
 
@@ -111,32 +136,88 @@ test("forged forwarding headers are ignored unless the proxy is trusted", () => 
   assert.equal(failureDelayMs(1), 0);
   assert.equal(failureDelayMs(3), 400);
   assert.equal(failureDelayMs(12), 4000);
-  assert.equal(resolveClientIp({ trustProxy: false, forwardedFor: "9.9.9.9", socketAddress: "203.0.113.8" }), "203.0.113.8");
-  assert.equal(resolveClientIp({ trustProxy: false, forwardedFor: "9.9.9.9", socketAddress: null }), null);
   assert.equal(
-    resolveClientIp({ trustProxy: true, forwardedFor: "198.51.100.4, 203.0.113.8", socketAddress: "203.0.113.8" }),
+    resolveClientIp({ trustProxy: false, forwardedFor: "9.9.9.9", socketAddress: "203.0.113.8" }),
+    "203.0.113.8",
+  );
+  assert.equal(
+    resolveClientIp({ trustProxy: false, forwardedFor: "9.9.9.9", socketAddress: null }),
+    null,
+  );
+  assert.equal(
+    resolveClientIp({
+      trustProxy: true,
+      forwardedFor: "198.51.100.4, 203.0.113.8",
+      socketAddress: "203.0.113.8",
+    }),
     "198.51.100.4",
   );
-  assert.equal(resolveClientIp({ trustProxy: true, forwardedFor: "not-an-ip", socketAddress: "203.0.113.8" }), "203.0.113.8");
-  assert.equal(resolveClientIp({ trustProxy: true, forwardedFor: "not-an-ip", socketAddress: null }), null);
+  assert.equal(
+    resolveClientIp({ trustProxy: true, forwardedFor: "not-an-ip", socketAddress: "203.0.113.8" }),
+    "203.0.113.8",
+  );
+  assert.equal(
+    resolveClientIp({ trustProxy: true, forwardedFor: "not-an-ip", socketAddress: null }),
+    null,
+  );
 });
 
-
 test("proxy IP identity rejects malformed IPv6 and ambiguous IPv4 without trusting later chain entries", () => {
-  for (const address of ["::::", "1::2::3", "2001:db8:::1", "192.0.2.999", "127.000.000.001", "192.0.2.1:443", "[2001:db8::1]", "fe80::1%eth0", "192.0.2.0/24", "f".repeat(5000)]) {
-    assert.equal(resolveClientIp({ trustProxy: true, forwardedFor: address, socketAddress: null }), null, address.slice(0, 40));
+  for (const address of [
+    "::::",
+    "1::2::3",
+    "2001:db8:::1",
+    "192.0.2.999",
+    "127.000.000.001",
+    "192.0.2.1:443",
+    "[2001:db8::1]",
+    "fe80::1%eth0",
+    "192.0.2.0/24",
+    "f".repeat(5000),
+  ]) {
+    assert.equal(
+      resolveClientIp({ trustProxy: true, forwardedFor: address, socketAddress: null }),
+      null,
+      address.slice(0, 40),
+    );
   }
-  assert.equal(resolveClientIp({ trustProxy: true, forwardedFor: "::::, 192.0.2.2", socketAddress: "2001:0db8:0:0:0:0:0:1" }), "2001:db8::1");
+  assert.equal(
+    resolveClientIp({
+      trustProxy: true,
+      forwardedFor: "::::, 192.0.2.2",
+      socketAddress: "2001:0db8:0:0:0:0:0:1",
+    }),
+    "2001:db8::1",
+  );
 });
 
 test("equivalent IPv6 and mapped IPv4 spellings share one identity while proxy opt-in remains required", () => {
   for (const address of ["2001:db8::1", "2001:0DB8:0000:0000:0000:0000:0000:0001"]) {
-    assert.equal(resolveClientIp({ trustProxy: true, forwardedFor: address, socketAddress: null }), "2001:db8::1");
-    assert.equal(resolveClientIp({ trustProxy: false, forwardedFor: "192.0.2.99", socketAddress: address }), "2001:db8::1");
+    assert.equal(
+      resolveClientIp({ trustProxy: true, forwardedFor: address, socketAddress: null }),
+      "2001:db8::1",
+    );
+    assert.equal(
+      resolveClientIp({ trustProxy: false, forwardedFor: "192.0.2.99", socketAddress: address }),
+      "2001:db8::1",
+    );
   }
   for (const address of ["192.0.2.1", "::ffff:192.0.2.1", "0:0:0:0:0:ffff:c000:0201"]) {
-    assert.equal(resolveClientIp({ trustProxy: false, forwardedFor: "192.0.2.99", socketAddress: address }), "192.0.2.1");
+    assert.equal(
+      resolveClientIp({ trustProxy: false, forwardedFor: "192.0.2.99", socketAddress: address }),
+      "192.0.2.1",
+    );
   }
-  assert.equal(resolveClientIp({ trustProxy: true, forwardedFor: "0:0:0:0:0:0:0:1, 192.0.2.2", socketAddress: null }), "::1");
-  assert.equal(resolveClientIp({ trustProxy: true, forwardedFor: "::", socketAddress: null }), "::");
+  assert.equal(
+    resolveClientIp({
+      trustProxy: true,
+      forwardedFor: "0:0:0:0:0:0:0:1, 192.0.2.2",
+      socketAddress: null,
+    }),
+    "::1",
+  );
+  assert.equal(
+    resolveClientIp({ trustProxy: true, forwardedFor: "::", socketAddress: null }),
+    "::",
+  );
 });

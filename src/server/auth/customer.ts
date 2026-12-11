@@ -1,17 +1,30 @@
 import { and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import { parseCustomerProfile } from "@/lib/customer-profile";
 import { toPersianNum } from "@/lib/format";
-import type { AccountView, ActionResult, OtpRequestResult, ProfileResult } from "@/lib/session-types";
+import type {
+  AccountView,
+  ActionResult,
+  OtpRequestResult,
+  ProfileResult,
+} from "@/lib/session-types";
 import { claimGuestCart } from "../commerce/cart";
 import { attachReceiptOrders, customerOrderSummaries } from "../commerce/orders";
 import { customers, customerSessions, otpChallenges } from "../db/schema";
 import { writeAudit } from "./audit";
 import { clearSessionCookie, CUSTOMER_COOKIE, writeSessionCookie } from "./cookies";
-import { hashSecret, hashSessionToken, newOtpCode, newSessionToken, shouldEchoOtp, smsIsConfigured, verifySecret } from "./crypto";
+import {
+  hashSecret,
+  hashSessionToken,
+  newOtpCode,
+  newSessionToken,
+  shouldEchoOtp,
+  smsIsConfigured,
+  verifySecret,
+} from "./crypto";
 import { asTime, openDb } from "./db";
 import { requireCustomer, SessionError } from "./guard";
 import { maskMobile, normalizeIranMobile, normalizeOtpCode } from "./mobile";
-import { reserveOtpSend, reserveOtpVerifyAttempt } from "./otp-limit";
+import { ipNetworkKey, reserveOtpSend, reserveOtpVerifyAttempt } from "./otp-limit";
 import {
   CUSTOMER_SESSION_MS,
   LOGIN_PURPOSE,
@@ -60,9 +73,12 @@ export async function requestCustomerOtp(rawMobile: string): Promise<OtpRequestR
 
   const db = await openDb();
   const ip = readLoginIp();
+  const [existing] = await db.select().from(customers).where(eq(customers.mobile, mobile)).limit(1);
   const decision = await reserveOtpSend(db, {
     mobileHash: throttleSubject("otp_mobile", mobile),
     ipHash: ip ? throttleSubject("otp_ip", ip) : null,
+    netHash: ip ? throttleSubject("otp_net", ipNetworkKey(ip)) : null,
+    knownCustomer: Boolean(existing && !existing.deletedAt && existing.status === "active"),
     now: Date.now(),
   });
   if (!decision.ok) {
@@ -83,20 +99,29 @@ export async function requestCustomerOtp(rawMobile: string): Promise<OtpRequestR
       entityType: "otp_challenge",
       metadata: { mobile: maskMobile(mobile), reason: "provider_unconfigured" },
     });
-    return { ok: false, message: "ارسال پیامک هنوز وصل نشده است. تا اتصال سامانه، ورود با کد ممکن نیست." };
+    return {
+      ok: false,
+      message: "ارسال پیامک هنوز وصل نشده است. تا اتصال سامانه، ورود با کد ممکن نیست.",
+    };
   }
 
   const code = newOtpCode();
   const codeHash = hashSecret(code);
-  const [existing] = await db.select().from(customers).where(eq(customers.mobile, mobile)).limit(1);
   if (existing && (existing.deletedAt || existing.status !== "active")) {
     return acceptedOtpRequest();
   }
   const challengeId = `otp-${crypto.randomUUID()}`;
   await db.transaction(async (tx) => {
-    await tx.update(otpChallenges)
+    await tx
+      .update(otpChallenges)
       .set({ consumedAt: new Date() })
-      .where(and(eq(otpChallenges.mobile, mobile), eq(otpChallenges.purpose, LOGIN_PURPOSE), isNull(otpChallenges.consumedAt)));
+      .where(
+        and(
+          eq(otpChallenges.mobile, mobile),
+          eq(otpChallenges.purpose, LOGIN_PURPOSE),
+          isNull(otpChallenges.consumedAt),
+        ),
+      );
     await tx.insert(otpChallenges).values({
       id: challengeId,
       mobile,
@@ -119,7 +144,10 @@ export async function requestCustomerOtp(rawMobile: string): Promise<OtpRequestR
     return acceptedOtpRequest();
   }
   if (delivery === "failed" || delivery === "unavailable") {
-    await db.update(otpChallenges).set({ consumedAt: new Date() }).where(eq(otpChallenges.id, challengeId));
+    await db
+      .update(otpChallenges)
+      .set({ consumedAt: new Date() })
+      .where(eq(otpChallenges.id, challengeId));
     await writeAudit(db, {
       actorType: "anonymous",
       action: "otp.delivery_failed",
@@ -152,7 +180,11 @@ export async function verifyCustomerOtp(rawMobile: string, rawCode: string): Pro
     ipHash: ip ? throttleSubject("otp_verify_ip", ip) : null,
     now: Date.now(),
   });
-  if (!verificationBudget.ok) return { ok: false, message: `تعداد تلاش برای ورود زیاد است. ${verificationBudget.retryAfterSec} ثانیه دیگر تلاش کنید.` };
+  if (!verificationBudget.ok)
+    return {
+      ok: false,
+      message: `تعداد تلاش برای ورود زیاد است. ${verificationBudget.retryAfterSec} ثانیه دیگر تلاش کنید.`,
+    };
   const [challenge] = await db
     .select()
     .from(otpChallenges)
@@ -162,7 +194,10 @@ export async function verifyCustomerOtp(rawMobile: string, rawCode: string): Pro
 
   if (!challenge || challenge.consumedAt || asTime(challenge.expiresAt) <= Date.now()) {
     if (challenge) {
-      await db.update(otpChallenges).set({ consumedAt: new Date() }).where(eq(otpChallenges.id, challenge.id));
+      await db
+        .update(otpChallenges)
+        .set({ consumedAt: new Date() })
+        .where(eq(otpChallenges.id, challenge.id));
     }
     await writeAudit(db, {
       actorType: "anonymous",
@@ -177,17 +212,29 @@ export async function verifyCustomerOtp(rawMobile: string, rawCode: string): Pro
   const updated = await db
     .update(otpChallenges)
     .set({ attempts: sql`${otpChallenges.attempts} + 1` })
-    .where(and(eq(otpChallenges.id, challenge.id), isNull(otpChallenges.consumedAt), lt(otpChallenges.attempts, OTP_MAX_ATTEMPTS)))
+    .where(
+      and(
+        eq(otpChallenges.id, challenge.id),
+        isNull(otpChallenges.consumedAt),
+        lt(otpChallenges.attempts, OTP_MAX_ATTEMPTS),
+      ),
+    )
     .returning({ attempts: otpChallenges.attempts });
   if (updated.length === 0) {
-    await db.update(otpChallenges).set({ consumedAt: new Date() }).where(eq(otpChallenges.id, challenge.id));
+    await db
+      .update(otpChallenges)
+      .set({ consumedAt: new Date() })
+      .where(eq(otpChallenges.id, challenge.id));
     return { ok: false, message: "تلاش‌های این کد تمام شد. کد تازه بگیرید." };
   }
 
   const attempts = Number(updated[0]?.attempts ?? OTP_MAX_ATTEMPTS);
   if (!verifySecret(code, challenge.codeHash)) {
     if (attempts >= OTP_MAX_ATTEMPTS) {
-      await db.update(otpChallenges).set({ consumedAt: new Date() }).where(eq(otpChallenges.id, challenge.id));
+      await db
+        .update(otpChallenges)
+        .set({ consumedAt: new Date() })
+        .where(eq(otpChallenges.id, challenge.id));
       return { ok: false, message: "تلاش‌های این کد تمام شد. کد تازه بگیرید." };
     }
     await writeAudit(db, {
@@ -203,7 +250,13 @@ export async function verifyCustomerOtp(rawMobile: string, rawCode: string): Pro
   const consumed = await db
     .update(otpChallenges)
     .set({ consumedAt: new Date() })
-    .where(and(eq(otpChallenges.mobile, mobile), eq(otpChallenges.purpose, LOGIN_PURPOSE), isNull(otpChallenges.consumedAt)))
+    .where(
+      and(
+        eq(otpChallenges.mobile, mobile),
+        eq(otpChallenges.purpose, LOGIN_PURPOSE),
+        isNull(otpChallenges.consumedAt),
+      ),
+    )
     .returning({ id: otpChallenges.id });
   // Another request may have consumed the checked challenge after our attempt
   // was reserved. Consuming some other challenge is not enough to log in.
@@ -247,7 +300,10 @@ export async function verifyCustomerOtp(rawMobile: string, rawCode: string): Pro
 export async function logoutCustomer(): Promise<ActionResult> {
   try {
     const { db, customer } = await requireCustomer();
-    await db.update(customerSessions).set({ revokedAt: new Date() }).where(eq(customerSessions.id, customer.sessionId));
+    await db
+      .update(customerSessions)
+      .set({ revokedAt: new Date() })
+      .where(eq(customerSessions.id, customer.sessionId));
     await writeAudit(db, {
       actorType: "customer",
       actorId: customer.id,
@@ -263,14 +319,21 @@ export async function logoutCustomer(): Promise<ActionResult> {
   return { ok: true };
 }
 
-
-export async function updateCustomerProfile(input: { firstName: string; lastName: string; gender: string | null; ageGroup: string | null }): Promise<ProfileResult> {
+export async function updateCustomerProfile(input: {
+  firstName: string;
+  lastName: string;
+  gender: string | null;
+  ageGroup: string | null;
+}): Promise<ProfileResult> {
   const parsed = parseCustomerProfile(input);
   if (!parsed.ok) return parsed;
   const { firstName, lastName, fullName, gender, ageGroup } = parsed.value;
   try {
     const { db, customer } = await requireCustomer();
-    await db.update(customers).set({ firstName, lastName, fullName, gender, ageGroup, updatedAt: new Date() }).where(eq(customers.id, customer.id));
+    await db
+      .update(customers)
+      .set({ firstName, lastName, fullName, gender, ageGroup, updatedAt: new Date() })
+      .where(eq(customers.id, customer.id));
     await writeAudit(db, {
       actorType: "customer",
       actorId: customer.id,

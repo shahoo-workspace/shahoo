@@ -7,8 +7,16 @@ import { hashSessionToken, newSessionToken } from "../auth/crypto";
 import { openDb } from "../auth/db";
 import { readCustomer } from "../auth/sessions";
 import type { AppDatabase } from "../db/client";
-import { cartItems, carts, inventory, productCategories, productImages, productVariants, products } from "../db/schema";
-import { releaseExpiredHolds } from "./holds";
+import {
+  cartItems,
+  carts,
+  inventory,
+  productCategories,
+  productImages,
+  productVariants,
+  products,
+} from "../db/schema";
+import { releaseExpiredHoldsOnRead } from "./holds";
 import { clampLineQuantity } from "./pricing";
 
 export type CartContext = {
@@ -39,7 +47,11 @@ type CartQuery = Pick<AppDatabase, "select" | "insert" | "update" | "delete">;
 export async function claimGuestCart(db: AppDatabase, customerId: string): Promise<void> {
   const token = readCartToken();
   if (!token) return;
-  const [guest] = await db.select().from(carts).where(eq(carts.guestTokenHash, hashSessionToken(token))).limit(1);
+  const [guest] = await db
+    .select()
+    .from(carts)
+    .where(eq(carts.guestTokenHash, hashSessionToken(token)))
+    .limit(1);
   if (!guest || (guest.customerId && guest.customerId !== customerId)) {
     clearCartToken();
     return;
@@ -66,15 +78,29 @@ export async function readCart(): Promise<CartSnapshot> {
 export async function addCartItem(variantId: string, quantity: number): Promise<CartMutation> {
   const db = await openDb();
   const cart = await resolveCart(db, true);
-  if (!cart) return { ok: false, message: "سبد ساخته نشد.", cart: { count: 0, lines: [], subtotalIrr: 0 } };
+  if (!cart)
+    return { ok: false, message: "سبد ساخته نشد.", cart: { count: 0, lines: [], subtotalIrr: 0 } };
   const row = await findVariant(db, variantId);
   if (!row || !isLineSellable({ ...row, productFound: true })) {
-    return { ok: false, message: "این بسته دیگر قابل فروش نیست.", cart: await loadCart(db, cart.id) };
+    return {
+      ok: false,
+      message: "این بسته دیگر قابل فروش نیست.",
+      cart: await loadCart(db, cart.id),
+    };
   }
   const sellable = row.onHand - row.reserved;
-  const changed = await mutateCartLine(db, cart.id, variantId, "add", quantity, sellable, isLineSellable({ ...row, productFound: true }));
-  if (!changed.ok) return { ok: false, message: changed.message, cart: await loadCart(db, cart.id) };
-  const limited = changed.quantity < (changed.previous + quantity);
+  const changed = await mutateCartLine(
+    db,
+    cart.id,
+    variantId,
+    "add",
+    quantity,
+    sellable,
+    isLineSellable({ ...row, productFound: true }),
+  );
+  if (!changed.ok)
+    return { ok: false, message: changed.message, cart: await loadCart(db, cart.id) };
+  const limited = changed.quantity < changed.previous + quantity;
   return {
     ok: true,
     message: limited ? "تعداد با موجودی قابل فروش هماهنگ شد." : null,
@@ -82,25 +108,61 @@ export async function addCartItem(variantId: string, quantity: number): Promise<
   };
 }
 
-export async function setCartItem(variantId: string, quantity: number, expectedCartId?: string, expectedQuantity?: number): Promise<CartMutation> {
+export async function setCartItem(
+  variantId: string,
+  quantity: number,
+  expectedCartId?: string,
+  expectedQuantity?: number,
+): Promise<CartMutation> {
   const db = await openDb();
   const cart = await resolveCart(db, false);
   if (expectedCartId && cart?.id !== expectedCartId) {
-    return { ok: false, message: "سبد این نشست تغییر کرده است. سبد را بررسی کنید و تغییر را دوباره انتخاب کنید.", cart: cart ? await loadCart(db, cart.id) : { count: 0, lines: [], subtotalIrr: 0 } };
+    return {
+      ok: false,
+      message: "سبد این نشست تغییر کرده است. سبد را بررسی کنید و تغییر را دوباره انتخاب کنید.",
+      cart: cart ? await loadCart(db, cart.id) : { count: 0, lines: [], subtotalIrr: 0 },
+    };
   }
   if (!cart) return { ok: true, message: null, cart: { count: 0, lines: [], subtotalIrr: 0 } };
   if (quantity < 1) {
-    const changed = await mutateCartLine(db, cart.id, variantId, "set", 0, 0, false, expectedQuantity);
-    return { ok: changed.ok, message: changed.ok ? null : changed.message, cart: await loadCart(db, cart.id) };
+    const changed = await mutateCartLine(
+      db,
+      cart.id,
+      variantId,
+      "set",
+      0,
+      0,
+      false,
+      expectedQuantity,
+    );
+    return {
+      ok: changed.ok,
+      message: changed.ok ? null : changed.message,
+      cart: await loadCart(db, cart.id),
+    };
   }
   const row = await findVariant(db, variantId);
   if (!row || !isLineSellable({ ...row, productFound: true })) {
     await mutateCartLine(db, cart.id, variantId, "set", 0, 0, false);
-    return { ok: false, message: "این بسته دیگر قابل فروش نیست.", cart: await loadCart(db, cart.id) };
+    return {
+      ok: false,
+      message: "این بسته دیگر قابل فروش نیست.",
+      cart: await loadCart(db, cart.id),
+    };
   }
   const sellable = row.onHand - row.reserved;
-  const changed = await mutateCartLine(db, cart.id, variantId, "set", quantity, sellable, true, expectedQuantity);
-  if (!changed.ok) return { ok: false, message: changed.message, cart: await loadCart(db, cart.id) };
+  const changed = await mutateCartLine(
+    db,
+    cart.id,
+    variantId,
+    "set",
+    quantity,
+    sellable,
+    true,
+    expectedQuantity,
+  );
+  if (!changed.ok)
+    return { ok: false, message: changed.message, cart: await loadCart(db, cart.id) };
   return {
     ok: true,
     message: changed.quantity < quantity ? "تعداد با موجودی قابل فروش هماهنگ شد." : null,
@@ -108,7 +170,9 @@ export async function setCartItem(variantId: string, quantity: number, expectedC
   };
 }
 
-export async function adoptLocalLines(items: Array<{ variantId: string; quantity: number }>): Promise<CartSnapshot> {
+export async function adoptLocalLines(
+  items: Array<{ variantId: string; quantity: number }>,
+): Promise<CartSnapshot> {
   const db = await openDb();
   const cart = await resolveCart(db, true);
   if (!cart) return { count: 0, lines: [], subtotalIrr: 0 };
@@ -117,7 +181,7 @@ export async function adoptLocalLines(items: Array<{ variantId: string; quantity
 }
 
 export async function resolveCart(db: AppDatabase, create: boolean): Promise<CartContext | null> {
-  await releaseExpiredHolds(db);
+  await releaseExpiredHoldsOnRead(db);
   const customer = await readCustomer(db);
   if (customer) {
     await claimGuestCart(db, customer.id);
@@ -126,7 +190,13 @@ export async function resolveCart(db: AppDatabase, create: boolean): Promise<Car
       if (!create) return null;
       const id = `cart-${crypto.randomUUID()}`;
       await db.insert(carts).values({ id, customerId: customer.id, guestTokenHash: null });
-      owned = { id, customerId: customer.id, guestTokenHash: null, createdAt: new Date(), updatedAt: new Date() };
+      owned = {
+        id,
+        customerId: customer.id,
+        guestTokenHash: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
     }
     return { id: owned.id, customerId: customer.id, buyerKey: `c:${customer.id}` };
   }
@@ -143,7 +213,9 @@ export async function resolveCart(db: AppDatabase, create: boolean): Promise<Car
   if (!create) return null;
   const nextToken = newSessionToken();
   const id = `cart-${crypto.randomUUID()}`;
-  await db.insert(carts).values({ id, customerId: null, guestTokenHash: hashSessionToken(nextToken) });
+  await db
+    .insert(carts)
+    .values({ id, customerId: null, guestTokenHash: hashSessionToken(nextToken) });
   writeCartToken(nextToken);
   return { id, customerId: null, buyerKey: `g:${id}` };
 }
@@ -152,7 +224,12 @@ export async function loadCart(db: AppDatabase, cartId: string): Promise<CartSna
   return db.transaction(async (tx) => {
     // Reads can remove or clamp lines; use the same cart lock as writers so a
     // stale cleanup cannot overwrite a newer customer change.
-    const locked = await tx.select({ id: carts.id }).from(carts).where(eq(carts.id, cartId)).for("update").limit(1);
+    const locked = await tx
+      .select({ id: carts.id })
+      .from(carts)
+      .where(eq(carts.id, cartId))
+      .for("update")
+      .limit(1);
     if (!locked.length) return { count: 0, lines: [], subtotalIrr: 0 };
     const rows = await tx
       .select({
@@ -178,7 +255,10 @@ export async function loadCart(db: AppDatabase, cartId: string): Promise<CartSna
       .innerJoin(products, eq(productVariants.productId, products.id))
       .innerJoin(productCategories, eq(products.categoryId, productCategories.id))
       .innerJoin(inventory, eq(inventory.variantId, productVariants.id))
-      .leftJoin(productImages, and(eq(productImages.productId, products.id), eq(productImages.isPrimary, true)))
+      .leftJoin(
+        productImages,
+        and(eq(productImages.productId, products.id), eq(productImages.isPrimary, true)),
+      )
       .where(eq(cartItems.cartId, cartId));
 
     const lines: CartSnapshot["lines"] = [];
@@ -218,7 +298,11 @@ export async function loadCart(db: AppDatabase, cartId: string): Promise<CartSna
   });
 }
 
-export async function mergeCartInto(db: AppDatabase, targetId: string, sourceId: string): Promise<{ merged: boolean }> {
+export async function mergeCartInto(
+  db: AppDatabase,
+  targetId: string,
+  sourceId: string,
+): Promise<{ merged: boolean }> {
   if (targetId === sourceId) return { merged: false };
   return db.transaction(async (tx) => {
     const first = targetId < sourceId ? targetId : sourceId;
@@ -229,11 +313,20 @@ export async function mergeCartInto(db: AppDatabase, targetId: string, sourceId:
       .where(inArray(carts.id, [first, second]))
       .orderBy(asc(carts.id))
       .for("update");
-    if (!locked.some((row) => row.id === sourceId) || !locked.some((row) => row.id === targetId)) return { merged: false };
+    if (!locked.some((row) => row.id === sourceId) || !locked.some((row) => row.id === targetId))
+      return { merged: false };
     const sourceItems = await tx.select().from(cartItems).where(eq(cartItems.cartId, sourceId));
     for (const item of sourceItems) {
       const variant = await findVariant(tx, item.variantId);
-      const sellable = variant && isLineSellable({ ...variant, productDeletedAt: variant.productDeletedAt, productFound: true }) ? variant.onHand - variant.reserved : 0;
+      const sellable =
+        variant &&
+        isLineSellable({
+          ...variant,
+          productDeletedAt: variant.productDeletedAt,
+          productFound: true,
+        })
+          ? variant.onHand - variant.reserved
+          : 0;
       const [existing] = await tx
         .select()
         .from(cartItems)
@@ -244,7 +337,8 @@ export async function mergeCartInto(db: AppDatabase, targetId: string, sourceId:
         if (existing) await tx.delete(cartItems).where(eq(cartItems.id, existing.id));
         continue;
       }
-      if (existing) await tx.update(cartItems).set({ quantity: next }).where(eq(cartItems.id, existing.id));
+      if (existing)
+        await tx.update(cartItems).set({ quantity: next }).where(eq(cartItems.id, existing.id));
       else {
         await tx.insert(cartItems).values({
           id: `ci-${crypto.randomUUID()}`,
@@ -267,20 +361,39 @@ export async function adoptLinesIntoCart(
   items: Array<{ variantId: string; quantity: number }>,
 ): Promise<void> {
   await db.transaction(async (tx) => {
-    const locked = await tx.select({ id: carts.id }).from(carts).where(eq(carts.id, cartId)).for("update").limit(1);
+    const locked = await tx
+      .select({ id: carts.id })
+      .from(carts)
+      .where(eq(carts.id, cartId))
+      .for("update")
+      .limit(1);
     if (locked.length === 0) return;
     for (const item of items.slice(0, 30)) {
       const variant = await findVariant(tx, item.variantId);
-      if (!variant || !isLineSellable({ ...variant, productDeletedAt: variant.productDeletedAt, productFound: true })) continue;
+      if (
+        !variant ||
+        !isLineSellable({
+          ...variant,
+          productDeletedAt: variant.productDeletedAt,
+          productFound: true,
+        })
+      )
+        continue;
       const [existing] = await tx
         .select()
         .from(cartItems)
         .where(and(eq(cartItems.cartId, cartId), eq(cartItems.variantId, item.variantId)))
         .limit(1);
-      const next = combinedCartQuantity(existing?.quantity ?? 0, item.quantity, variant.onHand - variant.reserved, "max");
+      const next = combinedCartQuantity(
+        existing?.quantity ?? 0,
+        item.quantity,
+        variant.onHand - variant.reserved,
+        "max",
+      );
       if (next < 1) continue;
       if (existing) {
-        if (existing.quantity !== next) await tx.update(cartItems).set({ quantity: next }).where(eq(cartItems.id, existing.id));
+        if (existing.quantity !== next)
+          await tx.update(cartItems).set({ quantity: next }).where(eq(cartItems.id, existing.id));
       } else {
         await tx.insert(cartItems).values({
           id: `ci-${crypto.randomUUID()}`,
@@ -305,7 +418,12 @@ export async function mutateCartLine(
   expectedQuantity?: number,
 ): Promise<{ ok: true; quantity: number; previous: number } | { ok: false; message: string }> {
   return db.transaction(async (tx) => {
-    const locked = await tx.select({ id: carts.id }).from(carts).where(eq(carts.id, cartId)).for("update").limit(1);
+    const locked = await tx
+      .select({ id: carts.id })
+      .from(carts)
+      .where(eq(carts.id, cartId))
+      .for("update")
+      .limit(1);
     if (locked.length === 0) return { ok: false, message: "سبد پیدا نشد." };
     const [existing] = await tx
       .select()
@@ -315,13 +433,22 @@ export async function mutateCartLine(
     const previous = existing?.quantity ?? 0;
     if (mode === "set") {
       const decision = cartSetDecision(previous, expectedQuantity);
-      if (decision === "conflict") return { ok: false, message: "تعداد این کالا تغییر کرده است؛ ممکن است تغییر قبلی ثبت شده باشد. سبد تازه را بررسی کنید، از تغییر تأییدنشده صرف‌نظر کنید و در صورت نیاز دوباره انتخاب کنید." };
+      if (decision === "conflict")
+        return {
+          ok: false,
+          message:
+            "تعداد این کالا تغییر کرده است؛ ممکن است تغییر قبلی ثبت شده باشد. سبد تازه را بررسی کنید، از تغییر تأییدنشده صرف‌نظر کنید و در صورت نیاز دوباره انتخاب کنید.",
+        };
     }
     if (!sellableVariant || quantity < 1) {
       if (existing) await tx.delete(cartItems).where(eq(cartItems.id, existing.id));
       await touchCart(tx, cartId);
-      if (!sellableVariant && mode === "set" && quantity < 1) return { ok: true, quantity: 0, previous };
-      return { ok: false, message: sellableVariant ? "تعداد معتبر نیست." : "این بسته دیگر قابل فروش نیست." };
+      if (!sellableVariant && mode === "set" && quantity < 1)
+        return { ok: true, quantity: 0, previous };
+      return {
+        ok: false,
+        message: sellableVariant ? "تعداد معتبر نیست." : "این بسته دیگر قابل فروش نیست.",
+      };
     }
     const [stock] = await tx
       .select({ onHand: inventory.onHand, reserved: inventory.reserved })
@@ -337,7 +464,8 @@ export async function mutateCartLine(
       await touchCart(tx, cartId);
       return { ok: false, message: "موجودی این بسته تمام شده است." };
     }
-    if (existing) await tx.update(cartItems).set({ quantity: next }).where(eq(cartItems.id, existing.id));
+    if (existing)
+      await tx.update(cartItems).set({ quantity: next }).where(eq(cartItems.id, existing.id));
     else {
       await tx.insert(cartItems).values({
         id: `ci-${crypto.randomUUID()}`,

@@ -6,10 +6,21 @@
  */
 import assert from "node:assert/strict";
 import test from "node:test";
-import { MERGE_BATCH, createWishlistSync, type WishlistPort, type WishlistServer } from "./wishlist-sync.ts";
-import { WISHLIST_MIGRATE_FAILED, WISHLIST_SAVE_FAILED, type WishlistSnapshot } from "./wishlist-rules.ts";
+import {
+  MERGE_BATCH,
+  createWishlistSync,
+  type WishlistPort,
+  type WishlistServer,
+} from "./wishlist-sync.ts";
+import {
+  WISHLIST_MIGRATE_FAILED,
+  WISHLIST_SAVE_FAILED,
+  type WishlistSnapshot,
+} from "./wishlist-rules.ts";
 
-function memoryPort(initial: Partial<WishlistSnapshot> = {}): WishlistPort & { sets: WishlistSnapshot[] } {
+function memoryPort(
+  initial: Partial<WishlistSnapshot> = {},
+): WishlistPort & { sets: WishlistSnapshot[] } {
   let state: WishlistSnapshot = { ids: [], scope: "guest", pending: [], ...initial };
   const sets: WishlistSnapshot[] = [];
   return {
@@ -24,12 +35,19 @@ function memoryPort(initial: Partial<WishlistSnapshot> = {}): WishlistPort & { s
 
 type Behaviour = "ok" | "ok-false" | "reject" | "no-session" | "garbage";
 /** Fake server mirroring mergeSaved/toggleSaved: idempotent merge, unknown products skipped. */
-function fakeServer(opts: { known?: string[]; lists?: Record<string, string[]>; customer?: string | null } = {}) {
+function fakeServer(
+  opts: { known?: string[]; lists?: Record<string, string[]>; customer?: string | null } = {},
+) {
   const known = new Set(opts.known ?? ["p1", "p2", "p3", "p4"]);
   const lists: Record<string, Set<string>> = {};
   for (const [id, items] of Object.entries(opts.lists ?? {})) lists[id] = new Set(items);
-  const state = { customer: opts.customer === undefined ? "cust-a" : opts.customer, mergeCalls: [] as string[][], behaviour: "ok" as Behaviour };
-  const items = (id: string) => [...(lists[id] ??= new Set())].map((pid) => ({ id: pid, name: pid, active: true }));
+  const state = {
+    customer: opts.customer === undefined ? "cust-a" : opts.customer,
+    mergeCalls: [] as string[][],
+    behaviour: "ok" as Behaviour,
+  };
+  const items = (id: string) =>
+    [...(lists[id] ??= new Set())].map((pid) => ({ id: pid, name: pid, active: true }));
   const server: WishlistServer = {
     async fetchState() {
       if (!state.customer) return { mode: "guest" };
@@ -46,7 +64,8 @@ function fakeServer(opts: { known?: string[]; lists?: Record<string, string[]>; 
     async merge(ids) {
       state.mergeCalls.push([...ids]);
       if (state.behaviour === "reject") throw new Error("network down");
-      if (state.behaviour === "ok-false") return { ok: false, message: "انتقال علاقه‌مندی انجام نشد." };
+      if (state.behaviour === "ok-false")
+        return { ok: false, message: "انتقال علاقه‌مندی انجام نشد." };
       if (state.behaviour === "garbage") return { hello: "world" };
       if (!state.customer || state.behaviour === "no-session") return { mode: "guest", items: [] };
       const list = (lists[state.customer] ??= new Set());
@@ -57,7 +76,11 @@ function fakeServer(opts: { known?: string[]; lists?: Record<string, string[]>; 
   return { server, state, lists };
 }
 
-const guest = (...ids: string[]): Partial<WishlistSnapshot> => ({ ids, scope: "guest", pending: [] });
+const guest = (...ids: string[]): Partial<WishlistSnapshot> => ({
+  ids,
+  scope: "guest",
+  pending: [],
+});
 
 // ---------------------------------------------------------------- migration
 test("successful migration: guest ids reach the server, then the UI takes the server list", async () => {
@@ -104,7 +127,13 @@ test("the intent is persisted before the first request (a refresh cannot lose th
   const port = memoryPort(guest("p1"));
   const { server } = fakeServer();
   let pendingAtRequest: string[] = [];
-  const spy: WishlistServer = { ...server, merge: async (ids) => { pendingAtRequest = port.get().pending; return server.merge(ids); } };
+  const spy: WishlistServer = {
+    ...server,
+    merge: async (ids) => {
+      pendingAtRequest = port.get().pending;
+      return server.merge(ids);
+    },
+  };
   await createWishlistSync(port, spy).migrate();
   assert.deepEqual(pendingAtRequest, ["p1"]);
 });
@@ -129,7 +158,13 @@ test("a second migrate while one runs is ignored (no duplicate request)", async 
   const { server, state } = fakeServer();
   let release!: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
-  const slow: WishlistServer = { ...server, merge: async (ids) => { await gate; return server.merge(ids); } };
+  const slow: WishlistServer = {
+    ...server,
+    merge: async (ids) => {
+      await gate;
+      return server.merge(ids);
+    },
+  };
   const sync = createWishlistSync(port, slow);
   const first = sync.migrate();
   const second = await sync.migrate();
@@ -154,11 +189,22 @@ test("partial migration across batches: a failing second batch keeps only the un
   const port = memoryPort(guest(...ids));
   const { server, state } = fakeServer({ known: ids });
   let calls = 0;
-  const flaky: WishlistServer = { ...server, merge: async (part) => { calls += 1; if (calls === 2) throw new Error("drop"); return server.merge(part); } };
+  const flaky: WishlistServer = {
+    ...server,
+    merge: async (part) => {
+      calls += 1;
+      if (calls === 2) throw new Error("drop");
+      return server.merge(part);
+    },
+  };
   const sync = createWishlistSync(port, flaky);
   assert.equal((await sync.migrate()).status, "failed");
   assert.equal(state.mergeCalls[0].length, MERGE_BATCH);
-  assert.deepEqual(port.get().pending, ids.slice(MERGE_BATCH), "confirmed ids leave pending, unconfirmed stay");
+  assert.deepEqual(
+    port.get().pending,
+    ids.slice(MERGE_BATCH),
+    "confirmed ids leave pending, unconfirmed stay",
+  );
   assert.equal(port.get().ids.length, ids.length, "the guest list itself is still intact");
   assert.equal((await sync.migrate()).status, "done");
   assert.deepEqual(port.get().pending, []);
@@ -204,7 +250,11 @@ test("login as a different customer: customer A's account copy is never merged i
 
 test("a guest list that never reached the server is merged into whoever signs in, A's list is not", async () => {
   const port = memoryPort(guest("g1"));
-  const env = fakeServer({ known: ["g1", "a1", "b1"], lists: { "cust-a": ["a1"], "cust-b": ["b1"] }, customer: "cust-b" });
+  const env = fakeServer({
+    known: ["g1", "a1", "b1"],
+    lists: { "cust-a": ["a1"], "cust-b": ["b1"] },
+    customer: "cust-b",
+  });
   const sync = createWishlistSync(port, env.server);
   await sync.migrate();
   assert.deepEqual([...env.lists["cust-b"]].sort(), ["b1", "g1"]);
@@ -226,7 +276,10 @@ test("session lost while guest data is pending: it becomes the guest list again"
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason: unknown) => void;
-  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
   return { promise, resolve, reject };
 }
 
@@ -265,7 +318,10 @@ test("only the newest of two overlapping reads is applied", async () => {
   const second = deferred<Awaited<ReturnType<WishlistServer["fetchState"]>>>();
   const queue = [first, second];
   const env = fakeServer();
-  const sync = createWishlistSync(port, { ...env.server, fetchState: () => queue.shift()!.promise });
+  const sync = createWishlistSync(port, {
+    ...env.server,
+    fetchState: () => queue.shift()!.promise,
+  });
   const a = sync.load();
   const b = sync.load();
   second.resolve({ mode: "account", items: [{ id: "new" }] });
@@ -279,7 +335,13 @@ test("ordinary initial fetch is applied; a failed initial fetch changes nothing 
   const port = memoryPort({ ids: ["x"], scope: "guest", pending: [] });
   const env = fakeServer({ lists: { "cust-a": ["p1"] } });
   let fail = true;
-  const sync = createWishlistSync(port, { ...env.server, fetchState: async () => { if (fail) throw new Error("offline"); return env.server.fetchState(); } });
+  const sync = createWishlistSync(port, {
+    ...env.server,
+    fetchState: async () => {
+      if (fail) throw new Error("offline");
+      return env.server.fetchState();
+    },
+  });
   assert.equal((await sync.load()).status, "failed");
   assert.deepEqual(port.get(), { ids: ["x"], scope: "guest", pending: [] });
   fail = false;

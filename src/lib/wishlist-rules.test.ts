@@ -15,7 +15,10 @@ const unknown = (...ids: string[]): WishlistLocal => ({ ids, scope: "unknown" })
 
 test("customer A's list is not merged into customer B after logout and a new login", () => {
   // A signs in: the page stores A's server list as an account copy.
-  const afterA = reconcileWishlist(guest(), { mode: "account", items: [{ id: "a1" }, { id: "a2" }] });
+  const afterA = reconcileWishlist(guest(), {
+    mode: "account",
+    items: [{ id: "a1" }, { id: "a2" }],
+  });
   assert.deepEqual(afterA, account("a1", "a2"));
   // Logout clears it, so B's login has nothing of A's to merge.
   const afterLogout = wishlistAfterLogout();
@@ -32,7 +35,10 @@ test("a genuine guest list is merged once and de-duplicated", () => {
 
 test("B signing in sees only B's server list, not A's leftovers", () => {
   const leftover = account("a1", "a2");
-  assert.deepEqual(reconcileWishlist(leftover, { mode: "account", items: [{ id: "b1" }] }), account("b1"));
+  assert.deepEqual(
+    reconcileWishlist(leftover, { mode: "account", items: [{ id: "b1" }] }),
+    account("b1"),
+  );
 });
 
 test("a visitor without a session never sees a leftover account copy", () => {
@@ -55,7 +61,10 @@ test("a failed toggle never changes the list and reports a Persian notice", () =
 });
 
 test("toggle for a signed-in customer takes the server list (no local guess)", () => {
-  const result = applyWishlistToggle(account("a1"), "p2", { mode: "account", items: [{ id: "a1" }, { id: "p2" }] });
+  const result = applyWishlistToggle(account("a1"), "p2", {
+    mode: "account",
+    items: [{ id: "a1" }, { id: "p2" }],
+  });
   assert.deepEqual(result.state, account("a1", "p2"));
   assert.equal(result.notice, null);
 });

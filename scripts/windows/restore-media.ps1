@@ -73,3 +73,4 @@ Set-Acl -LiteralPath $mediaPath -AclObject $mediaAcl
 if ($hasEntries) { Expand-Archive -Path $ArchiveFile -DestinationPath $mediaPath -Force }
 if ($serviceWasRunning) { Start-Service -Name "ShahooStore" }
 Write-Host "Media restore command completed. Validate file references and permissions." -ForegroundColor Green
+Write-Host "Run the post-restore checks in docs/BACKUP_RESTORE_RUNBOOK.md (section 6)."

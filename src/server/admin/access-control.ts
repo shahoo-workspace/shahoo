@@ -12,14 +12,20 @@ export async function applyStaffChange(
   db: Database,
   input: { actorId: string; userId: string; status: string; roleKeys: string[] },
 ): Promise<{ ok: true } | { ok: false; message: string }> {
-  if (input.status !== "active" && input.status !== "disabled") return { ok: false, message: "وضعیت مدیر معتبر نیست." };
+  if (input.status !== "active" && input.status !== "disabled")
+    return { ok: false, message: "وضعیت مدیر معتبر نیست." };
   const roles = [...new Set(input.roleKeys.map((role) => role.trim()).filter(Boolean))];
   if (roles.length === 0) return { ok: false, message: "حداقل یک نقش لازم است." };
-  if (input.userId === input.actorId && input.status !== "active") return { ok: false, message: "نمی‌توانید حساب خود را ببندید." };
+  if (input.userId === input.actorId && input.status !== "active")
+    return { ok: false, message: "نمی‌توانید حساب خود را ببندید." };
   let blocked = "";
   try {
     await db.transaction(async (tx) => {
-      const lockedRole = await tx.select({ id: adminRoles.id }).from(adminRoles).where(eq(adminRoles.key, "super_admin")).for("update");
+      const lockedRole = await tx
+        .select({ id: adminRoles.id })
+        .from(adminRoles)
+        .where(eq(adminRoles.key, "super_admin"))
+        .for("update");
       if (lockedRole.length === 0) {
         blocked = "نقش مدیر ارشد در پایگاه داده پیدا نشد.";
         throw new Error(blocked);
@@ -48,23 +54,36 @@ export async function applyStaffChange(
         .from(adminUserRoles)
         .innerJoin(adminRoles, eq(adminRoles.id, adminUserRoles.roleId))
         .where(eq(adminUserRoles.adminUserId, user.id));
-      const wasSuper = user.status === "active" && current.some((role) => role.key === "super_admin");
-      const willSuper = input.status === "active" && wanted.some((role) => role.key === "super_admin");
+      const wasSuper =
+        user.status === "active" && current.some((role) => role.key === "super_admin");
+      const willSuper =
+        input.status === "active" && wanted.some((role) => role.key === "super_admin");
       if (wasSuper && !willSuper) {
         const supers = await tx
           .select({ id: adminUsers.id })
           .from(adminUsers)
           .innerJoin(adminUserRoles, eq(adminUserRoles.adminUserId, adminUsers.id))
           .innerJoin(adminRoles, eq(adminRoles.id, adminUserRoles.roleId))
-          .where(and(eq(adminRoles.key, "super_admin"), eq(adminUsers.status, "active"), isNull(adminUsers.deletedAt)));
+          .where(
+            and(
+              eq(adminRoles.key, "super_admin"),
+              eq(adminUsers.status, "active"),
+              isNull(adminUsers.deletedAt),
+            ),
+          );
         if (supers.length <= 1) {
           blocked = LAST_SUPER;
           throw new Error(blocked);
         }
       }
-      await tx.update(adminUsers).set({ status: input.status, updatedAt: new Date() }).where(eq(adminUsers.id, user.id));
+      await tx
+        .update(adminUsers)
+        .set({ status: input.status, updatedAt: new Date() })
+        .where(eq(adminUsers.id, user.id));
       await tx.delete(adminUserRoles).where(eq(adminUserRoles.adminUserId, user.id));
-      await tx.insert(adminUserRoles).values(wanted.map((role) => ({ adminUserId: user.id, roleId: role.id })));
+      await tx
+        .insert(adminUserRoles)
+        .values(wanted.map((role) => ({ adminUserId: user.id, roleId: role.id })));
       await writeAudit(tx, {
         actorType: "admin",
         actorId: input.actorId,

@@ -2,11 +2,26 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 // 1. Storage & Environment Policy Tests
-import { localStorageAllowed, openStorage, objectNameForStorageKey, localObjectName } from "../src/server/media/disk.ts";
-import { resolveDatabasePlan, isProductionEnv, migrationGuard, otpEchoAllowed, mockPaymentAllowed } from "../src/server/env/runtime.ts";
+import {
+  localStorageAllowed,
+  openStorage,
+  objectNameForStorageKey,
+  localObjectName,
+} from "../src/server/media/disk.ts";
+import {
+  resolveDatabasePlan,
+  isProductionEnv,
+  migrationGuard,
+  otpEchoAllowed,
+  mockPaymentAllowed,
+} from "../src/server/env/runtime.ts";
 import { formatTomanFromIrr, irrToToman, toPersianNum } from "../src/lib/format.ts";
-import { IRAN_PROVINCES, getCitiesForProvince, isValidCityForProvince } from "../src/lib/iran-cities.ts";
-import { buildInvoiceSheetXml, sanitizeSpreadsheetText } from "../src/lib/invoice-export.ts";
+import {
+  IRAN_PROVINCES,
+  getCitiesForProvince,
+  isValidCityForProvince,
+} from "../src/lib/iran-cities.ts";
+import { buildInvoiceSheetXml } from "../src/lib/invoice-export.ts";
 import { resolveCarrierTracking } from "../src/lib/carrier-tracking.ts";
 import { DEFAULT_PRODUCT_FAQS, DEFAULT_TRUST_MARKS } from "../src/lib/cms-defaults.ts";
 import { isLineSellable, combinedCartQuantity } from "../src/lib/commerce-integrity.ts";
@@ -20,8 +35,22 @@ test("Storage Provider accepts canonical 'local', alias 'disk', and enforces pro
   assert.equal(localStorageAllowed({ NODE_ENV: "production", STORAGE_PROVIDER: "local" }), false);
   assert.equal(localStorageAllowed({ NODE_ENV: "production", STORAGE_PROVIDER: "disk" }), false);
   // Production with ALLOW_LOCAL_STORAGE=true succeeds
-  assert.equal(localStorageAllowed({ NODE_ENV: "production", STORAGE_PROVIDER: "local", ALLOW_LOCAL_STORAGE: "true" }), true);
-  assert.equal(localStorageAllowed({ NODE_ENV: "production", STORAGE_PROVIDER: "disk", ALLOW_LOCAL_STORAGE: "1" }), true);
+  assert.equal(
+    localStorageAllowed({
+      NODE_ENV: "production",
+      STORAGE_PROVIDER: "local",
+      ALLOW_LOCAL_STORAGE: "true",
+    }),
+    true,
+  );
+  assert.equal(
+    localStorageAllowed({
+      NODE_ENV: "production",
+      STORAGE_PROVIDER: "disk",
+      ALLOW_LOCAL_STORAGE: "1",
+    }),
+    true,
+  );
   // Disallowed provider
   assert.equal(localStorageAllowed({ NODE_ENV: "development", STORAGE_PROVIDER: "azure" }), false);
 });
@@ -53,7 +82,10 @@ test("S3 storage configuration accepts STORAGE_S3_* and fallback S3_* keys", () 
 });
 
 test("Storage key parsing and object naming security constraints", () => {
-  assert.equal(objectNameForStorageKey("local:valid-media-file-01.webp"), "valid-media-file-01.webp");
+  assert.equal(
+    objectNameForStorageKey("local:valid-media-file-01.webp"),
+    "valid-media-file-01.webp",
+  );
   assert.equal(objectNameForStorageKey("s3:valid-media-file-02.png"), "valid-media-file-02.png");
   // Path traversal or unsafe chars rejected
   assert.equal(objectNameForStorageKey("local:../secret.txt"), null);
@@ -71,21 +103,38 @@ test("Runtime environment security guards fail closed in production", () => {
   assert.equal(prodNoDb.ok, false);
 
   // Production with DATABASE_URL selects postgres
-  const prodWithDb = resolveDatabasePlan({ NODE_ENV: "production", DATABASE_URL: "postgres://user:pass@localhost:5432/db" });
+  const prodWithDb = resolveDatabasePlan({
+    NODE_ENV: "production",
+    DATABASE_URL: "postgres://user:pass@localhost:5432/db",
+  });
   assert.equal(prodWithDb.ok, true);
   if (prodWithDb.ok) {
     assert.equal(prodWithDb.source, "postgres");
   }
 
   // Production migration requires explicit SHAHOO_ALLOW_PRODUCTION_MIGRATE=1
-  const guardDenied = migrationGuard({ NODE_ENV: "production", DATABASE_URL: "postgres://localhost/db" });
+  const guardDenied = migrationGuard({
+    NODE_ENV: "production",
+    DATABASE_URL: "postgres://localhost/db",
+  });
   assert.equal(guardDenied.ok, false);
-  const guardAllowed = migrationGuard({ NODE_ENV: "production", DATABASE_URL: "postgres://localhost/db", SHAHOO_ALLOW_PRODUCTION_MIGRATE: "1" });
+  const guardAllowed = migrationGuard({
+    NODE_ENV: "production",
+    DATABASE_URL: "postgres://localhost/db",
+    SHAHOO_ALLOW_PRODUCTION_MIGRATE: "1",
+  });
   assert.equal(guardAllowed.ok, true);
 
   // Production forbids OTP echo or mock payments
   assert.equal(otpEchoAllowed({ NODE_ENV: "production", ECHO_OTP: "1" }), false);
-  assert.equal(mockPaymentAllowed({ NODE_ENV: "production", ALLOW_MOCK_PAYMENT: "1", PAYMENT_PROVIDER: "mock" }), false);
+  assert.equal(
+    mockPaymentAllowed({
+      NODE_ENV: "production",
+      ALLOW_MOCK_PAYMENT: "1",
+      PAYMENT_PROVIDER: "mock",
+    }),
+    false,
+  );
 });
 
 test("Currency and Persian numeral conversions are precise and lossless", () => {
@@ -119,10 +168,10 @@ test("Spreadsheet exporter builds valid XML and escapes formula injection vulner
     publicCode: "SH-9999",
     createdAtLabel: "۱۴۰۳/۰۹/۰۳",
     fullName: "=CMD|' /C calc'!A0", // Malicious formula attempt
-    mobile: "+989123456789",         // Leading plus must be safe text
+    mobile: "+989123456789", // Leading plus must be safe text
     province: "کردستان",
     city: "سنندج",
-    addressLine: "@FormulaTest",     // Leading @ must be safe text
+    addressLine: "@FormulaTest", // Leading @ must be safe text
     postalCode: "6613512345",
     carrier: "پست پیشتاز",
     statusLabel: "تکمیل شده",
@@ -136,7 +185,7 @@ test("Spreadsheet exporter builds valid XML and escapes formula injection vulner
         id: "l1",
         name: "روغن زیتون فرابکر طارم",
         label: "۵۰۰ میلی‌لیتر",
-        sku: "-SKU-TEST",           // Leading hyphen
+        sku: "-SKU-TEST", // Leading hyphen
         quantity: 2,
         unitPriceIrr: 1_100_000,
         lineTotalIrr: 2_200_000,

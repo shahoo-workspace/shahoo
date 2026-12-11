@@ -13,7 +13,8 @@ export async function resolve(specifier, context, nextResolve) {
     const parent = context.parentURL ? fileURLToPath(context.parentURL) : root;
     const base = join(dirname(parent), specifier);
     if (existsSync(`${base}.ts`)) return nextResolve(pathToFileURL(`${base}.ts`).href, context);
-    if (existsSync(join(base, "index.ts"))) return nextResolve(pathToFileURL(join(base, "index.ts")).href, context);
+    if (existsSync(join(base, "index.ts")))
+      return nextResolve(pathToFileURL(join(base, "index.ts")).href, context);
   }
   return nextResolve(specifier, context);
 }

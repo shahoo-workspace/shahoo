@@ -6,7 +6,10 @@ import { noindex } from "@/lib/seo";
 export const Route = createFileRoute("/order/$orderId")({
   loader: ({ params }) => getOrderFn({ data: { publicCode: params.orderId } }),
   head: ({ loaderData }) => ({
-    meta: [{ title: loaderData ? `سفارش ${loaderData.publicCode} | شاهو` : "پیگیری سفارش | شاهو" }, noindex],
+    meta: [
+      { title: loaderData ? `سفارش ${loaderData.publicCode} | شاهو` : "پیگیری سفارش | شاهو" },
+      noindex,
+    ],
   }),
   component: OrderPage,
 });

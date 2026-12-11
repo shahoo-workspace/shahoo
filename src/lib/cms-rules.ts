@@ -17,7 +17,12 @@ export const SECTION_TYPES = [
 
 export type SectionType = (typeof SECTION_TYPES)[number];
 
-export const PRODUCT_SECTION_TYPES = ["best_sellers", "new_arrivals", "special_offers", "featured_products"] as const;
+export const PRODUCT_SECTION_TYPES = [
+  "best_sellers",
+  "new_arrivals",
+  "special_offers",
+  "featured_products",
+] as const;
 
 export const SECTION_LABELS: Record<SectionType, string> = {
   hero: "اسلایدر نخست",
@@ -85,7 +90,11 @@ export function isProductSection(value: string): boolean {
 }
 
 /** Retain legacy records, but never publish the removed section or its visible title. */
-export function isPublicHomeSection(section: { id?: string; sectionType: string; title: string }): boolean {
+export function isPublicHomeSection(section: {
+  id?: string;
+  sectionType: string;
+  title: string;
+}): boolean {
   if (section.id === "sec-featured") return false;
   return section.sectionType === "hero" || section.title.trim() !== "برگزیده‌ها";
 }
@@ -107,7 +116,8 @@ export function normalizeSectionConfig(
   }
   if (sectionType === "brand_benefits") {
     const items = input.items ?? [];
-    if (items.length < 1 || items.length > 6) return { ok: false, message: "تعهدها باید بین ۱ تا ۶ مورد باشند." };
+    if (items.length < 1 || items.length > 6)
+      return { ok: false, message: "تعهدها باید بین ۱ تا ۶ مورد باشند." };
     const clean = [];
     for (const item of items) {
       const title = cleanInline(item.title, 2, 60);
@@ -131,7 +141,8 @@ export function permutationOrder(currentIds: string[], requested: string[]): str
 
 export function parsePublicHref(input: string): string | null {
   const text = input.trim();
-  if (!text || text.length > 300 || /[\s<>]/.test(text) || hasUnsafeControl(text, false)) return null;
+  if (!text || text.length > 300 || /[\s<>]/.test(text) || hasUnsafeControl(text, false))
+    return null;
   if (text.startsWith("/")) {
     if (text.startsWith("//") || text.includes("\\") || text.includes("..")) return null;
     return text;
@@ -180,7 +191,8 @@ export function isRenderableMediaUrl(url: string): boolean {
 export function safeBannerImage(url: string | null | undefined): string {
   const value = (url ?? "").trim();
   if (!value || value.includes("..") || value.includes("\\")) return "";
-  if (isOfficialBrandAsset(value) || isLocalMediaUrl(value) || parseExternalMediaUrl(value)) return value;
+  if (isOfficialBrandAsset(value) || isLocalMediaUrl(value) || parseExternalMediaUrl(value))
+    return value;
   return "";
 }
 

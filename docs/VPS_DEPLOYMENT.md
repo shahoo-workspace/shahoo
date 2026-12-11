@@ -3,6 +3,8 @@
 
 این راهنما مراحل گام‌به‌گام راه‌اندازی و اجرای فروشگاه **شاهو (SHAHOO)** را روی یک سرور لینوکس ابری یا اختصاصی (Ubuntu 22.04 LTS / 24.04 LTS) به صورت کاملاً مستقل از Vercel و Neon آموزش می‌دهد.
 
+> مسیر پشتیبانی‌شدهٔ مالک، سرور ویندوز با NSSM و Caddy است ([WINDOWS_SERVER_DEPLOYMENT.md](WINDOWS_SERVER_DEPLOYMENT.md))؛ این راهنما مسیر جایگزین Docker/لینوکس است. مرجع کامل متغیرها در [SELF_HOSTING_ARCHITECTURE.md](SELF_HOSTING_ARCHITECTURE.md#7-environment-variable-reference) و روال بکاپ/بازیابی در [BACKUP_RESTORE_RUNBOOK.md](BACKUP_RESTORE_RUNBOOK.md) است.
+
 ---
 
 ## ۱. مشخصات و پیش‌نیازهای سرور (VPS Sizing)
@@ -93,6 +95,8 @@ openssl rand -hex 32 # مقدار دوم: APP_DB_PASSWORD
 
 فایل `.env` را با `nano .env` ویرایش کرده و مقدار اول را در `POSTGRES_PASSWORD` و مقدار دوم را در `APP_DB_PASSWORD` قرار دهید. `POSTGRES_USER` باید نقش bootstrap مدیر و `APP_DB_USER` نقش غیرممتاز برنامه باشد. `APP_DOMAIN` را برابر hostname دامنه و `APP_URL` را برابر origin عمومی HTTPS همان دامنه قرار دهید؛ هر دو باید یک سایت را نشان دهند. `SHAHOO_TRUST_PROXY=1` را نیز فقط پشت پروکسی معتبر تنظیم کنید.
 
+کلیدهای اختیاری جدید (۲۰۲۶-۱۲-۰۵): `SHAHOO_MAX_OPEN_ORDERS` (سقف سفارش‌های پرداخت‌نشدهٔ دارای رزرو برای هر خریدار، ۱ تا ۲۰، خالی = ۳)، کلیدهای درگاه (`PAYMENT_PROVIDER` با مقادیر `payping`/`zarinpal`/`zibal`/`sandbox`، `PAYMENT_LIVE`، `ZARINPAL_*`، `ZIBAL_MERCHANT`، `PAYMENT_SANDBOX_*`) و پیامک (`SMS_*`، `MELIPAYAMAK_*`، `SMS_TEMPLATE_ORDER_*`، `SMS_ORDER_NOTIFICATIONS`). `docker-compose.yml` فقط کلیدهایی را که صریحاً در خود فایل آمده‌اند منتقل می‌کند: کلیدهای درگاه و پیامک به app و worker، و کلیدهای PayPing و `SHAHOO_MAX_OPEN_ORDERS` فقط به app. کلیدهایی مانند `SHAHOO_GUEST_CHECKOUT_MODE`، `SHAHOO_GUEST_HOLD_MINUTES`، `SHAHOO_SMS_*`، `PAYPING_CANCEL_ENABLED`، `PAYPING_REVERSAL_ENABLED` و `SHAHOO_OPS_ALERT_WEBHOOK_*` منتقل نمی‌شوند و در صورت نیاز باید با بازبینی به compose اضافه شوند. تا تأیید مالک و آزمون sandbox خالی/خاموش بمانند؛ معنی و ترتیب فعال‌سازی فقط در [PAYMENT_AND_SMS_INTEGRATION.md](PAYMENT_AND_SMS_INTEGRATION.md) آمده است.
+
 ---
 
 ## ۵. اجرای اولیه دیتابیس و اعمال مایگریشن‌ها
@@ -108,18 +112,21 @@ docker compose ps
 # ستون Status باید healthy باشد
 ```
 
-در اولین راه‌اندازی روی Volume خالی، `scripts/init-db.sql` نقش غیرممتاز `APP_DB_USER` را می‌سازد و مالکیت دیتابیس/اسکیما را به آن می‌دهد. اگر Volume موجود است، این اسکریپت دوباره اجرا نمی‌شود؛ Volume را حذف نکنید و برای انتقال نقش‌ها/مالکیت یک برنامه جداگانه و بررسی DBA لازم است.
+در اولین راه‌اندازی روی Volume خالی، `scripts/init-db.sql` نقش غیرممتاز `APP_DB_USER` (فقط DML؛ روی `audit_logs` فقط SELECT و INSERT) و مالک NOLOGIN جداگانه `MIGRATION_DB_USER` (پیش‌فرض `shahoo_migrator`) را می‌سازد و مالکیت دیتابیس/اسکیما را به مالک NOLOGIN می‌دهد، نه به نقش برنامه ([معماری نقش‌ها](SELF_HOSTING_ARCHITECTURE.md#5-database-role-separation)). اگر Volume موجود است، این اسکریپت دوباره اجرا نمی‌شود؛ Volume را حذف نکنید و برای انتقال نقش‌ها/مالکیت یک برنامه جداگانه و بررسی DBA لازم است.
 
-اجرای مایگریشن‌های اسکیما (این فرمان فقط با مجوز صریح یک‌باره Production اجرا می‌شود):
+اجرای مایگریشن‌های اسکیما (این فرمان فقط با مجوز صریح یک‌باره Production اجرا می‌شود). سرویس `migrate` فقط در profile نگهداری است، با مدیر bootstrap وصل می‌شود و با `MIGRATION_DB_ROLE` به مالک NOLOGIN سوییچ می‌کند؛ نقش برنامه اجازهٔ DDL ندارد، پس مایگریشن را هرگز از کانتینر app اجرا نکنید:
 ```bash
-docker compose run --rm -e SHAHOO_ALLOW_PRODUCTION_MIGRATE=1 app node scripts/migrate.mjs
+docker compose build app
+SHAHOO_ALLOW_PRODUCTION_MIGRATE=1 docker compose --profile maintenance run --rm -T migrate
 ```
+
+مایگریشن‌ها اکنون تا `0025` هستند: `0023` جدول `sms_outbox`، `0024` ایندکس‌ها و CHECKهای یکپارچگی سفارش/موجودی، `0025` غیرقابل‌ویرایش‌کردن `audit_logs` با trigger. `0024` پیش از افزودن CHECKها داده‌های قدیمی را بررسی می‌کند و اگر وضعیت ناشناخته یا `reserved > on_hand` بیابد با پیام `0024 preflight blocked` متوقف می‌شود و چیزی را تغییر نمی‌دهد؛ در این حالت نویسندگان را متوقف نگه دارید و اصلاح داده را به بررسی مالک بسپارید. قبل از هر ارتقا بکاپ معتبر بگیرید.
 
 ---
 
 ## ۶. بیلد و راه‌اندازی کل پشته (Full Stack Launch)
 
-برای بالا آوردن اپلیکیشن، دیتابیس، ورکر و سرور پروکسی Caddy:
+فقط پس از اعمال موفق مایگریشن‌های بخش ۵، برای بالا آوردن اپلیکیشن، دیتابیس، ورکر و سرور پروکسی Caddy:
 
 ```bash
 docker compose up -d --build
@@ -159,6 +166,8 @@ scripts/linux/restore-db.sh /opt/shahoo/backups/database/FILE.dump
 scripts/linux/restore-media.sh /opt/shahoo/backups/media/FILE.tar.gz
 ```
 
+پس از هر بازیابی، [بررسی‌های پس از بازیابی](BACKUP_RESTORE_RUNBOOK.md#6-post-restore-checks) را پیش از بازکردن ترافیک اجرا کنید.
+
 **محدودیت مهم:** این اسکریپت‌ها بکاپ منطقی PostgreSQL و آرشیو فایل‌های رسانه را آماده می‌کنند. WAL archiving/PITR، رمزنگاری فایل بکاپ، انتقال Off-site و Restore Drill واقعی هنوز پیکربندی و تأیید نشده‌اند.
 
 ## ۸. بررسی دامنه و گواهی SSL
@@ -186,8 +195,8 @@ scripts/linux/restore-media.sh /opt/shahoo/backups/media/FILE.tar.gz
   ```bash
   docker compose restart app
   ```
-* **به‌روزرسانی کد و ری‌بیلد بدون قطعی طولانی:**
+* **به‌روزرسانی کد و ری‌بیلد بدون قطعی طولانی:** اگر نسخه جدید مایگریشن تازه دارد (مثلاً `0023`–`0026`)، ابتدا بکاپ بگیرید، app و worker را متوقف کنید، مایگریشن را با سرویس `migrate` (بخش ۵) اعمال کنید و سپس هر دو را بالا بیاورید؛ worker نیز کد جدید (تطبیق درگاه و ارسال پیامک سفارش) را اجرا می‌کند.
   ```bash
   docker compose build app
-  docker compose up -d --no-deps app
+  docker compose up -d --no-deps app worker
   ```

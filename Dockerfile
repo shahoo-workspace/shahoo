@@ -8,11 +8,13 @@ RUN apk add --no-cache libc6-compat python3 make g++
 COPY package.json package-lock.json ./
 RUN npm ci
 
-COPY app.config.ts vite.config.ts tsconfig.json eslint.config.mjs ./
+COPY vite.config.ts tsconfig.json eslint.config.mjs ./
 COPY public/ ./public/
 COPY scripts/ ./scripts/
 COPY migrations/ ./migrations/
 COPY src/ ./src/
+# Nitro auto-registers server/middleware (security headers); without it the image sends no CSP/HSTS.
+COPY server/ ./server/
 
 ENV NODE_ENV=production
 ENV CI=true

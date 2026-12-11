@@ -12,6 +12,7 @@ const couponSchema = z.object({
   amountToman: z.number().int().nullable(),
   minSubtotalToman: z.number().int(),
   usageLimit: z.number().int().nullable(),
+  perCustomerLimit: z.number().int().nullable().default(null),
   startsOn: z.string().max(10).default(""),
   endsOn: z.string().max(10).default(""),
   isActive: z.boolean(),
@@ -30,7 +31,9 @@ const shippingSchema = z.object({
   isActive: z.boolean(),
 });
 
-export const getOfferDesk = createServerFn({ method: "GET" }).handler(async (): Promise<OfferDesk> => loadOfferDesk());
+export const getOfferDesk = createServerFn({ method: "GET" }).handler(
+  async (): Promise<OfferDesk> => loadOfferDesk(),
+);
 
 export const saveCouponFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => couponSchema.parse(input))

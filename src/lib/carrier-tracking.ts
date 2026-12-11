@@ -30,7 +30,12 @@ export function resolveCarrierTracking(carrier: string, trackingCode: string): C
       carrierLabel: "کالارسان چاپار",
     };
   }
-  if (norm.includes("پست") || norm.includes("پیشتاز") || norm.includes("سفارشی") || !carrier.trim()) {
+  if (
+    norm.includes("پست") ||
+    norm.includes("پیشتاز") ||
+    norm.includes("سفارشی") ||
+    !carrier.trim()
+  ) {
     return {
       url: "https://tracking.post.ir/",
       buttonLabel: "رهگیری در سامانه شرکت ملی پست ↗",

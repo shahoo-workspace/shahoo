@@ -40,7 +40,12 @@ function civilDate(day: string): { year: number; month: number; date: number } |
   const date = Number(match[3]);
   if (month < 1 || month > 12 || date < 1 || date > 31) return null;
   const probe = new Date(Date.UTC(year, month - 1, date));
-  if (probe.getUTCFullYear() !== year || probe.getUTCMonth() !== month - 1 || probe.getUTCDate() !== date) return null;
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() !== month - 1 ||
+    probe.getUTCDate() !== date
+  )
+    return null;
   return { year, month, date };
 }
 

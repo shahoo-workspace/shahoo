@@ -1,7 +1,8 @@
 const PRIVATE = ["/admin", "/account", "/cart", "/checkout", "/order", "/search", "/wishlist"];
 
 export function isIndexablePath(path: string): boolean {
-  if (!path.startsWith("/") || path.startsWith("//") || path.includes("..") || path.includes("\\")) return false;
+  if (!path.startsWith("/") || path.startsWith("//") || path.includes("..") || path.includes("\\"))
+    return false;
   const bare = path.split("?")[0] ?? path;
   return !PRIVATE.some((prefix) => bare === prefix || bare.startsWith(`${prefix}/`));
 }
@@ -16,6 +17,38 @@ export function absoluteUrl(origin: string, path: string): string | null {
   const base = publicOrigin(origin);
   if (!base || !isIndexablePath(path)) return null;
   return `${base}${path}`;
+}
+
+export const DEFAULT_OG_IMAGE = "/og.jpg";
+
+/**
+ * Open Graph / Twitter tags for one page (T20). URLs are absolute or left out:
+ * crawlers ignore a relative og:image. A page image that is not a same-site
+ * path falls back to the default share image.
+ */
+export function socialMeta(input: {
+  origin: string;
+  path?: string;
+  title: string;
+  description: string;
+  image?: string | null;
+  type?: "website" | "product" | "article";
+}): Array<{ property: string; content: string } | { name: string; content: string }> {
+  const image =
+    (input.image && absoluteUrl(input.origin, input.image)) ||
+    absoluteUrl(input.origin, DEFAULT_OG_IMAGE);
+  const url = input.path ? absoluteUrl(input.origin, input.path) : null;
+  const meta: Array<{ property: string; content: string } | { name: string; content: string }> = [
+    { property: "og:title", content: input.title },
+    { property: "og:description", content: input.description },
+    { property: "og:type", content: input.type ?? "website" },
+    { property: "og:locale", content: "fa_IR" },
+    { name: "twitter:card", content: "summary_large_image" },
+  ];
+  if (url) meta.push({ property: "og:url", content: url });
+  if (image)
+    meta.push({ property: "og:image", content: image }, { name: "twitter:image", content: image });
+  return meta;
 }
 
 export function escapeXml(value: string): string {
@@ -63,7 +96,10 @@ export function jsonLd(data: unknown): string {
   return JSON.stringify(data).replace(/</g, "\\u003c");
 }
 
-export function canonicalLink(origin: string, path: string): Array<{ rel: "canonical"; href: string }> {
+export function canonicalLink(
+  origin: string,
+  path: string,
+): Array<{ rel: "canonical"; href: string }> {
   const href = absoluteUrl(origin, path);
   return href ? [{ rel: "canonical", href }] : [];
 }
@@ -133,7 +169,12 @@ export function productLd(input: {
   };
 }
 
-export function articleLd(input: { origin: string; slug: string; title: string; description: string }) {
+export function articleLd(input: {
+  origin: string;
+  slug: string;
+  title: string;
+  description: string;
+}) {
   const url = absoluteUrl(input.origin, `/magazine/${input.slug}`);
   return {
     "@context": "https://schema.org",
@@ -145,7 +186,12 @@ export function articleLd(input: { origin: string; slug: string; title: string; 
   };
 }
 
-export function webPageLd(input: { origin: string; path: string; title: string; description: string }) {
+export function webPageLd(input: {
+  origin: string;
+  path: string;
+  title: string;
+  description: string;
+}) {
   const url = absoluteUrl(input.origin, input.path);
   return {
     "@context": "https://schema.org",

@@ -20,15 +20,27 @@ test("Torob route uses the tested service boundary and preserves successful JSON
 test("Torob failures preserve 503/no-store with a local reference and no rejected payload", async (t) => {
   const log = t.mock.method(console, "error", () => {});
   const marker = "synthetic-private-diagnostic";
-  for (const rejected of [new Error(marker, { cause: new Error(marker) }), marker, { query: marker, values: [marker] }, null]) {
-    const response = await createTorobFeedHandler(async () => { throw rejected; })();
+  for (const rejected of [
+    new Error(marker, { cause: new Error(marker) }),
+    marker,
+    { query: marker, values: [marker] },
+    null,
+  ]) {
+    const response = await createTorobFeedHandler(async () => {
+      throw rejected;
+    })();
     assert.equal(response.status, 503);
     assert.equal(response.headers.get("cache-control"), "no-store");
     assert.equal(response.headers.get("content-type"), "application/json; charset=utf-8");
     const body = await response.json();
     assert.equal(body.error, "feed_unavailable");
-    assert.match(body.correlationId, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
-    assert.deepEqual(log.mock.calls.at(-1)?.arguments, [`[torob-feed:${body.correlationId}] feed generation failed`]);
+    assert.match(
+      body.correlationId,
+      /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/,
+    );
+    assert.deepEqual(log.mock.calls.at(-1)?.arguments, [
+      `[torob-feed:${body.correlationId}] feed generation failed`,
+    ]);
     assert.ok(!JSON.stringify(body).includes(marker));
   }
   assert.equal(log.mock.callCount(), 4);

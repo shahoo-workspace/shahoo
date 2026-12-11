@@ -24,14 +24,21 @@ function u16(bytes: Uint8Array, offset: number): number {
 }
 
 function u32be(bytes: Uint8Array, offset: number): number {
-  return bytes[offset] * 0x1000000 + (bytes[offset + 1] << 16) + (bytes[offset + 2] << 8) + bytes[offset + 3];
+  return (
+    bytes[offset] * 0x1000000 +
+    (bytes[offset + 1] << 16) +
+    (bytes[offset + 2] << 8) +
+    bytes[offset + 3]
+  );
 }
 
 function edgeOk(width: number, height: number): boolean {
   return width >= 1 && height >= 1 && width <= MAX_EDGE && height <= MAX_EDGE;
 }
 
-function rebuildJpeg(bytes: Uint8Array): { width: number; height: number; bytes: Uint8Array } | null {
+function rebuildJpeg(
+  bytes: Uint8Array,
+): { width: number; height: number; bytes: Uint8Array } | null {
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
   const out: number[] = [0xff, 0xd8];
   let i = 2;
@@ -57,7 +64,8 @@ function rebuildJpeg(bytes: Uint8Array): { width: number; height: number; bytes:
     if (i + 1 >= bytes.length) return null;
     const len = u16(bytes, i);
     if (len < 2 || i + len > bytes.length) return null;
-    const sof = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
+    const sof =
+      marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
     if (sof) {
       if (len < 8 || bytes[i + 2] !== 8) return null;
       height = u16(bytes, i + 3);
@@ -118,7 +126,10 @@ function sanitizeJpeg(bytes: Uint8Array): CleanImage | null {
     });
     if (decoded.width !== parsed.width || decoded.height !== parsed.height) return null;
     if (decoded.data.length < decoded.width * decoded.height * 4) return null;
-    const encoded = encodeJpeg({ data: decoded.data, width: decoded.width, height: decoded.height }, 90);
+    const encoded = encodeJpeg(
+      { data: decoded.data, width: decoded.width, height: decoded.height },
+      90,
+    );
     if (encoded.data.length < 12 || encoded.data.length > MAX_IMAGE_BYTES) return null;
     const again = rebuildJpeg(encoded.data);
     if (!again || again.width !== decoded.width || again.height !== decoded.height) return null;
@@ -190,7 +201,7 @@ function sanitizePng(bytes: Uint8Array): CleanImage | null {
     const type = Buffer.from(bytes.subarray(offset + 4, offset + 8));
     const data = Buffer.from(bytes.subarray(offset + 8, offset + 8 + len));
     const actual = u32be(bytes, offset + 8 + len);
-    if ((crc32(Buffer.concat([type, data])) >>> 0) !== actual) return null;
+    if (crc32(Buffer.concat([type, data])) >>> 0 !== actual) return null;
     const name = type.toString("ascii");
     if (!sawHeader && name !== "IHDR") return null;
     if (name === "IHDR") {
@@ -199,9 +210,12 @@ function sanitizePng(bytes: Uint8Array): CleanImage | null {
       const height = data.readUInt32BE(4);
       const depth = data[8];
       const color = data[9];
-      const channels = ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 } as Record<number, number | undefined>)[color];
+      const channels = ({ 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 } as Record<number, number | undefined>)[
+        color
+      ];
       if (!channels || data[10] !== 0 || data[11] !== 0 || data[12] > 1) return null;
-      if (![1, 2, 4, 8, 16].includes(depth) || !edgeOk(width, height) || data[12] !== 0) return null;
+      if (![1, 2, 4, 8, 16].includes(depth) || !edgeOk(width, height) || data[12] !== 0)
+        return null;
       const row = 1 + Math.ceil((width * channels * depth) / 8);
       if (row * height > MAX_RAW) return null;
       sawHeader = true;
@@ -233,7 +247,12 @@ function sanitizePng(bytes: Uint8Array): CleanImage | null {
   }
   const plain = unfilterPng(raw, imageHeight, headerRow, headerBpp);
   if (!plain) return null;
-  const body = Buffer.concat([Buffer.from(sig), ...kept, pngChunk("IDAT", deflateSync(plain)), pngChunk("IEND", Buffer.alloc(0))]);
+  const body = Buffer.concat([
+    Buffer.from(sig),
+    ...kept,
+    pngChunk("IDAT", deflateSync(plain)),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
   return { mime: "image/png", ext: "png", bytes: new Uint8Array(body) };
 }
 
@@ -281,7 +300,8 @@ function gifLzwOk(minCodeSize: number, data: Uint8Array, expectedPixels: number)
     if (!sawInitialClear) return false;
     if (code === end) return decodedPixels === expectedPixels;
     let entry = code < next ? dict[code] : undefined;
-    if (!entry && code === next && previous) entry = { first: previous.first, length: previous.length + 1 };
+    if (!entry && code === next && previous)
+      entry = { first: previous.first, length: previous.length + 1 };
     if (!entry) return false;
     decodedPixels += entry.length;
     if (decodedPixels > expectedPixels) return false;
@@ -341,7 +361,8 @@ function sanitizeGif(bytes: Uint8Array): CleanImage | null {
       const frameHeight = bytes[i + 6]! | (bytes[i + 7]! << 8);
       const local = bytes[i + 8]!;
       i += 9;
-      if (!frameWidth || !frameHeight || left + frameWidth > width || top + frameHeight > height) return null;
+      if (!frameWidth || !frameHeight || left + frameWidth > width || top + frameHeight > height)
+        return null;
       const pixels = frameWidth * frameHeight;
       totalPixels += pixels;
       frameCount += 1;

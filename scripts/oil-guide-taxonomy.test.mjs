@@ -37,8 +37,14 @@ test("v3.2 importer adds a normalized, isolated Oil Guide taxonomy", () => {
   assert.match(ddl, /review_note TEXT NOT NULL DEFAULT ''/);
   assert.match(ddl, /name_fa IS NOT NULL AND btrim\(name_fa\) <> ''/);
 
-  const candidateView = ddl.split("CREATE VIEW oil_encyclopedia.public_guide_recommendation_candidates AS")[1]?.split("GRANT SELECT ON")[0] ?? "";
-  assert.doesNotMatch(candidateView, /oil_product_links|product_variants|inventory|oil_encyclopedia\.products/i);
+  const candidateView =
+    ddl
+      .split("CREATE VIEW oil_encyclopedia.public_guide_recommendation_candidates AS")[1]
+      ?.split("GRANT SELECT ON")[0] ?? "";
+  assert.doesNotMatch(
+    candidateView,
+    /oil_product_links|product_variants|inventory|oil_encyclopedia\.products/i,
+  );
   assert.doesNotMatch(candidateView, /public_oil_profiles|oil_encyclopedia\.oil_profiles/i);
   assert.match(candidateView, /FROM oil_encyclopedia\.oil_guide_mappings m/);
   assert.match(candidateView, /JOIN oil_encyclopedia\.public_problem_oils approved_map/);
@@ -47,16 +53,20 @@ test("v3.2 importer adds a normalized, isolated Oil Guide taxonomy", () => {
   assert.match(candidateView, /customer_display_approved/);
   assert.match(candidateView, /recommendation_eligible/);
 
-
   assert.match(ddl, /TO shahoo_oil_encyclopedia_reader/);
   assert.match(ddl, /review_status TEXT NOT NULL DEFAULT 'needs_human_review'/);
   assert.match(ddl, /display_status TEXT NOT NULL DEFAULT 'hidden'/);
   assert.match(ddl, /display_status <> 'published' OR \(review_status = 'approved'/);
-  assert.doesNotMatch(ddl, /GRANT SELECT ON ALL TABLES IN SCHEMA oil_encyclopedia TO shahoo_oil_encyclopedia_reader/i);
+  assert.doesNotMatch(
+    ddl,
+    /GRANT SELECT ON ALL TABLES IN SCHEMA oil_encyclopedia TO shahoo_oil_encyclopedia_reader/i,
+  );
 });
 
 test("Oil Guide public mapping view requires both human mapping approval and approved encyclopedia views", () => {
-  const ddl = buildImportDdl("CREATE TABLE oils (oil_id TEXT PRIMARY KEY); CREATE VIEW public_oil_profiles AS SELECT oil_id FROM oils;");
+  const ddl = buildImportDdl(
+    "CREATE TABLE oils (oil_id TEXT PRIMARY KEY); CREATE VIEW public_oil_profiles AS SELECT oil_id FROM oils;",
+  );
   assert.match(ddl, /m\.review_status = 'approved'/);
   assert.match(ddl, /m\.display_status = 'published'/);
   assert.match(ddl, /JOIN oil_encyclopedia\.public_problem_oils approved_map/);
@@ -67,7 +77,9 @@ test("Oil Guide public mapping view requires both human mapping approval and app
 
 test("candidate relationships require active concerns and published snapshots carry provenance", () => {
   const ddl = buildImportDdl("CREATE TABLE oils (oil_id TEXT PRIMARY KEY);");
-  const candidates = ddl.split("CREATE VIEW oil_encyclopedia.public_guide_recommendation_candidates AS")[1];
+  const candidates = ddl.split(
+    "CREATE VIEW oil_encyclopedia.public_guide_recommendation_candidates AS",
+  )[1];
   assert.match(candidates, /JOIN oil_encyclopedia\.guide_concerns n[\s\S]*?n\.is_active IS TRUE/);
   assert.match(ddl, /NULLIF\(btrim\(source_version\), ''\) IS NOT NULL/);
   assert.match(ddl, /NULLIF\(btrim\(source_record_ref\), ''\) IS NOT NULL/);
@@ -104,18 +116,23 @@ test("imported recommendation views enforce provenance and withdraw deactivated 
       supporting_record_id, review_status, display_status, reviewed_by, reviewed_at)
       VALUES ('m','test-25','cat','n','problem_oil_map','m','approved','published','tester',now());
   `);
-  const eligible = async () => (await db.query(`
+  const eligible = async () =>
+    (
+      await db.query(`
     SELECT count(*)::int AS total, count(*) FILTER (WHERE recommendation_eligible)::int AS eligible
     FROM public_guide_recommendation_candidates
-  `)).rows[0];
-  assert.deepEqual(await eligible(), {total: 41, eligible: 0});
+  `)
+    ).rows[0];
+  assert.deepEqual(await eligible(), { total: 41, eligible: 0 });
   const publish = `UPDATE guide_recommendation_reviews SET review_status='approved', recommendation_status='eligible',
     safety_decision='eligible', display_status='published', name_fa='نمونه', reviewed_by='tester', reviewed_at=now()
     WHERE oil_id='test-25'`;
-  await assert.rejects(db.exec(publish), {code: "23514"});
-  await db.exec("UPDATE guide_recommendation_reviews SET source_version='fixture', source_record_ref='test-25', review_note='synthetic test' WHERE oil_id='test-25'");
+  await assert.rejects(db.exec(publish), { code: "23514" });
+  await db.exec(
+    "UPDATE guide_recommendation_reviews SET source_version='fixture', source_record_ref='test-25', review_note='synthetic test' WHERE oil_id='test-25'",
+  );
   await db.exec(publish);
-  assert.deepEqual(await eligible(), {total: 41, eligible: 1});
+  assert.deepEqual(await eligible(), { total: 41, eligible: 1 });
   await db.exec("UPDATE guide_concerns SET is_active=false WHERE id='n'");
-  assert.deepEqual(await eligible(), {total: 41, eligible: 0});
+  assert.deepEqual(await eligible(), { total: 41, eligible: 0 });
 });

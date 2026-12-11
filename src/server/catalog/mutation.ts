@@ -1,6 +1,8 @@
 import type { CatalogResult } from "../../lib/catalog-types";
 
-export async function runCatalogMutation(operation: () => Promise<CatalogResult>): Promise<CatalogResult> {
+export async function runCatalogMutation(
+  operation: () => Promise<CatalogResult>,
+): Promise<CatalogResult> {
   try {
     return await operation();
   } catch {

@@ -61,9 +61,11 @@ import { Route as ApiTorobProductsRouteImport } from './routes/api.torob.product
 import { Route as MediaFileAssetIdRouteImport } from './routes/media.file.$assetId'
 import { Route as OilGuideAreaSlugCategorySlugRouteImport } from './routes/oil-guide.$areaSlug.$categorySlug'
 import { Route as OilGuideOilsOilSlugRouteImport } from './routes/oil-guide.oils.$oilSlug'
+import { Route as PaymentSandboxCodeRouteImport } from './routes/payment.sandbox.$code'
 import { Route as AdminContentPreviewEntityTypeEntityIdRouteImport } from './routes/admin.content-preview.$entityType.$entityId'
 import { Route as ApiPaymentPaypingCallbackRouteImport } from './routes/api.payment.payping.callback'
 import { Route as OilGuideAreaSlugCategorySlugConcernSlugRouteImport } from './routes/oil-guide.$areaSlug.$categorySlug.$concernSlug'
+import { Route as ApiPaymentGatewayProviderCallbackRouteImport } from './routes/api.payment.gateway.$provider.callback'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -327,6 +329,11 @@ const OilGuideOilsOilSlugRoute = OilGuideOilsOilSlugRouteImport.update({
   path: '/oils/$oilSlug',
   getParentRoute: () => OilGuideRoute,
 } as any)
+const PaymentSandboxCodeRoute = PaymentSandboxCodeRouteImport.update({
+  id: '/payment/sandbox/$code',
+  path: '/payment/sandbox/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminContentPreviewEntityTypeEntityIdRoute =
   AdminContentPreviewEntityTypeEntityIdRouteImport.update({
     id: '/content-preview/$entityType/$entityId',
@@ -344,6 +351,12 @@ const OilGuideAreaSlugCategorySlugConcernSlugRoute =
     id: '/$concernSlug',
     path: '/$concernSlug',
     getParentRoute: () => OilGuideAreaSlugCategorySlugRoute,
+  } as any)
+const ApiPaymentGatewayProviderCallbackRoute =
+  ApiPaymentGatewayProviderCallbackRouteImport.update({
+    id: '/api/payment/gateway/$provider/callback',
+    path: '/api/payment/gateway/$provider/callback',
+    getParentRoute: () => rootRouteImport,
   } as any)
 
 export interface FileRoutesByFullPath {
@@ -397,11 +410,13 @@ export interface FileRoutesByFullPath {
   '/media/file/$assetId': typeof MediaFileAssetIdRoute
   '/oil-guide/$areaSlug/$categorySlug': typeof OilGuideAreaSlugCategorySlugRouteWithChildren
   '/oil-guide/oils/$oilSlug': typeof OilGuideOilsOilSlugRoute
+  '/payment/sandbox/$code': typeof PaymentSandboxCodeRoute
   '/admin/customers/': typeof AdminCustomersIndexRoute
   '/admin/orders/': typeof AdminOrdersIndexRoute
   '/admin/content-preview/$entityType/$entityId': typeof AdminContentPreviewEntityTypeEntityIdRoute
   '/api/payment/payping/callback': typeof ApiPaymentPaypingCallbackRoute
   '/oil-guide/$areaSlug/$categorySlug/$concernSlug': typeof OilGuideAreaSlugCategorySlugConcernSlugRoute
+  '/api/payment/gateway/$provider/callback': typeof ApiPaymentGatewayProviderCallbackRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -449,11 +464,13 @@ export interface FileRoutesByTo {
   '/media/file/$assetId': typeof MediaFileAssetIdRoute
   '/oil-guide/$areaSlug/$categorySlug': typeof OilGuideAreaSlugCategorySlugRouteWithChildren
   '/oil-guide/oils/$oilSlug': typeof OilGuideOilsOilSlugRoute
+  '/payment/sandbox/$code': typeof PaymentSandboxCodeRoute
   '/admin/customers': typeof AdminCustomersIndexRoute
   '/admin/orders': typeof AdminOrdersIndexRoute
   '/admin/content-preview/$entityType/$entityId': typeof AdminContentPreviewEntityTypeEntityIdRoute
   '/api/payment/payping/callback': typeof ApiPaymentPaypingCallbackRoute
   '/oil-guide/$areaSlug/$categorySlug/$concernSlug': typeof OilGuideAreaSlugCategorySlugConcernSlugRoute
+  '/api/payment/gateway/$provider/callback': typeof ApiPaymentGatewayProviderCallbackRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -507,11 +524,13 @@ export interface FileRoutesById {
   '/media/file/$assetId': typeof MediaFileAssetIdRoute
   '/oil-guide/$areaSlug/$categorySlug': typeof OilGuideAreaSlugCategorySlugRouteWithChildren
   '/oil-guide/oils/$oilSlug': typeof OilGuideOilsOilSlugRoute
+  '/payment/sandbox/$code': typeof PaymentSandboxCodeRoute
   '/admin/customers/': typeof AdminCustomersIndexRoute
   '/admin/orders/': typeof AdminOrdersIndexRoute
   '/admin/content-preview/$entityType/$entityId': typeof AdminContentPreviewEntityTypeEntityIdRoute
   '/api/payment/payping/callback': typeof ApiPaymentPaypingCallbackRoute
   '/oil-guide/$areaSlug/$categorySlug/$concernSlug': typeof OilGuideAreaSlugCategorySlugConcernSlugRoute
+  '/api/payment/gateway/$provider/callback': typeof ApiPaymentGatewayProviderCallbackRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -566,11 +585,13 @@ export interface FileRouteTypes {
     | '/media/file/$assetId'
     | '/oil-guide/$areaSlug/$categorySlug'
     | '/oil-guide/oils/$oilSlug'
+    | '/payment/sandbox/$code'
     | '/admin/customers/'
     | '/admin/orders/'
     | '/admin/content-preview/$entityType/$entityId'
     | '/api/payment/payping/callback'
     | '/oil-guide/$areaSlug/$categorySlug/$concernSlug'
+    | '/api/payment/gateway/$provider/callback'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -618,11 +639,13 @@ export interface FileRouteTypes {
     | '/media/file/$assetId'
     | '/oil-guide/$areaSlug/$categorySlug'
     | '/oil-guide/oils/$oilSlug'
+    | '/payment/sandbox/$code'
     | '/admin/customers'
     | '/admin/orders'
     | '/admin/content-preview/$entityType/$entityId'
     | '/api/payment/payping/callback'
     | '/oil-guide/$areaSlug/$categorySlug/$concernSlug'
+    | '/api/payment/gateway/$provider/callback'
   id:
     | '__root__'
     | '/'
@@ -675,11 +698,13 @@ export interface FileRouteTypes {
     | '/media/file/$assetId'
     | '/oil-guide/$areaSlug/$categorySlug'
     | '/oil-guide/oils/$oilSlug'
+    | '/payment/sandbox/$code'
     | '/admin/customers/'
     | '/admin/orders/'
     | '/admin/content-preview/$entityType/$entityId'
     | '/api/payment/payping/callback'
     | '/oil-guide/$areaSlug/$categorySlug/$concernSlug'
+    | '/api/payment/gateway/$provider/callback'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -709,7 +734,9 @@ export interface RootRouteChildren {
   ProductProductIdRoute: typeof ProductProductIdRoute
   ApiTorobProductsRoute: typeof ApiTorobProductsRoute
   MediaFileAssetIdRoute: typeof MediaFileAssetIdRoute
+  PaymentSandboxCodeRoute: typeof PaymentSandboxCodeRoute
   ApiPaymentPaypingCallbackRoute: typeof ApiPaymentPaypingCallbackRoute
+  ApiPaymentGatewayProviderCallbackRoute: typeof ApiPaymentGatewayProviderCallbackRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1078,6 +1105,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OilGuideOilsOilSlugRouteImport
       parentRoute: typeof OilGuideRoute
     }
+    '/payment/sandbox/$code': {
+      id: '/payment/sandbox/$code'
+      path: '/payment/sandbox/$code'
+      fullPath: '/payment/sandbox/$code'
+      preLoaderRoute: typeof PaymentSandboxCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/content-preview/$entityType/$entityId': {
       id: '/admin/content-preview/$entityType/$entityId'
       path: '/content-preview/$entityType/$entityId'
@@ -1098,6 +1132,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/oil-guide/$areaSlug/$categorySlug/$concernSlug'
       preLoaderRoute: typeof OilGuideAreaSlugCategorySlugConcernSlugRouteImport
       parentRoute: typeof OilGuideAreaSlugCategorySlugRoute
+    }
+    '/api/payment/gateway/$provider/callback': {
+      id: '/api/payment/gateway/$provider/callback'
+      path: '/api/payment/gateway/$provider/callback'
+      fullPath: '/api/payment/gateway/$provider/callback'
+      preLoaderRoute: typeof ApiPaymentGatewayProviderCallbackRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -1266,7 +1307,10 @@ const rootRouteChildren: RootRouteChildren = {
   ProductProductIdRoute: ProductProductIdRoute,
   ApiTorobProductsRoute: ApiTorobProductsRoute,
   MediaFileAssetIdRoute: MediaFileAssetIdRoute,
+  PaymentSandboxCodeRoute: PaymentSandboxCodeRoute,
   ApiPaymentPaypingCallbackRoute: ApiPaymentPaypingCallbackRoute,
+  ApiPaymentGatewayProviderCallbackRoute:
+    ApiPaymentGatewayProviderCallbackRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

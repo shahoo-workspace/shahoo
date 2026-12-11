@@ -24,7 +24,9 @@ export function createCartWriteGate() {
   return {
     revision: () => revision,
     pending: () => pending,
-    invalidate: () => { revision += 1; },
+    invalidate: () => {
+      revision += 1;
+    },
     begin: (): (() => void) | null => {
       if (pending) return null;
       pending = true;
@@ -41,7 +43,8 @@ export function createCartWriteGate() {
 }
 
 export const CART_READ_FAILED = "سبد از سرور خوانده نشد. دوباره تلاش کنید.";
-export const CART_UPDATE_FAILED = "نتیجهٔ تغییر سبد مشخص نشد و ممکن است ثبت شده باشد. سبد دوباره بررسی می‌شود؛ می‌توانید همین تغییر را دوباره ثبت کنید.";
+export const CART_UPDATE_FAILED =
+  "نتیجهٔ تغییر سبد مشخص نشد و ممکن است ثبت شده باشد. سبد دوباره بررسی می‌شود؛ می‌توانید همین تغییر را دوباره ثبت کنید.";
 
 /** Quantity the customer typed, kept inside what the line can show. The server re-checks it. */
 export function clampDraftQuantity(raw: string, sellable: number): number {

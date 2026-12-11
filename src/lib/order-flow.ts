@@ -32,10 +32,16 @@ const MANUAL: Record<string, readonly string[]> = {
 export function manualNextStatuses(status: string, paymentStatus: string): string[] {
   if (status === "paid") return paymentStatus === "verified" ? ["processing"] : [];
   if (status === "awaiting_payment") return ["cancelled"];
-  if (paymentStatus !== "verified" && paymentStatus !== "refund_recorded" && paymentStatus !== "partial_refund_recorded") {
+  if (
+    paymentStatus !== "verified" &&
+    paymentStatus !== "refund_recorded" &&
+    paymentStatus !== "partial_refund_recorded"
+  ) {
     return [];
   }
-  return [...(MANUAL[status] ?? [])].filter((item) => item !== "cancelled" && item !== "refunded" && item !== "partially_refunded");
+  return [...(MANUAL[status] ?? [])].filter(
+    (item) => item !== "cancelled" && item !== "refunded" && item !== "partially_refunded",
+  );
 }
 
 export function canManuallyMove(from: string, to: string, paymentStatus: string): boolean {
@@ -58,7 +64,8 @@ export function refundAmount(
   requestedIrr: number,
   alreadyIrr: number,
 ): { ok: true; amountIrr: number } | { ok: false; message: string } {
-  if (!Number.isInteger(orderTotalIrr) || orderTotalIrr < 1) return { ok: false, message: "مبلغ سفارش معتبر نیست." };
+  if (!Number.isInteger(orderTotalIrr) || orderTotalIrr < 1)
+    return { ok: false, message: "مبلغ سفارش معتبر نیست." };
   if (!Number.isInteger(alreadyIrr) || alreadyIrr < 0 || alreadyIrr > orderTotalIrr) {
     return { ok: false, message: "مبلغ ثبت‌شده قبلی معتبر نیست." };
   }
@@ -71,8 +78,15 @@ export function refundAmount(
   return { ok: true, amountIrr: requestedIrr };
 }
 
-export function orderStatusAfterRefund(kind: RefundKind, amountIrr: number, orderTotalIrr: number, alreadyIrr: number): "refunded" | "partially_refunded" {
-  return alreadyIrr + amountIrr >= orderTotalIrr || kind === "full" ? "refunded" : "partially_refunded";
+export function orderStatusAfterRefund(
+  kind: RefundKind,
+  amountIrr: number,
+  orderTotalIrr: number,
+  alreadyIrr: number,
+): "refunded" | "partially_refunded" {
+  return alreadyIrr + amountIrr >= orderTotalIrr || kind === "full"
+    ? "refunded"
+    : "partially_refunded";
 }
 
 /** Return desk. Receiving goods does not refund a bank and does not restock. */
@@ -89,5 +103,7 @@ export function canReviewReturn(from: string, to: string): boolean {
 }
 
 export function todayInTehran(now = new Date()): string {
-  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tehran", calendar: "gregory" }).format(now);
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tehran", calendar: "gregory" }).format(
+    now,
+  );
 }

@@ -21,7 +21,8 @@ function workspace({ site, card, banner } = {}) {
   mkdirSync(join(root, "src/lib/og"), { recursive: true });
   if (site !== undefined) writeFileSync(join(root, "src/lib/og/site.json"), JSON.stringify(site));
   if (card !== undefined) writeFileSync(join(root, "public/og.jpg"), Buffer.alloc(card, 1));
-  if (banner !== undefined) writeFileSync(join(root, "public/x-banner.jpg"), Buffer.alloc(banner, 1));
+  if (banner !== undefined)
+    writeFileSync(join(root, "public/x-banner.jpg"), Buffer.alloc(banner, 1));
   return root;
 }
 

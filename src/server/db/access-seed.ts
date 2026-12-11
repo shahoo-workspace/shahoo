@@ -22,20 +22,53 @@ export const ACCESS_PERMISSIONS = [
 
 export const ACCESS_ROLES = [
   ["super_admin", "مدیر ارشد", "دسترسی کامل", ACCESS_PERMISSIONS.map(([key]) => key)],
-  ["product_manager", "مدیر محصول", "کاتالوگ و موجودی", ["catalog.read", "catalog.write", "inventory.read", "inventory.write"]],
-  ["order_manager", "مدیر سفارش", "سفارش و ارسال", ["orders.read", "orders.write", "customers.read", "settings.read", "support.write"]],
+  [
+    "product_manager",
+    "مدیر محصول",
+    "کاتالوگ و موجودی",
+    ["catalog.read", "catalog.write", "inventory.read", "inventory.write"],
+  ],
+  [
+    "order_manager",
+    "مدیر سفارش",
+    "سفارش و ارسال",
+    ["orders.read", "orders.write", "customers.read", "settings.read", "support.write"],
+  ],
   ["content_manager", "مدیر محتوا", "صفحات، بنر و مجله", ["content.write", "catalog.read"]],
-  ["customer_support", "پشتیبانی", "مشاهده سفارش و مشتری", ["orders.read", "customers.read", "catalog.read", "support.write"]],
+  [
+    "customer_support",
+    "پشتیبانی",
+    "مشاهده سفارش و مشتری",
+    ["orders.read", "customers.read", "catalog.read", "support.write"],
+  ],
 ] as const;
 
-export async function seedAccessControl(tx: Pick<PgliteDatabase<typeof schema>, "insert">): Promise<void> {
-  await tx.insert(adminPermissions).values(
-    ACCESS_PERMISSIONS.map(([key, description]) => ({ id: `perm-${key}`, key, description })),
-  ).onConflictDoNothing();
-  await tx.insert(adminRoles).values(
-    ACCESS_ROLES.map(([key, name, description]) => ({ id: `role-${key}`, key, name, description })),
-  ).onConflictDoNothing();
-  await tx.insert(adminRolePermissions).values(
-    ACCESS_ROLES.flatMap(([key, , , perms]) => perms.map((perm) => ({ roleId: `role-${key}`, permissionId: `perm-${perm}` }))),
-  ).onConflictDoNothing();
+export async function seedAccessControl(
+  tx: Pick<PgliteDatabase<typeof schema>, "insert">,
+): Promise<void> {
+  await tx
+    .insert(adminPermissions)
+    .values(
+      ACCESS_PERMISSIONS.map(([key, description]) => ({ id: `perm-${key}`, key, description })),
+    )
+    .onConflictDoNothing();
+  await tx
+    .insert(adminRoles)
+    .values(
+      ACCESS_ROLES.map(([key, name, description]) => ({
+        id: `role-${key}`,
+        key,
+        name,
+        description,
+      })),
+    )
+    .onConflictDoNothing();
+  await tx
+    .insert(adminRolePermissions)
+    .values(
+      ACCESS_ROLES.flatMap(([key, , , perms]) =>
+        perms.map((perm) => ({ roleId: `role-${key}`, permissionId: `perm-${perm}` })),
+      ),
+    )
+    .onConflictDoNothing();
 }

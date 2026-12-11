@@ -22,9 +22,7 @@ export function ProductFaq({ customFaqs }: { customFaqs?: FaqItem[] }) {
         <div className="mb-6">
           <span className="text-xs font-bold text-gold">پاسخ به سوالات شما</span>
           <h2 className="mt-1 text-xl font-bold text-forest">پرسش‌های متداول خریداران</h2>
-          <p className="mt-1 text-xs text-muted">
-            راهنمای خرید و نگهداری محصولات شاهو
-          </p>
+          <p className="mt-1 text-xs text-muted">راهنمای خرید و نگهداری محصولات شاهو</p>
         </div>
 
         <div className="space-y-3">

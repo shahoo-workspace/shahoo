@@ -2,13 +2,22 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
+// Source checks compare code, not layout: whitespace is collapsed and the
+// breaks a formatter adds after "(" or before ")" and "." are removed.
+/** @param {string} text */
+const normalizeSource = (text) =>
+  text.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/,? \)/g, ")").replace(/ \./g, ".");
 /** @param {string} name */
-const file = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
+const file = (name) => normalizeSource(readFileSync(new URL(name, import.meta.url), "utf8"));
 
 test("drawer and standalone persist guarded set intents before network and clear only on ok", () => {
   for (const name of ["cart-drawer.tsx", "cart-view.tsx"]) {
     const source = file(name);
-    assert.ok(source.indexOf("setCartRetry(current.retry ?? proposed)") < source.indexOf("await setCartItemFn"), name);
+    assert.ok(
+      source.indexOf("setCartRetry(current.retry ?? proposed)") <
+        source.indexOf("await setCartItemFn"),
+      name,
+    );
     assert.match(source, /if \(result\.ok\)\s*(?:\{\s*)?clearCartRetry\(\)/);
     assert.match(source, /sameCartIntent\(current\.retry, proposed\)/);
     assert.match(source, /window\.addEventListener\("focus", onFocus\)/);
@@ -40,7 +49,10 @@ test("cart navigation, draft resets and header read invalidation are wired", () 
   assert.match(drawer, /باز کردن سبد خرید، \$\{toPersianNum\(count\)\} کالا/);
   assert.match(view, /\[line\.quantity, resetVersion\]/);
   assert.match(view, /setDraftRevision\(\(value\) => value \+ 1\)/);
-  assert.match(shell, /const onDrawerCount = useCallback[\s\S]*?readSequence\.current \+= 1;[\s\S]*?setCount\(next\)/);
+  assert.match(
+    shell,
+    /const onDrawerCount = useCallback[\s\S]*?readSequence\.current \+= 1;[\s\S]*?setCount\(next\)/,
+  );
 });
 
 test("existing checkout guard covers unresolved adds and unavailable storage", () => {
@@ -50,6 +62,9 @@ test("existing checkout guard covers unresolved adds and unavailable storage", (
 
 test("legacy validation precedes removal and bypass keeps the old data", () => {
   const client = file("cart-client.ts");
-  assert.ok(client.indexOf("parseLegacyCart(raw)") < client.indexOf('localStorage.removeItem("shahoo-cart-v1")'));
+  assert.ok(
+    client.indexOf("parseLegacyCart(raw)") <
+      client.indexOf('localStorage.removeItem("shahoo-cart-v1")'),
+  );
   assert.match(client, /export function bypassBrowserCart\(\) \{ bypassLegacy = true; \}/);
 });

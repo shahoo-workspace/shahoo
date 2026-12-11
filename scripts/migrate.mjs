@@ -10,8 +10,7 @@
  * transaction and recorded in `_migrations`. A session advisory lock stops
  * two migrators from applying files at the same time.
  *
- * The read is non-recursive, so migrations/auth/ is not applied. That folder
- * is the platform Better Auth schema; SHAHOO customer/admin auth does not use it.
+ * The read is non-recursive: only root `migrations/*.sql` files are applied.
  */
 import { readdir, readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
@@ -59,9 +58,7 @@ async function main() {
     await client.query(
       "CREATE TABLE IF NOT EXISTS _migrations (name TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT now())",
     );
-    const applied = (await client.query("SELECT name FROM _migrations")).rows.map(
-      (r) => r.name,
-    );
+    const applied = (await client.query("SELECT name FROM _migrations")).rows.map((r) => r.name);
 
     let count = 0;
     for (const { name } of pendingMigrations(entries, applied)) {
@@ -83,7 +80,9 @@ async function main() {
       console.log(`[migrate] applied ${name}`);
       count += 1;
     }
-    console.log(count ? `[migrate] done — ${count} migration(s) applied.` : "[migrate] up to date.");
+    console.log(
+      count ? `[migrate] done — ${count} migration(s) applied.` : "[migrate] up to date.",
+    );
   } finally {
     if (locked) {
       try {

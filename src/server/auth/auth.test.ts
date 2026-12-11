@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { hashSecret, hashSessionToken, isSecretHash, newOtpCode, newSessionToken, shouldEchoOtp, smsIsConfigured, verifySecret } from "./crypto.ts";
+import {
+  hashSecret,
+  hashSessionToken,
+  isSecretHash,
+  newOtpCode,
+  newSessionToken,
+  shouldEchoOtp,
+  smsIsConfigured,
+  verifySecret,
+} from "./crypto.ts";
 import { maskIdentifier, maskMobile, normalizeIranMobile, normalizeOtpCode } from "./mobile.ts";
 import { decideOtpSend, OTP_MAX_IN_WINDOW, OTP_RESEND_MS, OTP_WINDOW_MS } from "./policy.ts";
 
@@ -41,7 +50,10 @@ describe("otp policy", () => {
 
   it("blocks the window after the cooldown has passed", () => {
     const now = 5_000_000;
-    const stamps = Array.from({ length: OTP_MAX_IN_WINDOW }, (_, index) => now - OTP_RESEND_MS - index * 1000);
+    const stamps = Array.from(
+      { length: OTP_MAX_IN_WINDOW },
+      (_, index) => now - OTP_RESEND_MS - index * 1000,
+    );
     const decision = decideOtpSend(now, stamps);
     assert.equal(decision.ok, false);
     if (!decision.ok) {
@@ -74,15 +86,50 @@ describe("secrets", () => {
 
   it("never echoes an otp code unless the development flag is set", () => {
     assert.equal(shouldEchoOtp({ NODE_ENV: "production" } as NodeJS.ProcessEnv), false);
-    assert.equal(shouldEchoOtp({ NODE_ENV: "production", ECHO_OTP: "1" } as NodeJS.ProcessEnv), false);
-    assert.equal(shouldEchoOtp({ NODE_ENV: "development" } as NodeJS.ProcessEnv), false);
-    assert.equal(shouldEchoOtp({ NODE_ENV: "development", ECHO_OTP: "1" } as NodeJS.ProcessEnv), true);
-    assert.equal(smsIsConfigured({ SMS_API_KEY: "key", SMS_PROVIDER: "kavenegar" } as NodeJS.ProcessEnv), true);
-    assert.equal(smsIsConfigured({ SMS_PROVIDER: "smsir", SMS_IR_API_KEY: "key", SMS_IR_OTP_TEMPLATE_ID: "123" } as NodeJS.ProcessEnv), true);
-    assert.equal(smsIsConfigured({ NODE_ENV: "development", SMS_PROVIDER: "mock", ALLOW_MOCK_SMS: "1" } as NodeJS.ProcessEnv), true);
-    assert.equal(smsIsConfigured({ NODE_ENV: "production", SMS_PROVIDER: "mock", ALLOW_MOCK_SMS: "1" } as NodeJS.ProcessEnv), false);
     assert.equal(
-      shouldEchoOtp({ NODE_ENV: "development", ECHO_OTP: "1", SMS_API_KEY: "key", SMS_PROVIDER: "kavenegar" } as NodeJS.ProcessEnv),
+      shouldEchoOtp({ NODE_ENV: "production", ECHO_OTP: "1" } as NodeJS.ProcessEnv),
+      false,
+    );
+    assert.equal(shouldEchoOtp({ NODE_ENV: "development" } as NodeJS.ProcessEnv), false);
+    assert.equal(
+      shouldEchoOtp({ NODE_ENV: "development", ECHO_OTP: "1" } as NodeJS.ProcessEnv),
+      true,
+    );
+    assert.equal(
+      smsIsConfigured({ SMS_API_KEY: "key", SMS_PROVIDER: "kavenegar" } as NodeJS.ProcessEnv),
+      true,
+    );
+    assert.equal(
+      smsIsConfigured({
+        SMS_PROVIDER: "smsir",
+        SMS_IR_API_KEY: "key",
+        SMS_IR_OTP_TEMPLATE_ID: "123",
+      } as NodeJS.ProcessEnv),
+      true,
+    );
+    assert.equal(
+      smsIsConfigured({
+        NODE_ENV: "development",
+        SMS_PROVIDER: "mock",
+        ALLOW_MOCK_SMS: "1",
+      } as NodeJS.ProcessEnv),
+      true,
+    );
+    assert.equal(
+      smsIsConfigured({
+        NODE_ENV: "production",
+        SMS_PROVIDER: "mock",
+        ALLOW_MOCK_SMS: "1",
+      } as NodeJS.ProcessEnv),
+      false,
+    );
+    assert.equal(
+      shouldEchoOtp({
+        NODE_ENV: "development",
+        ECHO_OTP: "1",
+        SMS_API_KEY: "key",
+        SMS_PROVIDER: "kavenegar",
+      } as NodeJS.ProcessEnv),
       false,
     );
   });

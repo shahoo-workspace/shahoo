@@ -1,107 +1,134 @@
-# SHAHOO media storage
+# SHAHOO media storage, uploads and CMS media
 
-Media files use the `ObjectStorage` contract in `src/server/media/disk.ts`. Database rows store a provider-qualified key (`local:<filename>` or `s3:<filename>`); the public media route resolves reads through the recorded provider using the existing adapters. `STORAGE_PROVIDER` still selects new uploads. Invalid current configuration fails closed; old local reads in Production still require `ALLOW_LOCAL_STORAGE=true`. A missing object or provider error never falls back to another store, even when it contains the same filename. Keep the database and object-store bucket backed up together.
+Canonical guide for uploads, the media library, storage backends and their backup. Older dated evidence: git history (before the 2026-12-06 consolidation).
 
-## Controlled provider switch and rollback — Issue #80, 2026-12-02
+## 1. How media works
 
-This source correction routes reads; it does not copy files, change database pointers or prove live backend availability. Keep both database metadata and objects recoverable. Existing soft-deletion checks, MIME/nosniff headers and one-hour public cache remain. Retirement/cleanup retains exact selected-adapter ownership checks; mismatched-provider cleanup stays pending rather than deleting another store's object.
+Source: `src/server/media/` (`disk.ts` adapters, `storage.ts` + `upload-request.ts` + `sanitize-image.ts` upload pipeline, `lock.ts` reference locking/cleanup), `retireMedia` in `src/server/cms/content.ts`, routes `POST /api/media-upload` and `GET /media/file/<assetId>`.
 
-Operator procedure (requires separately authorized access; not executed by this agent):
+An asset is a `media_assets` row. Two kinds exist:
 
-1. Inventory live provider-qualified keys and pending cleanup privately; take paired database/object snapshots and validate a recovery path. Retain the original durable local directory or S3 configuration/permissions. Never include credentials/customer metadata in evidence.
-2. Copy to the intended destination without deleting originals. Verify object counts, byte integrity and expected MIME/access using synthetic canaries, then inspect representative authorized assets. Do not infer integrity from an HTTP 200 alone. Keep migration tooling separate from the public route.
-3. Switch new uploads independently. Until old keys are deliberately migrated, the old backend must remain reachable by every serving instance. A Vercel/serverless process cannot read an old VPS disk merely because the key says `local:`; copy and verify those objects and update their pointers through an authorized controlled migration before moving serving hosts. Do not enable local disk on ephemeral hosts.
-4. If moving existing objects, update each pointer conditionally against its expected original key only after destination verification; preserve a private reversible mapping and prevent competing upload/retirement writes from invalidating it. Do not bulk-strip/replace provider prefixes or invent a new migration script as a shortcut. This PR makes no schema or metadata migration.
-5. Canary reads, uploads and authorized retirement separately, accounting for the existing one-hour cache. Retain originals and old configuration through the agreed observation/rollback period and until no live old keys or unresolved cleanup remain. No automatic purge or deletion is authorized here.
-6. Roll back upload selection and only those pointers whose original objects/configuration were revalidated. Stop on uncertainty; do not serve a same-name object from a different provider. Keep backups/originals until operator acceptance and explicit deletion approval.
+- **Uploaded file** — stored through the active adapter; `storage_key` is provider-qualified (`local:<name>` or `s3:<name>`, name `med-<uuid>.<jpg|png|gif>`), `public_url` is `/media/file/<id>`.
+- **External HTTPS URL** — registered in the content desk with alt text; the server validates the URL (HTTPS, known image extension) but never fetches or proxies it. `storage_key` is `external:<sha256>`, `byte_size` is 0, `public_url` is the URL itself. Duplicate live URLs are refused.
 
-**Namespace limit:** `s3:<filename>` does not encode endpoint, bucket or prefix, and `local:<filename>` does not encode directory/host. Changing these settings in place changes where all keys of that provider resolve. The resolver cannot bridge two S3 namespaces or two local roots; retain the old namespace until a separately planned copy/verification/cutover is complete. These source tests are local simulated transport/PGlite evidence, not a physical storage migration or hosted acceptance.
+Assets are attached to products via `product_images`, and referenced by banners (desktop/mobile) and article covers.
 
-## Development / self-hosted local disk
+## 2. Choosing a backend
 
-Local disk is the development default. For a self-hosted production server, explicitly configure:
+`STORAGE_PROVIDER` selects where **new uploads** go. Reads always use the provider recorded in each key (section 6).
 
-- `STORAGE_PROVIDER=local`
-- `STORAGE_LOCAL_DIR=/absolute/path/to/persistent/media`
-- `ALLOW_LOCAL_STORAGE=true` (required in production)
+| Target | Backend |
+| --- | --- |
+| Windows VPS (current self-hosting target) | Local disk on a durable NTFS path |
+| Docker / Linux self-hosting | Local disk on the `shahoo_media_data` volume (compose default) |
+| Vercel or any serverless/ephemeral host | S3-compatible only; never local disk |
+| Development | Local disk (default `<cwd>/data/media`) |
 
-The directory must be on durable storage, included in backups, writable by the service account, and shared by every application instance. Do not use this provider on Vercel or another ephemeral/serverless filesystem.
+If the current configuration is invalid, `openStorage()` returns nothing: uploads are disabled (the content desk hides the upload form; a direct upload returns "فضای ذخیره فایل تنظیم نشده است") and reads fail closed. No backend ever falls back to another.
 
-## S3-compatible object storage (Vercel and self-hosted)
+## 3. Local disk
 
-Configure all of these server-side environment variables:
+```
+STORAGE_PROVIDER=local          # alias: disk; empty also means local
+STORAGE_LOCAL_DIR=<absolute path to persistent media directory>
+ALLOW_LOCAL_STORAGE=true        # required when NODE_ENV=production ("true" or "1")
+```
 
-- `STORAGE_PROVIDER=s3`
-- `STORAGE_S3_ENDPOINT=https://<provider-s3-api-endpoint>` (API endpoint, not the public CDN URL)
-- `STORAGE_S3_BUCKET=<bucket-name>`
-- `STORAGE_S3_REGION=<region>` (use the region required by the provider; Cloudflare R2 commonly uses `auto`)
-- `STORAGE_S3_ACCESS_KEY_ID=<access-key-id>`
-- `STORAGE_S3_SECRET_ACCESS_KEY=<secret-access-key>`
-- Optional: `STORAGE_S3_PREFIX=shahoo-media`
+- The directory must be durable, writable by the app, backed up and shared by every app instance. Unset `STORAGE_LOCAL_DIR` means `<cwd>/data/media` (development only).
+- **Windows:** `scripts/windows/prepare-identities.ps1` requires an absolute drive-letter path (UNC needs a separately reviewed identity/ACL plan), grants the app identity Modify and `ShahooMediaBackup` read, and writes `.env.media` (`STORAGE_PROVIDER`, `STORAGE_LOCAL_DIR`) for the backup task. Re-run it after changing the media path.
+- **Docker:** the app container mounts `shahoo_media_data` at `/app/storage/media` with `STORAGE_PROVIDER=local` and `ALLOW_LOCAL_STORAGE=true` by default.
 
-For Neon Object Storage, the adapter also accepts the standard variables `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`. Keep `STORAGE_S3_BUCKET` explicit; the endpoint and four credential values do not select a bucket by themselves.
+## 4. S3-compatible object storage
 
-The adapter uses path-style requests and AWS Signature Version 4 for PUT, GET and DELETE. The bucket must be private to the application credentials; public product images are served through the app's media route, which resolves only live database asset records and never exposes S3 credentials to the browser. A separately configured public CDN is an alternative. Do not place credentials in client variables or commit them to Git.
+| Purpose | Canonical | Accepted aliases (in priority order) |
+| --- | --- | --- |
+| Provider | `STORAGE_PROVIDER=s3` | — |
+| Endpoint (S3 API, not CDN URL) | `STORAGE_S3_ENDPOINT` | `S3_ENDPOINT`, `AWS_ENDPOINT_URL_S3` |
+| Bucket | `STORAGE_S3_BUCKET` | `S3_BUCKET` |
+| Region | `STORAGE_S3_REGION` | `S3_REGION`, `AWS_REGION` |
+| Access key ID | `STORAGE_S3_ACCESS_KEY_ID` | `S3_ACCESS_KEY`, `AWS_ACCESS_KEY_ID` |
+| Secret key | `STORAGE_S3_SECRET_ACCESS_KEY` | `S3_SECRET_KEY`, `AWS_SECRET_ACCESS_KEY` |
+| Key prefix (optional) | `STORAGE_S3_PREFIX` | `S3_PREFIX` |
 
-For Vercel, set the variables in the Preview environment first and redeploy the Preview before enabling uploads. Use a separate bucket/access key for Production only after owner approval and a successful Preview upload/read/delete smoke test. The Neon Staging bucket is provisioned, but the S3 credential has not been injected into Vercel Preview; no live object round-trip has been claimed.
+Validation (failure = storage disabled): endpoint HTTPS (HTTP only for `localhost`/`127.0.0.1`) with no credentials, query or fragment; bucket `^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`; region `[A-Za-z0-9-]{1,64}` (Cloudflare R2 commonly `auto`); prefix `[A-Za-z0-9/_-]{1,180}` after trimming slashes.
 
-## Operational notes
+**Alias caveat:** an alias is used only when the higher-priority variable is *unset*. A variable set to an empty string (as `docker-compose.yml` does for every unset `STORAGE_S3_*` and `S3_*`) blocks the fallback and disables storage. Under Docker use the canonical `STORAGE_S3_*` names.
 
-- Uploads remain capped and sanitized by the existing server-side image pipeline.
-- Database insert failure triggers object cleanup.
-- A database backup without the matching object bucket backup is not a complete media backup.
-- The adapter does not create buckets, manage CORS, lifecycle rules, CDN domains, or credentials. Provision these with the storage provider.
+Adapter behaviour: path-style URLs (`<endpoint>/<bucket>/<prefix>/<name>`), AWS Signature V4 for PUT/GET/DELETE (PUT sends `content-type: application/octet-stream`), 30-second deadline per request including body read, no automatic retries. An aborted PUT or DELETE has an uncertain remote outcome. DELETE treats 404 as success. Unused provider response bodies are discarded unread.
 
+The bucket must be **private**: the app reads with its own credential and serves images through `/media/file/<id>`; credentials never reach the browser. A separately configured public CDN is an alternative, not built in. The adapter does not create buckets or manage CORS, lifecycle rules, CDN domains or credentials — provision those with the provider. Keep secrets in the server secret store or the hosting platform's encrypted variables, never in Git, `.env.example` or client variables.
 
-## S3 signing verification — 2026-12-01
+### Neon Object Storage
 
-[Issue #15](https://github.com/shahoo-workspace/shahoo/issues/15), related to [#32](https://github.com/shahoo-workspace/shahoo/issues/32): PUT signing now orders canonical headers and signed-header names alphabetically, placing content-type before host. A regression test independently derives the expected SigV4 signature from synthetic credentials and request headers. It failed before the change and passed afterward. GET and DELETE retain their existing canonical order. This change adds no provider credentials or automatic retries.
+Neon exposes the AWS-standard endpoint/region/key variables but **no bucket name** — always set `STORAGE_S3_BUCKET`. Use a credential scoped to the intended branch with only `storage:read` and `storage:write` (branch credentials also cover descendant branches); never an AI Gateway credential.
 
-The general Preview environment has no configured durable upload adapter. The existing branch override for `feat/self-hosted-infra-remediation` specifies the verified Neon Staging endpoint and private `shahoo-media` bucket. Deployment `dpl_DjgVJVRh3eY6wphT1GodgZAiudWy` built main `e964d6b` using that override, reached READY, and its database-target assertion returned true. A synthetic administrator could sign in and open the content desk. The initial hosted upload did not produce a visible asset within the test timeout. That observation alone does not identify the provider error; the signing defect was reproduced independently. Final upload/read/retire evidence must be recorded before closing #15.
+Provisioned Staging (not Production):
 
+- Project `shahoo-staging`, branch `staging` (`br-young-heart-b96c797x`), region `eu-central-1`
+- Endpoint `https://br-young-heart-b96c797x.storage.c-7.eu-central-1.aws.neon.tech`, private bucket `shahoo-media`
+- Credential "SHAHOO Preview Staging media 2026-12-01" (read/write) **expires 2027-03-01 00:00 UTC** — renew before then. It is injected only into Vercel Preview variables scoped to branch `feat/self-hosted-infra-remediation`; general Preview and Production have no storage configured.
 
-### Historical corrected-build result before credential replacement
+Production: no Production bucket or credential exists. Never point Production at Staging; create a separate bucket and branch-scoped credential only in an approved cutover, after an upload/read/retire smoke test on Preview.
 
-Preview `dpl_AKg6Bj33ouhi7tJvVpt3dJebxeez` built corrected source `549e108eff7d0080e7afea1573de902170fcfbc3` with the existing Staging branch override, reached READY and emitted `STAGING_TARGET_MATCH true`. Browser-side POST to `/api/media-upload` with a synthetic JPEG returned HTTP 400 and the application's generic storage-failure message. A bounded database read found zero assets with the synthetic marker. Upload/read/retire acceptance was incomplete at that checkpoint; the later owner-approved repair below completed the hosted lifecycle.
+## 5. Upload behaviour
 
-A read-only adapter probe in deployment `dpl_Ff1LQUxLNkzQhmSCJxzKNaT76Jy5` returned `s3_get_failed_403` for a deliberately nonexistent synthetic object name. The probe printed no provider body or credential. This observation alone does not distinguish an invalid key, a signing/authorization policy or missing-object access semantics. Neon metadata listed the named Preview storage credential with read/write scopes, no revocation and expiry in 2027; the API does not expose its secret for comparison with the sensitive Vercel value. Existing credential values were preserved.
+1. `POST /api/media-upload` (multipart: `file`, `alt`) requires an admin with `content.write`; unauthenticated → 401, no role → 403.
+2. Request body is capped at 4 MiB + 64 KiB (→ 413); the file itself at 4 MiB.
+3. `sanitizeImage` accepts only **JPEG, PNG and GIF**: max 4096 px per edge, decoded data ≤ 24 MiB, GIF ≤ 100 frames. JPEG/PNG pixels are decoded and rebuilt; GIF is structurally parsed and LZW-checked. WebP is rejected until a real decoder/encoder is installed. A rebuilt PNG may be larger than the 4 MiB input.
+4. The object is written first, then the `media_assets` row and audit `content.media_uploaded` are inserted in one transaction. If the database insert fails, the object is removed. Alt text is trimmed to 120 characters.
 
-The synthetic test administrator was disabled again, its sessions revoked and its synthetic password hash cleared after testing. Private access links, credentials and browser state files were removed. The synthetic order and inactive shipping fixture remain as audit evidence; existing customer and owner records were not modified.
+## 6. Read behaviour
 
+`GET /media/file/<id>` (id `med-…`):
 
-The subsequent read-only probe `dpl_Ch12yJFvs4tjAx7gesKy3vzqD6PJ` extracted only the provider's error-code name and reported `InvalidAccessKeyId`. This establishes that the configured Preview storage access-key identifier was not recognized by the Staging storage service. No credential value or provider body was logged. Owner confirmation was requested because credential changes had previously been deferred. The owner subsequently approved an independent Staging credential; the completed operation is recorded below. #15 remains open pending merge and acceptance verification.
+- Unknown or soft-deleted asset → 404.
+- The object is read **only** through the provider recorded in its key (`openStorageForKey`), regardless of the current `STORAGE_PROVIDER`. If the current configuration is invalid → 404 (fails closed). Old `local:` keys in production still need `ALLOW_LOCAL_STORAGE=true`; old `s3:` keys need the full S3 configuration present.
+- Missing object → 404; provider error or oversize → 503. Never falls back to another store even if it holds the same filename.
+- Response: stored MIME type, `cache-control: public, max-age=3600`, `x-content-type-options: nosniff`.
+- Read bound: `MAX_BACKING_IMAGE_BYTES` = 4 MiB + 24 MiB + 64 KiB (29,425,664 bytes), covering PNG rebuild growth. Local reads reject non-regular or oversized files (→ 404) and read in 64 KiB chunks; S3 rejects an advertised oversize `Content-Length` and counts actual bytes (`media_read_too_large` → 503). Objects beyond the bound stay unavailable until re-uploaded; nothing is deleted or rewritten.
 
+## 7. Library, linking and retirement
 
-### Staging credential repair and hosted lifecycle — 2026-12-01
+- Catalog writes need `catalog.write`, content/media writes `content.write`; all are validated server-side and audited.
+- Attach an asset to a product from the library (`catalog.image_attached`). Removing an image from a product deletes only that link, never the shared asset; the primary image cannot be detached — make another image primary first. Product image order is saved as a complete permutation (up/down buttons; reorder accepts at most 20 images). Replacing a link does not delete the previous file.
+- Every write that references an asset locks the live `media_assets` row first; retirement takes the same lock, so attach and retire cannot race. A retired asset never becomes live again.
+- **Retire** (content desk): refused for official brand assets and for assets still used by a banner (desktop/mobile), live article cover or product image. It soft-deletes the row (`deleted_at`, audit `content.media_retired`); only after commit is the file removed, and only through the adapter that owns that exact key. A failed or mismatched-provider removal leaves an `ops_diagnostics` row of kind `media.file_cleanup`; pending cleanups are retried on the next retirement, again only by the owning adapter. External-URL assets have no file to remove.
+- Retirement is not erasure: the origin returns 404 immediately, but public/browser caches can keep a copy for up to one hour.
+- Lists of articles and media (content desk and product desk library) show only the 100 newest items, with local search; older items are not paged.
 
-The owner explicitly approved creating a separate Staging credential. A named credential `SHAHOO Preview Staging media 2026-12-01` was issued on `shahoo-staging/staging` with only storage:read and storage:write. It expires on **2027-03-01 at 00:00 UTC**. Neon branch credentials also cover their descendant branches. The secret was transferred directly into Vercel's existing sensitive Preview variables, scoped to `feat/self-hosted-infra-remediation`; no general Preview, Production or database variable was changed. The secret and access-key value were not printed or committed. Renew or replace the credential before expiry. Existing deployments retain their prior environment snapshots; the new credential was verified in the new deployment below.
+CMS notes: existing static pages keep their routes and slugs; new pages live in `site_pages` at `/pages/{slug}` and only published pages are public. Page/article bodies are plain Persian text (a blank line starts a paragraph; HTML is not executed). Empty article SEO title/description fall back to the owner-written title/summary. Menus, home sections and banners are ordered with up/down buttons validated as a full permutation. Banners cannot be deleted in the UI — deactivate them. Product packages are never deleted (order/inventory references) — deactivate them. Optional product fields (English name, origin, ingredients, usage/storage, SEO, attributes) are stored only when entered; the app never generates product claims.
 
-Deployment `dpl_7gfCqhdcZ8V4cMCSgucUghdzDUFt` built source `7770aaf9068299b1faec9848ab2f673d3cf73936` with that existing branch override and reached READY.
+## 8. Backups
 
-Executed hosted checks with synthetic data:
-- A content-authorized test administrator uploaded an 8×8 synthetic JPEG through the media panel. The asset became visible and application read returned HTTP 200 with 595 bytes.
-- A prefix-limited Neon lookup found exactly the matching object in private `shahoo-media`. Direct unsigned GET of that existing synthetic object returned HTTP 403.
-- The panel's retirement action marked the database asset retired. A subsequent prefix-limited lookup found zero matching active objects. A fresh, cache-bypassing application read returned HTTP 404.
-- Anonymous upload returned HTTP 401. A separately authenticated synthetic account with no permissions received HTTP 403 on upload.
-- Both synthetic administrators were disabled, their synthetic password hashes cleared and sessions revoked. Private local credentials and browser-state files were removed. The retired database record remains as audit evidence.
+A database backup without the matching media backup is not a complete backup: keep both, taken together and restorable together.
 
-The initial post-retirement browser fetch reused a cached 200 response. The existing public media response has a 3,600-second cache lifetime. The fresh request verified origin denial; previously cached public image copies can remain until cache expiry. No permanent-erasure claim is made.
+- **Windows local disk:** task `SHAHOO_Daily_Media_Backup` (04:00, account `ShahooMediaBackup`, after the 03:00 database backup) runs `scripts/windows/backup-media.ps1 -EnvFile .env.media`, producing `C:\shahoo-backups\media\shahoo_media_<yyyyMMdd_HHmmss>.zip` with a non-empty-archive check and 30-day retention (`-BackupDir`, `-RetentionDays`). Restore with `scripts/windows/restore-media.ps1 [-ArchiveFile <zip>] [-Force]` (defaults to the newest archive; type `RESTORE` unless `-Force`): it rejects links, reparse points, absolute or `..` paths, stops `ShahooStore`, moves the current directory to `<dir>.pre-restore-<guid>` (private ACL), extracts into the protected directory and restarts the service.
+- **Docker/Linux:** `scripts/linux/backup-media.sh` / `restore-media.sh` archive the `shahoo_media_data` volume.
+- **S3:** the local scripts refuse `STORAGE_PROVIDER=s3`; use the provider's bucket backup/versioning, paired with the database snapshot.
 
-These hosted #15 criteria have executed evidence. #15 was closed after PR #64 merged and acceptance verification completed. No Production credential, service or data was used.
+Full procedures and post-restore checks: [BACKUP_RESTORE_RUNBOOK.md](BACKUP_RESTORE_RUNBOOK.md).
 
-## S3 request deadline — 2026-12-01
+## 9. Switching provider or moving objects
 
-The existing S3 adapter bounds each PUT, GET and DELETE with a 30-second abort signal. The GET deadline also applies while reading the response body. An aborted write or deletion has an uncertain remote outcome and is not automatically retried. Callers must preserve their existing compensation and error handling. Synthetic transport tests cover stalled requests, body cancellation, 404 handling and non-success responses. Live endpoint behavior remains unverified. Tracked in [Issue #58](https://github.com/shahoo-workspace/shahoo/issues/58), discovered during [#32](https://github.com/shahoo-workspace/shahoo/issues/32).
+Keys do not encode location: `s3:<name>` does not record endpoint, bucket or prefix, and `local:<name>` does not record directory or host. Changing those settings in place re-points **every** existing key of that provider. The resolver cannot bridge two S3 namespaces or two local roots, and there is no migration tool. A serverless host cannot read an old VPS disk just because a key says `local:`.
 
+Controlled procedure (requires separate authorization; not yet executed):
 
-## Backing-object read bounds — Issue #35, 2026-12-03
+1. Privately inventory live keys and pending cleanups; take paired database/object snapshots and validate recovery. Keep the old directory or S3 configuration and permissions. No credentials or customer data in evidence.
+2. Copy objects to the destination without deleting originals; verify counts, bytes and MIME/access with synthetic canaries and representative assets (an HTTP 200 alone is not proof).
+3. Switch new uploads (`STORAGE_PROVIDER`) independently; the old backend must stay reachable by every serving instance until its keys are migrated. Never enable local disk on ephemeral hosts.
+4. To move existing objects, update each pointer conditionally against its expected original key only after destination verification, keeping a private reversible mapping and blocking competing upload/retire writes. Do not bulk-rewrite provider prefixes.
+5. Canary reads, uploads and retirement separately (mind the one-hour cache). Keep originals and old configuration through the rollback period and until no old keys or unresolved cleanups remain.
+6. Roll back upload selection and only pointers whose originals were revalidated; stop on uncertainty. Delete originals only with explicit approval.
 
-Existing [#35](https://github.com/shahoo-workspace/shahoo/issues/35) media/resource scope continues on codex/issue35-bounded-media-reads from main7bbf708f22b14d507722834b3a11c2323746cd46. Local readFile and remote response.arrayBuffer previously had no size cap. This source gap does not establish a live oversized object or attack; no live storage/object/setting was inspected or changed.
+## 10. Known limits and gaps
 
-**Compatibility boundary:**4MiB is the input-image cap, not a valid backing-read cap. The existing PNG sanitizer unfilters/recompresses up to24MiB decoded data and can produce a larger accepted stored file. A deterministic synthetic2048x2048 Sub-filter PNG measured3,596,423 input bytes and12,492,310 accepted output bytes. A new compatibility regression rejected the unpublished4MiB read proposal before publication. Input/decoded acceptance and pixel/signoff logic remain unchanged; their existing constants are shared. MAX_BACKING_IMAGE_BYTES conservatively allows4MiB retained-input metadata +24MiB decoded data +64KiB deflate/framing overhead:28MiB+64KiB (29,425,664 bytes). This covers the current rebuild envelope while bounding reads; it is not permission for larger uploads.
+- No backend migration tool (section 9); mismatched-provider cleanups stay pending. WebP is rejected; HTTPS-URL assets are never fetched or size-checked.
+- Read bounds cap returned data, not total process memory; no concurrency limiter, cache or WAF in the media path.
+- No Production S3 bucket/credential; the Staging credential expires 2027-03-01.
 
-Local reads open one handle, reject nonregular/oversized metadata, then read64KiB chunks with an inclusive backing-limit end offset to detect at most one extra byte if the file grows after stat. Oversized/unreadable/missing local objects retain null/not-found and are not deleted/rewritten. S3 rejects advertised oversize before consumption and independently counts actual chunks when Content-Length is absent/misleading; overflow throws fixed media_read_too_large and the existing public route returns generic503. Exact-limit/empty low-level successful reads retain their behavior. Reader locks are released; unsuccessful/unused GET, PUT and DELETE response bodies are cancelled without reading provider payloads. Cancellation is best effort, not awaited on an untrusted hook.
+## 11. Verification status
 
-Existing30-second S3 transport/body deadlines, status/missing-object semantics, signatures/path/prefix construction and recorded-provider selection remain unchanged. Retained/returned object data is bounded; total process memory is not measured or capped by this change: transport/decoder chunks, runtime/copies, concurrent callers and downstream responses have separate costs. No concurrency/global/edge limiter, cache, live configuration or sanitizer-policy change is introduced. Unknown legacy/corrupt objects beyond the derived envelope become unavailable until authorized operator review/re-upload; no migration/deletion/content repair or cache purge occurs. Existing cached public copies can remain until normal expiry; fresh-origin refusal is not erasure.
-
-EXECUTED — FAIL before correction: five new storage cases failed/eleven existing cases passed; a separate accepted-PNG compatibility case failed against the unpublished4MiB proposal. EXECUTED — PASS on compatible final source: `node --experimental-strip-types --test --test-reporter=tap src/server/media/disk.test.ts src/server/media/sanitize-image.test.ts` —20 passed/zero failed/skipped. Private synthetic temporary files cover exact/overflow envelope and preservation of the accepted expanded PNG through both backends; intercepted fetch covers advertised/actual/absent/misleading lengths, early/overflow cancellation, exact/empty success/reader release and unused status/PUT/DELETE bodies. Existing timeout/status/signature/provider-isolation and GIF checks pass. No provider call or large persistent data. Final full/static/exact-head results belong in master/memory W-017/#35; Staging capacity, active WAF/distributed controls and actual external/owner-host operations remain unverified.
+- Local: `node --experimental-strip-types --test src/server/media/disk.test.ts src/server/media/sanitize-image.test.ts` covers local/S3 adapters with intercepted transport (SigV4 PUT header order against an independently derived signature, timeouts, 404/non-success, read bounds, provider isolation) and the sanitizer.
+- Hosted (2026-12-01, Vercel Preview branch override against Neon Staging, synthetic data): upload through the media panel and app read 200; object present in the private bucket and direct unsigned GET 403; retire → fresh read 404 and object removed; anonymous upload 401; no-permission upload 403.
+- Not verified: Production storage, a Windows VPS local-disk upload/backup/restore round-trip, any physical backend migration.

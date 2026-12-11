@@ -391,18 +391,30 @@ const GUIDE_VIEW_NAMES = [
   "public_guide_recommendation_candidates",
 ];
 
-
 function quoteIdentifier(value) {
-  if (!/^[a-z_][a-z0-9_]*$/i.test(value)) throw new Error("Unexpected SQL identifier in source bundle.");
+  if (!/^[a-z_][a-z0-9_]*$/i.test(value))
+    throw new Error("Unexpected SQL identifier in source bundle.");
   return '"' + value + '"';
 }
 
 export function extractTableNames(ddl) {
-  return [...new Set([...ddl.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)/gi)].map((match) => match[1].toLowerCase()))];
+  return [
+    ...new Set(
+      [...ddl.matchAll(/CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)/gi)].map(
+        (match) => match[1].toLowerCase(),
+      ),
+    ),
+  ];
 }
 
 export function extractViewNames(ddl) {
-  return [...new Set([...ddl.matchAll(/CREATE\s+VIEW\s+([a-z_][a-z0-9_]*)/gi)].map((match) => match[1].toLowerCase()))];
+  return [
+    ...new Set(
+      [...ddl.matchAll(/CREATE\s+VIEW\s+([a-z_][a-z0-9_]*)/gi)].map((match) =>
+        match[1].toLowerCase(),
+      ),
+    ),
+  ];
 }
 
 export function namespaceSchemaSql(source) {
@@ -424,21 +436,29 @@ export function namespaceSchemaSql(source) {
 
   ddl = ddl.replace(
     /^(\s*CREATE\s+(?:UNIQUE\s+)?INDEX\b[^\n]*?\bON\s+)([a-z_][a-z0-9_]*)/gim,
-    (full, prefix, table) => tables.includes(table.toLowerCase()) ? prefix + SCHEMA + "." + table : full,
+    (full, prefix, table) =>
+      tables.includes(table.toLowerCase()) ? prefix + SCHEMA + "." + table : full,
   );
   for (const view of extractViewNames(source)) {
     const escaped = view;
     const refs = [
       new RegExp("(\\bFROM\\s+)" + escaped + "\\b", "gi"),
       new RegExp("(\\bJOIN\\s+)" + escaped + "\\b", "gi"),
-    ];    for (const ref of refs) ddl = ddl.replace(ref, "$1" + SCHEMA + "." + view);
+    ];
+    for (const ref of refs) ddl = ddl.replace(ref, "$1" + SCHEMA + "." + view);
   }
   ddl = ddl.replace(/(\bCREATE\s+VIEW\s+)([a-z_][a-z0-9_]*)/gi, "$1" + SCHEMA + ".$2");
   ddl = ddl.replace(/ON\s+SCHEMA\s+public\b/gi, "ON SCHEMA " + SCHEMA);
   ddl = ddl.replace(/IN SCHEMA\s+public\b/gi, "IN SCHEMA " + SCHEMA);
   ddl = ddl.replace(
     /(\bGRANT\s+SELECT\s+ON\s+)([\s\S]*?)(\s+TO\s+shahoo_web_reader\b)/i,
-    (full, prefix, list, suffix) => prefix + list.split(",").map((name) => SCHEMA + "." + name.trim()).join(", ") + suffix,
+    (full, prefix, list, suffix) =>
+      prefix +
+      list
+        .split(",")
+        .map((name) => SCHEMA + "." + name.trim())
+        .join(", ") +
+      suffix,
   );
   ddl = ddl.replace(/shahoo_web_reader/g, "shahoo_oil_encyclopedia_reader");
   return "CREATE SCHEMA IF NOT EXISTS " + SCHEMA + ";\n" + ddl;
@@ -464,7 +484,10 @@ export function normalizeTableRows(tableName, rows) {
       delete normalized.row_count;
     }
     if (Object.hasOwn(normalized, "location")) {
-      if (Object.hasOwn(normalized, "location_v31") && normalized.location_v31 !== normalized.location) {
+      if (
+        Object.hasOwn(normalized, "location_v31") &&
+        normalized.location_v31 !== normalized.location
+      ) {
         throw new Error("Conflicting location and location_v31 values in Table_Decisions.json.");
       }
       normalized.location_v31 ??= normalized.location;
@@ -479,7 +502,8 @@ export function sortTablesByDependencies(tableNames, foreignKeys) {
   const indegree = new Map(tableNames.map((name) => [name, 0]));
 
   for (const { parentTable, childTable } of foreignKeys) {
-    if (!included.has(parentTable) || !included.has(childTable) || parentTable === childTable) continue;
+    if (!included.has(parentTable) || !included.has(childTable) || parentTable === childTable)
+      continue;
     const children = outgoing.get(parentTable);
     if (!children.has(childTable)) {
       children.add(childTable);
@@ -498,7 +522,9 @@ export function sortTablesByDependencies(tableNames, foreignKeys) {
     }
   }
   if (ordered.length !== tableNames.length) {
-    throw new Error("Foreign-key dependency cycle detected in the active import tables; refusing an unsafe import order.");
+    throw new Error(
+      "Foreign-key dependency cycle detected in the active import tables; refusing an unsafe import order.",
+    );
   }
   return ordered;
 }
@@ -573,11 +599,15 @@ async function insertRows(client, tableName, rows, metadata) {
     const keys = group.keys;
     const allowed = new Set(metadata.columns.keys());
     const unknown = keys.filter((key) => !allowed.has(key));
-    if (unknown.length) throw new Error("Unexpected columns in " + tableName + ".json: " + unknown.join(", "));
+    if (unknown.length)
+      throw new Error("Unexpected columns in " + tableName + ".json: " + unknown.join(", "));
 
     const updates = keys.filter((key) => !metadata.primaryKey.includes(key));
     const conflict = updates.length
-      ? "DO UPDATE SET " + updates.map((key) => quoteIdentifier(key) + " = EXCLUDED." + quoteIdentifier(key)).join(", ")
+      ? "DO UPDATE SET " +
+        updates
+          .map((key) => quoteIdentifier(key) + " = EXCLUDED." + quoteIdentifier(key))
+          .join(", ")
       : "DO NOTHING";
     const batchSize = 100;
 
@@ -601,9 +631,18 @@ async function insertRows(client, tableName, rows, metadata) {
         return "(" + placeholders.join(", ") + ")";
       });
       const statement =
-        "INSERT INTO " + SCHEMA + "." + quoteIdentifier(tableName) +
-        " (" + keys.map(quoteIdentifier).join(", ") + ") VALUES " + tuples.join(", ") +
-        " ON CONFLICT (" + metadata.primaryKey.map(quoteIdentifier).join(", ") + ") " + conflict;
+        "INSERT INTO " +
+        SCHEMA +
+        "." +
+        quoteIdentifier(tableName) +
+        " (" +
+        keys.map(quoteIdentifier).join(", ") +
+        ") VALUES " +
+        tuples.join(", ") +
+        " ON CONFLICT (" +
+        metadata.primaryKey.map(quoteIdentifier).join(", ") +
+        ") " +
+        conflict;
       await client.query(statement, values);
     }
   }
@@ -616,7 +655,9 @@ async function populateRecordSources(client, imported) {
       if (!Array.isArray(row.source_ids)) continue;
       const recordId = row[item.primaryKey];
       if (recordId === null || recordId === undefined) continue;
-      for (const sourceId of new Set(row.source_ids.filter((value) => typeof value === "string" && value))) {
+      for (const sourceId of new Set(
+        row.source_ids.filter((value) => typeof value === "string" && value),
+      )) {
         links.push([item.tableName, String(recordId), sourceId, "support"]);
       }
     }
@@ -626,14 +667,24 @@ async function populateRecordSources(client, imported) {
     const batch = links.slice(offset, offset + 500);
     const values = [];
     let parameter = 0;
-    const tuples = batch.map((row) => "(" + row.map((value) => {
-      parameter += 1;
-      values.push(value);
-      return "$" + parameter;
-    }).join(", ") + ")");
+    const tuples = batch.map(
+      (row) =>
+        "(" +
+        row
+          .map((value) => {
+            parameter += 1;
+            values.push(value);
+            return "$" + parameter;
+          })
+          .join(", ") +
+        ")",
+    );
     await client.query(
-      "INSERT INTO " + SCHEMA + ".record_sources (table_name, record_id, source_id, role) " +
-        "VALUES " + tuples.join(", ") +
+      "INSERT INTO " +
+        SCHEMA +
+        ".record_sources (table_name, record_id, source_id, role) " +
+        "VALUES " +
+        tuples.join(", ") +
         " ON CONFLICT (table_name, record_id, source_id) DO NOTHING",
       values,
     );
@@ -641,13 +692,32 @@ async function populateRecordSources(client, imported) {
   return links.length;
 }
 
-
-
 async function seedGuideTaxonomy(client) {
   const areas = [
-    ["hair", "hair", "Hair", "مو", "مرور موضوعات ثبت‌شده در دانشنامه درباره ساقه مو و ناحیه ریشه و پوست سر.", 10],
-    ["skin", "skin", "Skin", "پوست", "مرور موضوعات ثبت‌شده در دانشنامه درباره کاربردهای پوستی.", 20],
-    ["topical", "topical-use", "Topical use", "کاربرد موضعی", "مرور موضوعات ثبت‌شده در دانشنامه درباره کاربرد موضعی و ماساژ.", 30],
+    [
+      "hair",
+      "hair",
+      "Hair",
+      "مو",
+      "مرور موضوعات ثبت‌شده در دانشنامه درباره ساقه مو و ناحیه ریشه و پوست سر.",
+      10,
+    ],
+    [
+      "skin",
+      "skin",
+      "Skin",
+      "پوست",
+      "مرور موضوعات ثبت‌شده در دانشنامه درباره کاربردهای پوستی.",
+      20,
+    ],
+    [
+      "topical",
+      "topical-use",
+      "Topical use",
+      "کاربرد موضعی",
+      "مرور موضوعات ثبت‌شده در دانشنامه درباره کاربرد موضعی و ماساژ.",
+      30,
+    ],
   ];
   for (const row of areas) {
     await client.query(
@@ -658,9 +728,25 @@ async function seedGuideTaxonomy(client) {
 
   const categories = [
     ["cat-hair-shaft", "hair", "ساقه مو", "hair-shaft", "Hair shaft", "ساقه مو", 10],
-    ["cat-hair-roots-scalp", "hair", "ریشه مو و پوست سر", "hair-roots-scalp", "Hair roots & scalp", "ریشه مو و پوست سر", 20],
+    [
+      "cat-hair-roots-scalp",
+      "hair",
+      "ریشه مو و پوست سر",
+      "hair-roots-scalp",
+      "Hair roots & scalp",
+      "ریشه مو و پوست سر",
+      20,
+    ],
     ["cat-skin", "skin", "پوست", "skin-care", "Skin care", "پوست", 10],
-    ["cat-traditional-topical", "topical", "سنتی و موضعی", "traditional-topical", "Traditional & topical", "سنتی و موضعی", 10],
+    [
+      "cat-traditional-topical",
+      "topical",
+      "سنتی و موضعی",
+      "traditional-topical",
+      "Traditional & topical",
+      "سنتی و موضعی",
+      10,
+    ],
     ["cat-massage", "topical", "ماساژ", "massage", "Massage", "ماساژ", 20],
   ];
   for (const row of categories) {
@@ -726,7 +812,15 @@ async function seedGuideTaxonomy(client) {
     if (!categoryId || !application.app_id || !application.name_fa) continue;
     await client.query(
       "INSERT INTO oil_encyclopedia.guide_concerns (id, category_id, source_app_id, slug, name_en, name_fa, sort_order) VALUES ($1,$2,$3,$4,$5,$6,$7)",
-      ["concern-" + application.app_id.toLowerCase(), categoryId, application.app_id, application.app_id.toLowerCase(), englishConcernLabels.get(application.app_id) ?? null, application.name_fa, concerns * 10],
+      [
+        "concern-" + application.app_id.toLowerCase(),
+        categoryId,
+        application.app_id,
+        application.app_id.toLowerCase(),
+        englishConcernLabels.get(application.app_id) ?? null,
+        application.name_fa,
+        concerns * 10,
+      ],
     );
     concerns += 1;
   }
@@ -746,15 +840,33 @@ async function seedGuideTaxonomy(client) {
     "INSERT INTO oil_encyclopedia.guide_recommendation_reviews (oil_id) " +
       "SELECT oil_id FROM oil_encyclopedia.oils ON CONFLICT (oil_id) DO NOTHING",
   );
-  console.log("[oil-import] guide taxonomy: 3 areas, " + categories.length + " categories, " + concerns + " concerns, " + mappings.rowCount + " hidden mappings, " + recommendationReviews.rowCount + " pending recommendation reviews");
-  return { areas: areas.length, categories: categories.length, concerns, hiddenMappings: mappings.rowCount, pendingRecommendationReviews: recommendationReviews.rowCount };
+  console.log(
+    "[oil-import] guide taxonomy: 3 areas, " +
+      categories.length +
+      " categories, " +
+      concerns +
+      " concerns, " +
+      mappings.rowCount +
+      " hidden mappings, " +
+      recommendationReviews.rowCount +
+      " pending recommendation reviews",
+  );
+  return {
+    areas: areas.length,
+    categories: categories.length,
+    concerns,
+    hiddenMappings: mappings.rowCount,
+    pendingRecommendationReviews: recommendationReviews.rowCount,
+  };
 }
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const targetBranch = args.get("targetBranch");
   if (!args.get("confirm") || !targetBranch || /production|main/i.test(targetBranch)) {
-    throw new Error("Refusing import. Supply --confirm-non-production and --target-branch <non-production-branch>.");
+    throw new Error(
+      "Refusing import. Supply --confirm-non-production and --target-branch <non-production-branch>.",
+    );
   }
   const sourceDir = process.env.OIL_ENCYCLOPEDIA_SOURCE_DIR?.trim();
   const connectionString = process.env.OIL_ENCYCLOPEDIA_IMPORT_URL?.trim();
@@ -762,7 +874,9 @@ async function main() {
   const expectedHost = process.env.OIL_ENCYCLOPEDIA_IMPORT_EXPECTED_HOST?.trim().toLowerCase();
   const expectedDatabase = process.env.OIL_ENCYCLOPEDIA_IMPORT_EXPECTED_DATABASE?.trim();
   if (!sourceDir || !connectionString || !expectedHost || !expectedDatabase) {
-    throw new Error("Set OIL_ENCYCLOPEDIA_SOURCE_DIR, OIL_ENCYCLOPEDIA_IMPORT_URL, OIL_ENCYCLOPEDIA_IMPORT_EXPECTED_HOST and OIL_ENCYCLOPEDIA_IMPORT_EXPECTED_DATABASE. DATABASE_URL is never used.");
+    throw new Error(
+      "Set OIL_ENCYCLOPEDIA_SOURCE_DIR, OIL_ENCYCLOPEDIA_IMPORT_URL, OIL_ENCYCLOPEDIA_IMPORT_EXPECTED_HOST and OIL_ENCYCLOPEDIA_IMPORT_EXPECTED_DATABASE. DATABASE_URL is never used.",
+    );
   }
 
   if (!configuredTarget || configuredTarget !== targetBranch) {
@@ -779,31 +893,58 @@ async function main() {
   }
   const actualDatabase = decodeURIComponent(importUrl.pathname.replace(/^\//, ""));
   if (importUrl.hostname.toLowerCase() !== expectedHost || actualDatabase !== expectedDatabase) {
-    throw new Error("Import URL host/database do not match the explicitly allowlisted non-production target.");
+    throw new Error(
+      "Import URL host/database do not match the explicitly allowlisted non-production target.",
+    );
   }
   if (!/^(staging|test|dev|.*integration.*)$/i.test(targetBranch)) {
-    throw new Error("Import target must be a clearly named Staging, test, dev or integration branch.");
+    throw new Error(
+      "Import target must be a clearly named Staging, test, dev or integration branch.",
+    );
   }
 
   const root = resolve(sourceDir);
   const validatorPath = join(root, "validation", "validate_v32.py");
-  const validatorCommands = process.platform === "win32" ? [["py", ["-3", validatorPath]], ["python", [validatorPath]]] : [["python3", [validatorPath]], ["python", [validatorPath]]];
+  const validatorCommands =
+    process.platform === "win32"
+      ? [
+          ["py", ["-3", validatorPath]],
+          ["python", [validatorPath]],
+        ]
+      : [
+          ["python3", [validatorPath]],
+          ["python", [validatorPath]],
+        ];
   let validatorResult = null;
   for (const [command, commandArgs] of validatorCommands) {
-    const result = spawnSync(command, commandArgs, { cwd: root, encoding: "utf8", windowsHide: true });
+    const result = spawnSync(command, commandArgs, {
+      cwd: root,
+      encoding: "utf8",
+      windowsHide: true,
+    });
     if (!result.error) {
       validatorResult = result;
       break;
     }
   }
-  if (!validatorResult) throw new Error("Python 3 is required to run validation/validate_v32.py before import.");
+  if (!validatorResult)
+    throw new Error("Python 3 is required to run validation/validate_v32.py before import.");
   if (validatorResult.status !== 0) {
-    throw new Error("The v3.2 dataset validator failed. Review its output before importing. " + (validatorResult.stderr || ""));
+    throw new Error(
+      "The v3.2 dataset validator failed. Review its output before importing. " +
+        (validatorResult.stderr || ""),
+    );
   }
-  const validationReport = JSON.parse(await readFile(join(root, "data", "validation_report.json"), "utf8"));
-  if (validationReport.version !== "3.2" || validationReport.errors !== 0 ||
-      validationReport.warnings !== 0 || validationReport.active_tables !== EXPECTED_DATA_TABLES ||
-      validationReport.fail_closed_tests !== validationReport.fail_closed_tests_passed) {
+  const validationReport = JSON.parse(
+    await readFile(join(root, "data", "validation_report.json"), "utf8"),
+  );
+  if (
+    validationReport.version !== "3.2" ||
+    validationReport.errors !== 0 ||
+    validationReport.warnings !== 0 ||
+    validationReport.active_tables !== EXPECTED_DATA_TABLES ||
+    validationReport.fail_closed_tests !== validationReport.fail_closed_tests_passed
+  ) {
     throw new Error("The generated v3.2 validation report does not meet the import gate.");
   }
 
@@ -813,23 +954,39 @@ async function main() {
     .filter((file) => file.endsWith(".json") && !SKIP_FILES.has(file))
     .sort();
   if (files.length !== EXPECTED_DATA_TABLES) {
-    throw new Error("Expected " + EXPECTED_DATA_TABLES + " active JSON tables; found " + files.length + ".");
+    throw new Error(
+      "Expected " + EXPECTED_DATA_TABLES + " active JSON tables; found " + files.length + ".",
+    );
   }
-  if (extractTableNames(ddl).length !== EXPECTED_DDL_TABLES || extractViewNames(ddl).length !== EXPECTED_PUBLIC_VIEWS) {
+  if (
+    extractTableNames(ddl).length !== EXPECTED_DDL_TABLES ||
+    extractViewNames(ddl).length !== EXPECTED_PUBLIC_VIEWS
+  ) {
     throw new Error("Unexpected v3.2 DDL structure; stop and review the source bundle.");
   }
 
   const client = new pg.Client({ connectionString, connectionTimeoutMillis: 10_000 });
   await client.connect();
   try {
-    const target = await client.query("SELECT current_database() AS database_name, current_user AS role_name");
-    console.log("[oil-import] target branch: " + targetBranch + "; database: " + target.rows[0].database_name + "; role: " + target.rows[0].role_name);
+    const target = await client.query(
+      "SELECT current_database() AS database_name, current_user AS role_name",
+    );
+    console.log(
+      "[oil-import] target branch: " +
+        targetBranch +
+        "; database: " +
+        target.rows[0].database_name +
+        "; role: " +
+        target.rows[0].role_name,
+    );
     const existing = await client.query(
       "SELECT EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = $1) AS exists",
       [SCHEMA],
     );
     if (existing.rows[0].exists) {
-      throw new Error("Schema " + SCHEMA + " already exists. Refusing to overwrite or merge an existing import.");
+      throw new Error(
+        "Schema " + SCHEMA + " already exists. Refusing to overwrite or merge an existing import.",
+      );
     }
 
     await client.query("BEGIN");
@@ -858,18 +1015,26 @@ async function main() {
       const viewNames = [...extractViewNames(ddl), ...GUIDE_VIEW_NAMES];
       const viewCounts = {};
       for (const view of viewNames) {
-        const result = await client.query("SELECT count(*)::int AS count FROM " + SCHEMA + "." + quoteIdentifier(view));
+        const result = await client.query(
+          "SELECT count(*)::int AS count FROM " + SCHEMA + "." + quoteIdentifier(view),
+        );
         viewCounts[view] = result.rows[0].count;
       }
       await client.query("COMMIT");
-      console.log(JSON.stringify({
-        schema: SCHEMA,
-        dataTables: imported.length,
-        recordSourceLinks,
-        guideTaxonomy,
-        publicViewCounts: viewCounts,
-        note: "Customer-facing views remain fail-closed; only signed-off records are returned.",
-      }, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            schema: SCHEMA,
+            dataTables: imported.length,
+            recordSourceLinks,
+            guideTaxonomy,
+            publicViewCounts: viewCounts,
+            note: "Customer-facing views remain fail-closed; only signed-off records are returned.",
+          },
+          null,
+          2,
+        ),
+      );
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;

@@ -1,7 +1,95 @@
+# Changelog
+
+Newest first. Older entries describe their own date; current state is in [docs/STATUS.md](docs/STATUS.md).
+
+## 2026-12-11 — Reviewed owner snapshot integration
+
+- Integrate the owner's December 7 source and consolidated documentation without importing its independent Git history; preserve merged Oil Guide taxonomy/mobile work and PR #104's clean Vercel install.
+- Harden streamed payment callbacks, unknown intent outcomes and crash reconciliation; keep malformed accepted SMS outcomes unknown instead of resending.
+- Serialize coupon claims for account and delivery-mobile identities; use inventory-before-coupon lock ordering. Bound new external worker operations with per-run deadlines.
+- Add focused regression and independent PostgreSQL coupon contention coverage; prepare the existing Windows guide for a private disposable-host rehearsal. Live providers and owner-VPS acceptance remain separate.
+
+## 2026-12-07 — Queue T11–T31 (local only)
+
+Owner decisions: CAPTCHA (T02) and admin MFA (T10) deferred; the old preview credential (T04) is closed; guest stock hold 60 minutes (T11). Fixed, each with tests or a browser check (nothing pushed, deployed or connected):
+
+- **T11** Default guest hold 60 min (signed-in customers keep 24 h).
+- **T12** `npm run db:preflight`: read-only check of pending migrations and of the rows that would make `0021`/`0024` abort; runbook 8.1 gives the production upgrade procedure.
+- **T14** Off-site backup scripts (age encryption, rclone `--immutable`, size check, staleness refusal) and a monitor check; key and bucket are the owner's.
+- **T16** Per-IP and per-network request budget for search, pages, server functions and media (HTTP 429 + `Retry-After`; payment callbacks, health and internal peers exempt). Upstream WAF/DDoS and load testing stay with the owner.
+- **T17** Review moderation queue by status with counts; pending oldest first; refresh after each action.
+- **T18** Menu, footer and content links navigate without a full page reload (`SiteLink`).
+- **T19** Pages use resized WebP copies of the stock logos (931 KB → 10–68 KB); original photos moved out of `public/` to `brand-sources/`; product images have width/height.
+- **T20** Absolute og:image/og:url, product and article share tags, oil guide pages in the sitemap when enabled.
+- **T21** 38 unused dependencies removed.
+- **T27** Checkout fields carry autocomplete tokens and `required`.
+- **T28** One digit-conversion module; amounts print with the Persian separator (`۱٬۹۹۰٬۰۰۰ تومان`).
+- **T29** `npm test` fails if a source test file is in no group.
+- **T30** Package name `shahoo`; `engines.node >=22.12.0` (Windows guide corrected from 22.7).
+- **T31** Linux health monitor sends Bale webhook alerts.
+- **T33** Repository formatted with Prettier on the owner's go-ahead; CI runs `npm run format:check`; source-text tests ignore layout.
+- **T32** `content-desk.tsx` split into a 201-line shell and eight tab files under `content-desk-tabs/` (code moved unchanged). ESLint now reports 0 warnings.
+
+New env keys (optional): `SHAHOO_RATE_LIMIT`, `SHAHOO_RATE_LIMIT_SCALE`, `OFFSITE_*` (see the runbook). Open: T13/T15 (owner host), T14 setup, T16 upstream, T24 (issue text needed), T25, T26, T32.
+
+## 2026-12-06 — Prioritized work queue T01–T36 and fixes (local only)
+
+GitHub Issues and review findings were merged into one prioritized queue in [docs/STATUS.md](docs/STATUS.md) (stable IDs `T01`–`T36`). Fixed, each with tests (nothing pushed, deployed or connected to a live provider):
+
+- **T01** Admin status move can no longer cancel an order with an active payment attempt (shared `payments/attempt-states.ts`).
+- **T02** (main part) OTP budget: new mobiles may use 60% of the shared day/burst caps so existing customers keep a reserved lane; per-network cap (IPv4 /24, IPv6 /64); `SHAHOO_OTP_DAY_MAX`/`SHAHOO_OTP_BURST_MAX`. CAPTCHA still open.
+- **T03** Optional per-customer coupon limit (migration `0026_coupon_per_customer_limit.sql`); a late payment must re-claim the coupon use under the same limits.
+- **T05** Media upload refuses cross-site requests (`Sec-Fetch-Site`/`Origin`).
+- **T06** Removed AI-platform preview leftovers (preview host bridge, multiplayer, app-data, unused Better-Auth scaffold and its migration, platform scripts/config; packages `better-auth`, `kysely`, `jose`).
+- **T07/T23** Nonce-based CSP without script `unsafe-inline` (checked on a production build in a browser); `img-src` same-origin plus `SHAHOO_CSP_IMG_HOSTS`; app HSTS `max-age=31536000`; Caddy Permissions-Policy matches the app.
+- **T08** `docker-compose.yml` shares one payment/SMS env block between app and worker and adds the missing keys; blank S3 keys no longer hide `AWS_*`.
+- Docker image now copies `server/` — before, it shipped without the security-header middleware.
+- **T09** Reads no longer seed or sweep holds on every request (seed once per process; read sweeps at most once a minute; one reservation diagnostic per order per day).
+- **T10** (main part) Admin idle timeout (60 min, `SHAHOO_ADMIN_IDLE_MINUTES`) and revoke-all-sessions on password rotation/recovery. MFA still open.
+- **T13** (part) Windows restore keeps `audit_logs` append-only and prints the post-restore reminder.
+- **T22** Worker closes a sandbox attempt stuck in `provider_outcome_unknown` after hold and grace; IDPay stub removed.
+
+New env keys: `SHAHOO_OTP_DAY_MAX`, `SHAHOO_OTP_BURST_MAX`, `SHAHOO_ADMIN_IDLE_MINUTES`, `SHAHOO_CSP_IMG_HOSTS` (all optional). New migration: `0026`.
+
+## 2026-12-06 — Documentation and agent-rule consolidation (local only)
+
+- All project documents were read and consolidated: ≈37 active Markdown files and the 46-file `docs/archive` → 17 files. Removed: the long-form master report, handoff, issue index, capability/provider matrices, code review and checklist (merged into the new single living report [docs/STATUS.md](docs/STATUS.md)); the archive; and guides merged into their topic guide (payment state machine, PayPing/SMS.ir checklists, Batch 09 evidence → payment/SMS guide; CMS media and Neon storage → media guide; Windows compatibility → Windows guide; Production guide → architecture/config reference; PostgreSQL verification → backup/restore runbook; release 1.0.0 and release verification → release checklist). History stays in git.
+- [AGENTS.md](AGENTS.md) rewritten: three-file onboarding, one place per kind of fact (STATUS / CHANGELOG / DECISIONS / MEMORY / guides), no per-step reporting, no actor/model provenance logs, full test suite once before handover instead of the five-PR counter, Issues only for significant problems, explicit ZIP-mode workflow. Safety rules unchanged.
+- [DECISIONS.md](DECISIONS.md) rewritten as a current, area-grouped list (obsolete batch-process items and decisions contradicted by later work — e.g. "no cron", "no file upload" — removed or corrected). [docs/MEMORY.md](docs/MEMORY.md) reduced to owner decisions + a one-line session log. PR template and CONTRIBUTING shortened.
+- `src/server/payments/service.ts` comment no longer points to a deleted report.
+
+## 2026-12-05 — Unreleased: payment/SMS infrastructure and checklist fixes #1–#19 (local only)
+
+Local offline work on a ZIP copy; nothing was pushed, merged, deployed or connected to a live provider, and no secret was added. Problems come from the code review (scores in [docs/STATUS.md](docs/STATUS.md)) and are tracked row by row in the local work queue in [docs/STATUS.md](docs/STATUS.md). See [memory W-029](docs/MEMORY.md).
+
+Round 1 — payment gateway and SMS infrastructure (checklist #1–#6; providers intentionally not connected):
+
+- Added a generic gateway layer in `src/server/payments/gateways/` and `src/server/payments/gateway-lifecycle.ts`. `PAYMENT_PROVIDER` now accepts `payping` (existing path), `zarinpal`, `zibal` and `sandbox`. Real money needs `PAYMENT_LIVE=1`, `NODE_ENV=production` and an https `APP_URL`; anything else fails closed. Callback route `/api/payment/gateway/<provider>/callback`; staff-only sandbox bank page `/payment/sandbox/<code>`. Network/5xx/ambiguous answers become `provider_outcome_unknown` and the worker reconciles them every 5 minutes. One active attempt per order is kept.
+- SMS adapters for SMS.ir, Kavenegar, Melipayamak and IPPanel/Faraz (`src/server/sms/providers.ts`). Order SMS goes through the transactional `sms_outbox` table (migration `0023_sms_outbox.sql`) and the worker (`scripts/release-expired-holds.mjs`). Templates `SMS_TEMPLATE_ORDER_PLACED/_PAID/_STATUS/_SHIPMENT`; enabled by `SMS_ORDER_NOTIFICATIONS=1`. An unknown send outcome is not resent.
+- Percent coupons are rounded to whole Toman.
+- Windows: the worker env allowlist and `prepare-identities.ps1` copy provider keys into `.env.worker`; the `runtime-env.ps1` allowlist is extended; `start-shahoo.ps1` copies `.env.windows.example`. `docker-compose.yml` passes the keys to app and worker.
+- New docs: [payment and SMS guide](docs/PAYMENT_AND_SMS_INTEGRATION.md); the review findings became the work queue in [docs/STATUS.md](docs/STATUS.md).
+
+Round 2 — checklist fixes #7–#19:
+
+- #7 `SHAHOO_MAX_OPEN_ORDERS` (default 3, range 1–20) caps open unpaid held orders per customer or mobile, under an advisory lock in checkout.
+- #8/#9 migration `0024_integrity_indexes.sql`: foreign-key and open-order partial indexes; CHECKs `orders_status_known` (legacy `'pending'` allowed), `orders_payment_status_known`, `orders_stock_state_known`, `inventory_reserved_within_on_hand`. The preflight fails clearly on bad legacy data. Mirrored in `schema.ts`.
+- #10/#11 new `scripts/windows/create-database.ps1` and `scripts/windows/migrate-db.ps1`; [Windows guide](docs/WINDOWS_SERVER_DEPLOYMENT.md) gained "1a. Fast path — correct order"; `.env.windows.example` gained `SHAHOO_ADMIN_EMAIL/PASSWORD_HASH/NAME` and `SHAHOO_MAX_OPEN_ORDERS`.
+- #12 admin login lockout is keyed by account+IP; busy floods charge the attacker IP, so an attacker can no longer lock the admin out globally.
+- #13 legacy IIS `web.config` redirects HTTP to HTTPS (except `/.well-known/acme-challenge/`) and sends HSTS `max-age=31536000` on TLS only. `includeSubDomains`/`preload` stay off pending the owner; the docs no longer claim them.
+- #14 migration `0025_audit_logs_append_only.sql`: a trigger blocks UPDATE/DELETE/TRUNCATE on `audit_logs` for every role; `scripts/init-db.sql` grants the runtime role only SELECT, INSERT.
+- #15 inventory rows are locked in variant-id order in checkout, hold release, capture and restock; checkout retries 40P01/40001 up to 3 times, then shows a Persian message instead of a 500.
+- #16 admin cancel of an unpaid order locks the order and refuses when a payment attempt is active or `paymentStatus` is not `unpaid`.
+- #17 a zero price is a validation error (minimum 1 Toman), not a database 500.
+- #18 the "rating" sort uses a Bayesian average of approved non-sample reviews; unrated products sort last.
+- #19 support ticket codes are `SP-YYYYMMDD-XXXXXX` with collision retry; notices go to the customer's mobile in Persian, only on staff replies.
+
+Checks: full local runner exited 0 (final run on local commit `ec8f17d`: scripts 185 passed/2 Windows-only skips, application 300 passed, migration-integration 238 passed/1 PostgreSQL-only skip — 723 passed, 0 failed, 3 skipped), `tsc` and ESLint clean. The new and changed PowerShell scripts were **not executed** locally (no PowerShell); Windows CI or the target host must verify them. Migrations `0023`–`0025` still have to be applied on the server (`migrate-db.ps1` on Windows). Rows #20–#38 are open; #39–#40 need the owner.
+
 ## 2026-11-25 — Self-hosted integration and repository documentation
 
 - Merged the audited self-hosted candidate, including server and worker support, Linux and Windows recovery, CMS and order changes, into `main` at `c282747`. [PR #11](https://github.com/shahoo-workspace/shahoo/pull/11)
-- Recorded the pre-merge CI evidence, Preview verification and remaining release gates. [Test report](TEST_REPORT.md) · [Milestone](https://github.com/shahoo-workspace/shahoo/milestone/1)
+- Recorded the pre-merge CI evidence, Preview verification and remaining release gates. [Milestone](https://github.com/shahoo-workspace/shahoo/milestone/1)
 - Added a repository overview, contributor guide, and issue and PR templates. [README](README.md) · [Contributing](CONTRIBUTING.md)
 - Prepared additional migration tests in draft PR #12. Execution is deferred at the owner's request. [PR #12](https://github.com/shahoo-workspace/shahoo/pull/12)
 
@@ -22,19 +110,6 @@
 - Windows VPS build/start commands and a cross-platform Node test runner were added.
 - WebP uploads are temporarily disabled until a maintained decoder/encoder can be installed; chunk-only validation is no longer accepted.
 - These source changes have not passed typecheck/lint/build/tests in the current environment because `npm ci` could not complete (registry timeout; missing offline `zustand@5.0.15`). External PostgreSQL, provider, Windows VPS, MFA, browser E2E, and backup/restore gates remain open.
-
-<!-- BATCH 08 REVISION 02.1 CURRENT STATUS -->
-# Current change notice — Batch 08 Revision 02.1
-
-- Revision 02 is the latest completed remediation; 02.1 reconciles current documentation, preserves the old issue register as historical, and records release blockers without changing application source as part of this documentation update.
-- [REMAINING_ISSUES.md](REMAINING_ISSUES.md) distinguishes resolved quote/cart and prior dependency findings from actual open issues and unverified deployment checks. [BATCH_08_FINAL_RELEASE_EVIDENCE.md](BATCH_08_FINAL_RELEASE_EVIDENCE.md) records actual 02.1 test/audit results; Revision 02 numbers are previous evidence only.
-- Decision remains **NOT READY FOR RELEASE**. Final approval has not been granted. Batch 09 has not started; no provider integration or production hosting is authorized.
-
-**Historical content notice:** Entries below are historical batch/version records, not current approval, security, test or roadmap status. Conflicting current-status claims are superseded by this 02.1 notice and the linked current documents.
-
----
-
-# Changelog
 
 ## Batch 04 correction — 2026-11-19 (Production homepage initialization)
 
@@ -216,7 +291,7 @@
 - Empty App Builder scaffold. No SHAHOO routes, no app database schema.
 
 
-## v1.0.0 — Batch 06 product management and dynamic CMS (2026-11-19)
+## Batch 06 — product management and dynamic CMS (2026-11-19)
 
 - Extended the existing product admin form for stored product text/SEO/oil-guide/spec fields and retained the current variant, pricing, inventory, status and SKU model; optional product facts are not fabricated.
 - Added product gallery selection, primary promotion, safe association removal and audited exact-order changes through the existing normalized media relationships.

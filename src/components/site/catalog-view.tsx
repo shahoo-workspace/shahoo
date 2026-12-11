@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { SlidersHorizontal, X, Check as CheckIcon, Sparkles, Percent, PackageCheck, Flame } from "lucide-react";
+import { SlidersHorizontal, X, Sparkles, Percent, PackageCheck, Flame } from "lucide-react";
 import { useState } from "react";
 import { formatTomanFromIrr, toPersianNum } from "@/lib/format";
 import type { CatalogQuery, CategoryCard, ProductCard } from "@/lib/store-types";
@@ -38,7 +38,7 @@ export function CatalogView({
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
   const setSearch = (patch: Partial<CatalogQuery> & { maxToman?: number | null }) => {
-    const maxToman = "maxToman" in patch ? patch.maxToman ?? null : query.maxToman;
+    const maxToman = "maxToman" in patch ? (patch.maxToman ?? null) : query.maxToman;
     void navigate({
       to: "/products",
       search: {
@@ -56,11 +56,11 @@ export function CatalogView({
 
   const hasActiveFilters = Boolean(
     query.category !== "all" ||
-      query.maxToman !== null ||
-      query.organic ||
-      query.discounted ||
-      query.best ||
-      query.available
+    query.maxToman !== null ||
+    query.organic ||
+    query.discounted ||
+    query.best ||
+    query.available,
   );
 
   const clearAllFilters = () => {
@@ -80,7 +80,10 @@ export function CatalogView({
   };
 
   const currentMax = query.maxToman ?? PRICE_SLIDER_MAX;
-  const sliderPercent = Math.min(100, Math.max(0, ((currentMax - PRICE_SLIDER_MIN) / (PRICE_SLIDER_MAX - PRICE_SLIDER_MIN)) * 100));
+  const sliderPercent = Math.min(
+    100,
+    Math.max(0, ((currentMax - PRICE_SLIDER_MIN) / (PRICE_SLIDER_MAX - PRICE_SLIDER_MIN)) * 100),
+  );
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8">
@@ -90,7 +93,8 @@ export function CatalogView({
           <p className={pageKicker}>SHAHOO SELECTION</p>
           <h1 className={pageTitle}>فروشگاه محصولات شاهو</h1>
           <p className="mt-2 max-w-xl text-sm leading-7 text-muted">
-            روغن‌های خالص فرابکر، کره‌های آجیلی طبیعی، مغزها و گیاهان دارویی منتخب. تمامی قیمت‌ها به تومان است.
+            روغن‌های خالص فرابکر، کره‌های آجیلی طبیعی، مغزها و گیاهان دارویی منتخب. تمامی قیمت‌ها به
+            تومان است.
           </p>
         </div>
 
@@ -108,7 +112,11 @@ export function CatalogView({
 
       {/* Category Pills Slider */}
       <div className="mb-6 flex gap-2 overflow-x-auto pb-2 scrollbar-none">
-        <FilterButton active={query.category === "all"} onClick={() => setSearch({ category: "all" })} label="همه محصولات" />
+        <FilterButton
+          active={query.category === "all"}
+          onClick={() => setSearch({ category: "all" })}
+          label="همه محصولات"
+        />
         {categories.map((category) => (
           <FilterButton
             key={category.id}
@@ -136,12 +144,16 @@ export function CatalogView({
         {/* Main Products Grid */}
         <div className="space-y-4 lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line/60 bg-paper/60 px-4 py-2.5">
-            <p className="text-sm font-bold text-forest">{toPersianNum(products.length)} کالا در دسته‌بندی</p>
+            <p className="text-sm font-bold text-forest">
+              {toPersianNum(products.length)} کالا در دسته‌بندی
+            </p>
             <label className="flex items-center gap-2 text-sm">
               <span className="text-xs font-medium text-muted">مرتب‌سازی:</span>
               <select
                 value={query.sort}
-                onChange={(event) => setSearch({ sort: event.target.value as CatalogQuery["sort"] })}
+                onChange={(event) =>
+                  setSearch({ sort: event.target.value as CatalogQuery["sort"] })
+                }
                 className="h-10 rounded-xl border border-line bg-paper px-3 text-xs font-bold text-ink focus:border-gold focus:outline-none"
               >
                 {sorts.map(([value, label]) => (
@@ -155,8 +167,12 @@ export function CatalogView({
 
           {products.length === 0 ? (
             <div className="rounded-3xl border border-line bg-paper p-12 text-center">
-              <p className="text-base font-bold text-forest">هیچ محصولی با فیلترهای انتخابی یافت نشد.</p>
-              <p className="mt-2 text-xs text-muted">پیشنهاد می‌کنیم سقف قیمت را افزایش داده یا فیلترها را حذف کنید.</p>
+              <p className="text-base font-bold text-forest">
+                هیچ محصولی با فیلترهای انتخابی یافت نشد.
+              </p>
+              <p className="mt-2 text-xs text-muted">
+                پیشنهاد می‌کنیم سقف قیمت را افزایش داده یا فیلترها را حذف کنید.
+              </p>
               <button
                 type="button"
                 onClick={clearAllFilters}
@@ -295,7 +311,15 @@ export function CatalogView({
   );
 }
 
-function FilterButton({ active, label, onClick }: { active: boolean; label: string; onClick: () => void }) {
+function FilterButton({
+  active,
+  label,
+  onClick,
+}: {
+  active: boolean;
+  label: string;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"

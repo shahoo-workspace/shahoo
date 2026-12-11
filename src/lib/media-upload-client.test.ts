@@ -8,8 +8,14 @@ test("file checks give understandable Persian messages", () => {
   assert.equal(validateUploadFile({ type: "image/png", size: 0 }), UPLOAD_MESSAGES.empty);
   assert.equal(validateUploadFile({ type: "application/pdf", size: 100 }), UPLOAD_MESSAGES.type);
   assert.equal(validateUploadFile({ type: "image/svg+xml", size: 100 }), UPLOAD_MESSAGES.type);
-  assert.equal(validateUploadFile({ type: "image/jpeg", size: MAX_IMAGE_BYTES + 1 }), UPLOAD_MESSAGES.size);
-  assert.equal(validateUploadFile({ type: "image/webp", size: MAX_IMAGE_BYTES }), UPLOAD_MESSAGES.type);
+  assert.equal(
+    validateUploadFile({ type: "image/jpeg", size: MAX_IMAGE_BYTES + 1 }),
+    UPLOAD_MESSAGES.size,
+  );
+  assert.equal(
+    validateUploadFile({ type: "image/webp", size: MAX_IMAGE_BYTES }),
+    UPLOAD_MESSAGES.type,
+  );
   assert.equal(validateUploadFile({ type: "image/jpeg", size: 1234 }), null);
 });
 
@@ -24,7 +30,10 @@ test("success is reported only when the server answers ok: true", async () => {
 });
 
 test("server refusal text is shown; an empty one falls back to a Persian message", async () => {
-  const shown = await uploadMedia(reply({ ok: false, message: "فقط تصویر سالم پذیرفته می‌شود." }), "f");
+  const shown = await uploadMedia(
+    reply({ ok: false, message: "فقط تصویر سالم پذیرفته می‌شود." }),
+    "f",
+  );
   assert.deepEqual(shown, { ok: false, message: "فقط تصویر سالم پذیرفته می‌شود." });
   const fallback = await uploadMedia(reply({ ok: false, message: "  " }), "f");
   assert.deepEqual(fallback, { ok: false, message: UPLOAD_MESSAGES.failed });

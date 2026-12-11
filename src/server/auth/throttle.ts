@@ -18,7 +18,12 @@ import { authThrottle } from "../db/schema.ts";
 type Database = PgliteDatabase<typeof schema>;
 type Query = Pick<Database, "insert" | "select" | "update" | "delete" | "execute">;
 
-const EMPTY: ThrottleState = { failures: 0, lockedUntil: null, lastFailureAt: null, auditsWritten: 0 };
+const EMPTY: ThrottleState = {
+  failures: 0,
+  lockedUntil: null,
+  lastFailureAt: null,
+  auditsWritten: 0,
+};
 
 export type FailureRecord = {
   state: ThrottleState;
@@ -54,7 +59,11 @@ export function accountKey(identifier: string, mobile: string | null): string {
   return mobile ?? identifier.trim().toLowerCase();
 }
 
-export async function readThrottle(db: Query, scope: string, subjectHash: string): Promise<ThrottleState> {
+export async function readThrottle(
+  db: Query,
+  scope: string,
+  subjectHash: string,
+): Promise<ThrottleState> {
   const [row] = await db
     .select()
     .from(authThrottle)
@@ -136,14 +145,26 @@ export async function recordLoginFailure(
 export async function recordLoginFailures(
   db: Database,
   input: { accountHash: string; ipHash: string | null; now: number },
-  after?: (tx: Query, result: { account: FailureRecord; ip: FailureRecord | null }) => Promise<void>,
+  after?: (
+    tx: Query,
+    result: { account: FailureRecord; ip: FailureRecord | null },
+  ) => Promise<void>,
 ): Promise<{ account: FailureRecord; ip: FailureRecord | null }> {
   return db.transaction(async (tx) => {
     const account = await writeFailure(tx, "admin_login_account", input.accountHash, input.now);
-    const ip = input.ipHash ? await writeFailure(tx, "admin_login_ip", input.ipHash, input.now) : null;
+    const ip = input.ipHash
+      ? await writeFailure(tx, "admin_login_ip", input.ipHash, input.now)
+      : null;
     const result = { account, ip };
     if (after) await after(tx, result);
     return result;
+  });
+}
+
+/** Count one failure against an IP only (e.g. KDF-slot flooding). */
+export async function recordIpPressure(db: Database, ipHash: string, now: number): Promise<void> {
+  await db.transaction(async (tx) => {
+    await writeFailure(tx, "admin_login_ip", ipHash, now);
   });
 }
 
@@ -153,18 +174,27 @@ export async function applySuccessThrottle(
 ): Promise<void> {
   await tx
     .delete(authThrottle)
-    .where(and(eq(authThrottle.scope, "admin_login_account"), eq(authThrottle.subjectHash, input.accountHash)));
+    .where(
+      and(
+        eq(authThrottle.scope, "admin_login_account"),
+        eq(authThrottle.subjectHash, input.accountHash),
+      ),
+    );
   if (!input.ipHash) return;
   const [row] = await tx
     .select()
     .from(authThrottle)
-    .where(and(eq(authThrottle.scope, "admin_login_ip"), eq(authThrottle.subjectHash, input.ipHash)))
+    .where(
+      and(eq(authThrottle.scope, "admin_login_ip"), eq(authThrottle.subjectHash, input.ipHash)),
+    )
     .for("update");
   if (!row) return;
   if (!canDeleteThrottleRow(toState(row), input.now, "ip")) return;
   await tx
     .delete(authThrottle)
-    .where(and(eq(authThrottle.scope, "admin_login_ip"), eq(authThrottle.subjectHash, input.ipHash)));
+    .where(
+      and(eq(authThrottle.scope, "admin_login_ip"), eq(authThrottle.subjectHash, input.ipHash)),
+    );
 }
 
 /**
