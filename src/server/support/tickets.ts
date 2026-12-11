@@ -1,3 +1,4 @@
+import { randomInt } from "node:crypto";
 import { asc, desc, eq } from "drizzle-orm";
 import { hasUnsafeText } from "@/lib/text-safety";
 import { writeAudit } from "../auth/audit";
@@ -27,12 +28,11 @@ function clean(value: string, min: number, max: number): string | null {
 // day instead of 65,536 hex codes, and insert retries on the rare collision (#19).
 const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
-export function supportCode(
-  now = new Date(),
-  random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n)),
-) {
+export function supportCode(now = new Date(), random: (max: number) => number = randomInt) {
   const day = now.toISOString().slice(0, 10).replace(/-/g, "");
-  const suffix = [...random(6)].map((byte) => CODE_ALPHABET[byte % CODE_ALPHABET.length]).join("");
+  const suffix = Array.from({ length: 6 }, () => CODE_ALPHABET[random(CODE_ALPHABET.length)]).join(
+    "",
+  );
   return `SP-${day}-${suffix}`;
 }
 

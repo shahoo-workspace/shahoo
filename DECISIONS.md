@@ -54,3 +54,7 @@ Engineering decisions that later work must not silently reverse. Grouped by area
 - Customer account views are customer-scoped, show Persian labels, never raw internal states or staff-only notes. Demographic answers are optional and reported only in aggregate.
 - The oil encyclopedia feeds only the oil recommendation engine (GitHub #37); no public encyclopedia pages or generated content in this phase.
 - Brand assets, Persian copy and RTL are preserved; no invented trust marks or shipment states.
+
+## Reviewed bootstrap compatibility (2026-12-11)
+
+Ownership bootstrap rejects custom functions and unsupported ownership. The only application-owned function admitted automatically is the exact public, zero-argument, invoker-only PL/pgSQL audit trigger from migration 0025, with matching body and no function configuration. It is transferred to the NOLOGIN migration owner. A known name alone never authorizes transfer; altered-body and privilege-escalation regressions must remain rejected.

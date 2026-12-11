@@ -30,7 +30,17 @@ BEGIN
   END IF;
   IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspowner=app_oid AND nspname <> 'public' AND nspname !~ '^pg_')
      OR EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE c.relowner=app_oid AND n.nspname <> 'public' AND n.nspname !~ '^pg_')
-     OR EXISTS (SELECT 1 FROM pg_proc WHERE proowner = app_oid)
+     OR EXISTS (SELECT 1 FROM pg_proc WHERE proowner = app_oid AND NOT (
+       pronamespace = 'public'::regnamespace AND proname = 'shahoo_audit_logs_append_only'
+       AND pronargs = 0 AND prorettype = 'trigger'::regtype
+       AND prolang = (SELECT oid FROM pg_language WHERE lanname = 'plpgsql')
+       AND NOT prosecdef AND proconfig IS NULL
+       AND regexp_replace(prosrc, '[[:space:]]', '', 'g') = regexp_replace($known_audit$
+         begin
+           raise exception 'audit_logs is append-only (%% denied)', tg_op using errcode = '42501';
+         end;
+       $known_audit$, '[[:space:]]', '', 'g')
+     ))
      OR EXISTS (SELECT 1 FROM pg_extension WHERE extowner = app_oid)
      OR EXISTS (SELECT 1 FROM pg_type WHERE typowner = app_oid AND typrelid = 0 AND typelem = 0) THEN
     RAISE EXCEPTION 'Review non-public ownership, custom functions, extensions or standalone types before upgrading';
@@ -64,6 +74,14 @@ FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND c.relowner = (SELECT oid FROM pg_roles WHERE rolname = :'app_user')
   AND c.relkind IN ('r', 'p', 'v', 'm', 'S')
 ORDER BY CASE WHEN c.relkind = 'S' THEN 1 ELSE 0 END, c.oid
+\gexec
+
+-- Migration 0025 introduced this exact invoker-only trigger function. The
+-- guard above rejects any custom/altered body before ownership is transferred.
+SELECT format('ALTER FUNCTION public.shahoo_audit_logs_append_only() OWNER TO %I', :'migration_user')
+WHERE EXISTS (SELECT 1 FROM pg_proc WHERE pronamespace = 'public'::regnamespace
+  AND proname = 'shahoo_audit_logs_append_only' AND pronargs = 0
+  AND proowner = (SELECT oid FROM pg_roles WHERE rolname = :'app_user'))
 \gexec
 
 -- Create the ledger before default DML grants. Runtime may inspect it, but

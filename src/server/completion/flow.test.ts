@@ -1016,6 +1016,15 @@ test("checklist #19: support codes use a large unambiguous code space", () => {
   assert.match(code, /^SP-20261205-[2-9A-HJKMNP-Z]{6}$/);
   const seen = new Set(Array.from({ length: 2000 }, () => supportCode()));
   assert.equal(seen.size, 2000);
+  const bounds: number[] = [];
+  assert.equal(
+    supportCode(new Date("2026-12-05T10:00:00Z"), (max) => {
+      bounds.push(max);
+      return max - 1;
+    }),
+    "SP-20261205-ZZZZZZ",
+  );
+  assert.deepEqual(bounds, Array(6).fill(31));
 });
 
 test("server rejects WebP uploads until pixel decoding and re-encoding are supported", () => {

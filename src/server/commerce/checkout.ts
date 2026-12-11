@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type {
   CheckoutContext,
@@ -791,9 +791,7 @@ function newPublicCode(now = new Date()): string {
   })
     .format(now)
     .replaceAll("-", "");
-  const bytes = randomBytes(4);
-  let suffix = "";
-  for (const byte of bytes) suffix += ALPHABET[byte % ALPHABET.length] ?? "A";
+  const suffix = Array.from({ length: 4 }, () => ALPHABET[randomInt(ALPHABET.length)]).join("");
   return `SH-${day}-${suffix}`;
 }
 

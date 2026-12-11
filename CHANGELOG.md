@@ -7,6 +7,7 @@ Newest first. Older entries describe their own date; current state is in [docs/S
 - Integrate the owner's December 7 source and consolidated documentation without importing its independent Git history; preserve merged Oil Guide taxonomy/mobile work and PR #104's clean Vercel install.
 - Harden streamed payment callbacks, unknown intent outcomes and crash reconciliation; keep malformed accepted SMS outcomes unknown instead of resending.
 - Serialize coupon claims for account and delivery-mobile identities; use inventory-before-coupon lock ordering. Bound new external worker operations with per-run deadlines.
+- Preserve strict bootstrap ownership guards while admitting only the exact migration-0025 audit trigger function; test altered-function rejection and real scratch restore. Generate public order/support suffixes with unbiased crypto.randomInt. Refresh the Windows restore fixture with the actual audit migration and retain every cutover assertion.
 - Add focused regression and independent PostgreSQL coupon contention coverage; prepare the existing Windows guide for a private disposable-host rehearsal. Live providers and owner-VPS acceptance remain separate.
 
 ## 2026-12-07 — Queue T11–T31 (local only)
