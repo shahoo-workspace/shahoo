@@ -2,6 +2,12 @@
 
 Newest first. Older entries describe their own date; current state is in [docs/STATUS.md](docs/STATUS.md).
 
+## 2026-12-11 — Schema-compatible release readiness
+
+- Readiness now requires the bundled root migration inventory to match the selected database and validates required coupon/SMS/alert columns with no customer-row reads. Missing schema, incompatible ledger or insufficient SELECT permission returns the existing generic 503; liveness remains independent.
+- Preserve the existing in-flight probe bound, timeout/backoff and redacted responses; add embedded/real-PostgreSQL regressions and register them in the project runner.
+- Record the owner's local-only six-package roadmap and keep live provider, Production and VPS acceptance separate. No migration/schema history or live configuration changed.
+
 ## 2026-12-11 — Reviewed owner snapshot integration
 
 - Integrate the owner's December 7 source and consolidated documentation without importing its independent Git history; preserve merged Oil Guide taxonomy/mobile work and PR #104's clean Vercel install.

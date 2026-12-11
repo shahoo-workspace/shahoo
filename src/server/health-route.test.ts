@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
+import { releaseMigrationNames } from "./db/release-readiness.ts";
 import type { Sql } from "../lib/db.ts";
 
 // Import the real route only after isolating its SQL dependency. No DB socket is opened.
@@ -26,11 +27,13 @@ test("registered health GET coalesces a bounded loopback burst and redacts faile
   let fail = false,
     probes = 0,
     arrivals = 0;
-  const run: Sql["query"] = async () => {
+  const expected = await releaseMigrationNames();
+  const run: Sql["query"] = async <T>(text: string) => {
+    assert.match(text, /FROM public\._migrations/);
     probes++;
     await pending;
     if (fail) throw new Error("synthetic-private-database-diagnostic");
-    return [];
+    return expected.map((name) => ({ name })) as T[];
   };
   const sql: Sql = Object.assign(<T>() => run<T>("SELECT 1 as alive"), { query: run });
   globals.__pgSqlPromise__ = Promise.resolve(sql);

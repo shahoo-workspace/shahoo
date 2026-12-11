@@ -17,6 +17,7 @@ import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "../src/server/db/schema.ts";
 import { reserveGuestCheckout } from "../src/server/commerce/guest-checkout-limit.ts";
+import { assertReleaseReady, releaseMigrationNames } from "../src/server/db/release-readiness.ts";
 import { createHealthHandler } from "../src/server/health.ts";
 import { claimCouponUse } from "../src/server/commerce/coupon-claim.ts";
 import { commitCheckout } from "../src/server/commerce/checkout.ts";
@@ -124,6 +125,45 @@ async function main() {
   const appPool = new pg.Pool({ connectionString: sourceUrl.toString(), max: 4 });
   try {
     const appDb = drizzle(appPool, { schema });
+    const releaseNames = await releaseMigrationNames();
+    const releaseClient = await appPool.connect();
+    const releaseSql = {
+      query: async (text, params) => (await releaseClient.query(text, params)).rows,
+    };
+    try {
+      await releaseClient.query("BEGIN READ ONLY");
+      await assertReleaseReady(releaseSql, releaseNames);
+      await releaseClient.query("COMMIT");
+      for (const statement of [
+        "DELETE FROM _migrations WHERE name='0026_coupon_per_customer_limit.sql'",
+        "INSERT INTO _migrations(name) VALUES ('9999_unreviewed.sql')",
+        "ALTER TABLE coupons RENAME COLUMN per_customer_limit TO hidden_fixture_limit",
+      ]) {
+        await releaseClient.query("BEGIN");
+        let rejected = false;
+        try {
+          await releaseClient.query(statement);
+          try {
+            await assertReleaseReady(releaseSql, releaseNames);
+          } catch (error) {
+            if (error?.message !== "release_schema_incompatible" && error?.code !== "42703")
+              throw error;
+            rejected = true;
+          }
+        } finally {
+          await releaseClient.query("ROLLBACK");
+        }
+        if (!rejected)
+          throw new Error("Release readiness admitted an incompatible disposable schema");
+      }
+      await assertReleaseReady(releaseSql, releaseNames);
+      console.log(
+        "[postgres-release-check] PASS — read-only compatibility; missing/newer ledger and missing required column rejected, fixtures rolled back",
+      );
+    } finally {
+      releaseClient.release();
+    }
+
     await appPool.query(`
       INSERT INTO customers (id, full_name, mobile) VALUES ('ci-coupon-account', 'Synthetic', '09120000991');
       INSERT INTO coupons (id, code, amount_off_irr, per_customer_limit) VALUES ('ci-coupon-limit', 'CI-ACCOUNT-LIMIT', 1000, 1);
