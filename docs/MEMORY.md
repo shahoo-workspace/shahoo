@@ -32,6 +32,7 @@ New agents add one row. A name or model label never grants permissions.
 | D-011 · 2026-12-06 | Consolidate documentation: delete useless/duplicated docs, merge overlapping guides, one comprehensive living report (`docs/STATUS.md`), and rules that do not make agents write the same report several times. Old rules that blocked progress were replaced (see AGENTS.md). | Done |
 | D-012 · 2026-12-07 | No CAPTCHA for OTP (T02) and no admin MFA (T10) for now; Issue #33 stays owner-closed; rotation/revocation is owner-reported, not independent provider confirmation or a complete historical exposure assessment. | Active, owner may change |
 | D-013 · 2026-12-07 | Guest checkout stays on; default guest stock hold 60 min, signed-in 24 h (T11, GH #31). | Active |
+| D-014 · 2026-12-11 | Prioritize the six-package local code/release roadmap; exclude VPS, real Sandbox and external API acceptance from this round's progress denominator. Keep actual release gates and required CI intact; reuse unchanged evidence and run focused checks during work. | Active for this round |
 
 Superseded: D-005/D-006 (routine choices about this file's old format), replaced by D-011.
 
@@ -60,3 +61,5 @@ Superseded: D-005/D-006 (routine choices about this file's old format), replaced
 | W-032 · 2026-12-07 | O-OWNER → A-CLAUDE-CODE | Applied owner decisions (D-012, D-013); fixed T11, T12, T14 (scripts), T16 (app side), T17–T21, T27–T31; on owner request ran Prettier repo-wide (T33) and split content-desk (T32). Local commits only, not pushed | STATUS §7, CHANGELOG |
 
 | W-033 · 2026-12-11 | O-OWNER → A-ORIGIN-73 | Owner requested careful new-ZIP integration, verified Issue updates/closures and tests before the next VPS campaign; reviewed input, corrected payment/SMS/coupon/worker defects, preserved PR #104 install fix and consolidated governance. No owner-host or live DB work. | STATUS §9; integration PR and linked Issues |
+
+| W-034 · 2026-12-11 | O-OWNER → A-ORIGIN-73 | Started the local roadmap with read-only schema-compatible readiness, preserving bounded probes/liveness; current source evidence and the remaining five packages are tracked in STATUS and the Issue #13 PR. | STATUS §2; #13 |

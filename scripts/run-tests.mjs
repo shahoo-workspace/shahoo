@@ -72,6 +72,7 @@ const applicationTests = [
   "src/server/payments/gateways/gateways.test.ts",
 ];
 const migrationTests = [
+  "src/server/db/release-readiness.test.ts",
   "src/server/seo/paths.test.ts",
   "src/server/notify/reconciliation-delivery.test.ts",
   "src/server/health-route.test.ts",

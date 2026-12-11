@@ -199,3 +199,7 @@ Existing Docker volume (the init script does not rerun on a populated volume): t
 ## 9. Not verified on a real host
 
 Image or native build on the target, migration of real data through `0025`, app/worker health and restart behaviour, Caddy certificate issuance/renewal, cookie/proxy behaviour over real HTTPS, paired database+media restore, monitoring and alert delivery, and every live payment/SMS/S3 integration.
+
+## Release-compatible readiness
+
+`/api/health?type=ready` uses the root migration names bundled with the release, compares the database ledger exactly, and validates required coupon/outbox columns and SELECT access without reading customer rows. Missing/extra migrations, missing columns or denied access fail closed with the existing generic 503. PostgreSQL probes never run migrations. `type=live` remains independent; the existing shared in-flight slot, deadline/backoff and log redaction remain in force. This is a compatibility gate, not a complete schema/data-integrity audit. A rollback build must be tested against its destination ledger; newer migrations are not silently assumed compatible.
