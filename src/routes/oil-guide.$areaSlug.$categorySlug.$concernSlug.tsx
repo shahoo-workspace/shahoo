@@ -16,8 +16,15 @@ export const Route = createFileRoute("/oil-guide/$areaSlug/$categorySlug/$concer
   },
   head: ({ loaderData }) => ({
     meta: [
-      { title: loaderData?.data.concern ? loaderData.data.concern.nameFa + " | راهنمای روغن شاهو" : "موضوع راهنما | شاهو" },
-      { name: "description", content: loaderData?.data.concern?.description || "موضوعات راهنمای روغن شاهو." },
+      {
+        title: loaderData?.data.concern
+          ? loaderData.data.concern.nameFa + " | راهنمای روغن شاهو"
+          : "موضوع راهنما | شاهو",
+      },
+      {
+        name: "description",
+        content: loaderData?.data.concern?.description || "موضوعات راهنمای روغن شاهو.",
+      },
     ],
   }),
   component: ConcernPage,
@@ -25,5 +32,11 @@ export const Route = createFileRoute("/oil-guide/$areaSlug/$categorySlug/$concer
 
 function ConcernPage() {
   const result = Route.useLoaderData();
-  return <OilGuideConcernPage status={result.status} concern={result.data.concern} oils={result.data.oils} />;
+  return (
+    <OilGuideConcernPage
+      status={result.status}
+      concern={result.data.concern}
+      oils={result.data.oils}
+    />
+  );
 }

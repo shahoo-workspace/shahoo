@@ -18,7 +18,12 @@ function runHealthcheck({ interval = "30", timeout = "240", heartbeatAgeMs = nul
   try {
     return spawnSync(process.execPath, [script], {
       encoding: "utf8",
-      env: { ...process.env, WORKER_INTERVAL_SECONDS: interval, WORKER_TASK_TIMEOUT_SECONDS: timeout, WORKER_HEARTBEAT_FILE: heartbeat },
+      env: {
+        ...process.env,
+        WORKER_INTERVAL_SECONDS: interval,
+        WORKER_TASK_TIMEOUT_SECONDS: timeout,
+        WORKER_HEARTBEAT_FILE: heartbeat,
+      },
     });
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -47,7 +52,6 @@ test("worker healthcheck fails closed on invalid interval instead of disabling s
   assert.equal(result.status, 1);
   assert.match(result.stderr, /interval must be an integer/);
 });
-
 
 test("worker healthcheck includes in-flight task timeout in grace period", () => {
   // 30-minute valid task may still be running; 15-minute heartbeat is acceptable.

@@ -32,11 +32,17 @@ export function finishReturnAction<T extends { id: string }>(
   if (!outcome.ok) return { rows: previous.slice(), error: outcome.message };
   const index = previous.findIndex((row) => row.id === outcome.row.id);
   if (index < 0) return { rows: [outcome.row, ...previous], error: null };
-  return { rows: previous.map((row, rowIndex) => (rowIndex === index ? outcome.row : row)), error: null };
+  return {
+    rows: previous.map((row, rowIndex) => (rowIndex === index ? outcome.row : row)),
+    error: null,
+  };
 }
 
 /** After a successful action the desk must show the reloaded queue, including order status and history. */
-export function replaceReturnQueue<T>(previous: readonly T[], outcome: { ok: false; message: string } | { ok: true; rows: readonly T[] }): {
+export function replaceReturnQueue<T>(
+  previous: readonly T[],
+  outcome: { ok: false; message: string } | { ok: true; rows: readonly T[] },
+): {
   rows: T[];
   error: string | null;
 } {

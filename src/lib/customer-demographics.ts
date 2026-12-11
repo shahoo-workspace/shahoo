@@ -1,6 +1,10 @@
 import type { ReportRow } from "./admin-types.ts";
 
-export type DemographicDistribution = { answered: number; missing: number; categories: ReportRow[] };
+export type DemographicDistribution = {
+  answered: number;
+  missing: number;
+  categories: ReportRow[];
+};
 
 const GENDER_LABELS: Record<string, string> = {
   female: "زن",
@@ -27,9 +31,9 @@ export function demographicDistribution(
   const answered = recognizedRows.reduce((sum, row) => sum + Math.trunc(row.count), 0);
   const missing = Math.max(0, Math.trunc(totalCustomers) - answered);
   const categories = recognizedRows.map((row) => {
-      const count = Math.trunc(row.count);
-      const percent = answered === 0 ? 0 : Math.round((count / answered) * 1000) / 10;
-      return { label: labels[row.value]!, value: `${count} (${percent}%)` };
-    });
+    const count = Math.trunc(row.count);
+    const percent = answered === 0 ? 0 : Math.round((count / answered) * 1000) / 10;
+    return { label: labels[row.value]!, value: `${count} (${percent}%)` };
+  });
   return { answered, missing, categories };
 }

@@ -8,12 +8,16 @@ import { buttonGhost, buttonPrimary, pageTitle } from "@/components/site/ui";
  * developer only.
  */
 export const ERROR_TITLE = "مشکلی پیش آمد";
-export const ERROR_BODY = "این صفحه بارگذاری نشد. چند لحظه بعد دوباره تلاش کنید. اگر مشکل ادامه داشت با ما تماس بگیرید.";
+export const ERROR_BODY =
+  "این صفحه بارگذاری نشد. چند لحظه بعد دوباره تلاش کنید. اگر مشکل ادامه داشت با ما تماس بگیرید.";
 
 export function AppErrorComponent({ error, reset }: ErrorComponentProps) {
   if (typeof console !== "undefined") console.error(error);
   return (
-    <div className="mx-auto flex max-w-xl flex-col items-center gap-3 px-6 py-16 text-center" role="alert">
+    <div
+      className="mx-auto flex max-w-xl flex-col items-center gap-3 px-6 py-16 text-center"
+      role="alert"
+    >
       <span className="text-gold" aria-hidden="true">
         <TriangleAlert className="size-10" strokeWidth={2} />
       </span>
@@ -32,7 +36,8 @@ export function AppErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const NOT_FOUND_TITLE = "صفحه پیدا نشد";
-export const NOT_FOUND_BODY = "نشانی را بررسی کنید یا از فهرست محصولات ادامه دهید. ممکن است این صفحه برداشته شده باشد.";
+export const NOT_FOUND_BODY =
+  "نشانی را بررسی کنید یا از فهرست محصولات ادامه دهید. ممکن است این صفحه برداشته شده باشد.";
 
 export function AppNotFoundComponent() {
   return (

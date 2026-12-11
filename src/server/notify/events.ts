@@ -1,5 +1,6 @@
 import type { AppDatabase } from "../db/client";
 import { notifications } from "../db/schema";
+import { enqueueOrderSms, type OrderSmsEvent } from "./sms-outbox.ts";
 
 type Tx = Pick<AppDatabase, "insert">;
 
@@ -19,6 +20,8 @@ export async function recordNotice(
     recipient: string;
     customerId?: string | null;
     orderId?: string | null;
+    /** Optional customer SMS for this event; queued in the same transaction. */
+    sms?: { event: OrderSmsEvent; params: Array<[string, string]>; dedupe: string };
   },
 ): Promise<void> {
   const render = TEXT[input.eventKey] ?? ((detail: string) => detail);
@@ -33,4 +36,14 @@ export async function recordNotice(
     orderId: input.orderId ?? null,
     eventKey: input.eventKey,
   });
+  if (input.sms) {
+    await enqueueOrderSms(db, {
+      event: input.sms.event,
+      recipient: input.recipient,
+      params: input.sms.params,
+      orderId: input.orderId,
+      customerId: input.customerId,
+      dedupe: input.sms.dedupe,
+    });
+  }
 }

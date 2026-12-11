@@ -1,8 +1,8 @@
 /**
- * Target checks shared by the Playwright capture scripts.
+ * Target checks for the Playwright capture script (`browser-smoke.mjs`).
  *
- * Both run Chromium with `--no-sandbox` as root and take their URL and output
- * path from argv, so unchecked they will render `file:///root/.grok/auth.json`
+ * It runs Chromium with `--no-sandbox` as root and takes its URL and output
+ * path from argv, so unchecked it would render `file:///root/.grok/auth.json`
  * into a PNG the agent can read, and write it anywhere.
  */
 import { resolve, sep } from "node:path";

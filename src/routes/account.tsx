@@ -13,6 +13,7 @@ export const Route = createFileRoute("/account")({
 function AccountPage() {
   const { account } = Route.useLoaderData();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
-  if (pathname === "/account" || pathname === "/account/") return <AccountPanel account={account} section="profile" />;
+  if (pathname === "/account" || pathname === "/account/")
+    return <AccountPanel account={account} section="profile" />;
   return <Outlet />;
 }

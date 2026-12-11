@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { adminUserRoles, adminUsers } from "../db/schema";
 import type { AppDatabase } from "../db/client";
 import { writeAudit } from "./audit";
+import { revokeAllAdminSessions } from "./sessions";
 import { isAdminPasswordHash } from "./admin-password.mjs";
 import { maskIdentifier, normalizeIranMobile } from "./mobile";
 
@@ -19,7 +20,9 @@ export async function ensureAdminFromEnv(db: AppDatabase): Promise<void> {
   if (!email.includes("@") || email.length > 120 || !isAdminPasswordHash(passwordHash)) return;
 
   const fullName = (process.env.SHAHOO_ADMIN_NAME?.trim() || "مدیر شاهو").slice(0, 80);
-  const mobile = process.env.SHAHOO_ADMIN_MOBILE ? normalizeIranMobile(process.env.SHAHOO_ADMIN_MOBILE) : null;
+  const mobile = process.env.SHAHOO_ADMIN_MOBILE
+    ? normalizeIranMobile(process.env.SHAHOO_ADMIN_MOBILE)
+    : null;
   const rotate = process.env.SHAHOO_ADMIN_ROTATE === "1";
   const recover = process.env.SHAHOO_ADMIN_RECOVER === "1";
   const [existing] = await db.select().from(adminUsers).where(eq(adminUsers.email, email)).limit(1);
@@ -61,13 +64,14 @@ export async function ensureAdminFromEnv(db: AppDatabase): Promise<void> {
       })
       .where(eq(adminUsers.id, existing.id));
     await ensureSuperAdminRole(db, existing.id);
+    const revokedSessions = await revokeAllAdminSessions(db, existing.id);
     await writeAudit(db, {
       actorType: "system",
       actorId: existing.id,
       action: "admin.recovered",
       entityType: "admin_user",
       entityId: existing.id,
-      metadata: { identifier: maskIdentifier(email) },
+      metadata: { identifier: maskIdentifier(email), revokedSessions },
     });
     return;
   }
@@ -77,13 +81,14 @@ export async function ensureAdminFromEnv(db: AppDatabase): Promise<void> {
       .update(adminUsers)
       .set({ passwordHash, updatedAt: new Date() })
       .where(eq(adminUsers.id, existing.id));
+    const revokedSessions = await revokeAllAdminSessions(db, existing.id);
     await writeAudit(db, {
       actorType: "system",
       actorId: existing.id,
       action: "admin.password_rotated",
       entityType: "admin_user",
       entityId: existing.id,
-      metadata: { identifier: maskIdentifier(email) },
+      metadata: { identifier: maskIdentifier(email), revokedSessions },
     });
   }
 }
@@ -92,7 +97,12 @@ async function ensureSuperAdminRole(db: AppDatabase, adminUserId: string): Promi
   const [role] = await db
     .select()
     .from(adminUserRoles)
-    .where(and(eq(adminUserRoles.adminUserId, adminUserId), eq(adminUserRoles.roleId, "role-super_admin")))
+    .where(
+      and(
+        eq(adminUserRoles.adminUserId, adminUserId),
+        eq(adminUserRoles.roleId, "role-super_admin"),
+      ),
+    )
     .limit(1);
   if (!role) await db.insert(adminUserRoles).values({ adminUserId, roleId: "role-super_admin" });
 }

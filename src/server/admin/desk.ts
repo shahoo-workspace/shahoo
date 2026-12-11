@@ -114,13 +114,24 @@ async function ledgerNote(db: AppDatabase, start?: Date | null): Promise<string>
       total: sql<string | number>`coalesce(sum(${payments.amountIrr}), 0)`,
     })
     .from(payments)
-    .where(start ? and(eq(payments.status, "verified"), gte(payments.createdAt, start)) : eq(payments.status, "verified"));
+    .where(
+      start
+        ? and(eq(payments.status, "verified"), gte(payments.createdAt, start))
+        : eq(payments.status, "verified"),
+    );
   const [refunded] = await db
     .select({
       total: sql<string | number>`coalesce(sum(${payments.amountIrr}), 0)`,
     })
     .from(payments)
-    .where(start ? and(inArray(payments.status, ["refund_recorded", "partial_refund_recorded"]), gte(payments.createdAt, start)) : inArray(payments.status, ["refund_recorded", "partial_refund_recorded"]));
+    .where(
+      start
+        ? and(
+            inArray(payments.status, ["refund_recorded", "partial_refund_recorded"]),
+            gte(payments.createdAt, start),
+          )
+        : inArray(payments.status, ["refund_recorded", "partial_refund_recorded"]),
+    );
   if (num(verified?.n) === 0) {
     return "درآمد تأییدشده: صفر. هیچ پرداخت بررسی‌شده‌ای ثبت نشده و مبلغ سفارش‌های باز درآمد حساب نمی‌شود.";
   }
@@ -130,16 +141,23 @@ async function ledgerNote(db: AppDatabase, start?: Date | null): Promise<string>
 export async function loadDashboard(rangeInput: string): Promise<DashboardData | DeskDenied> {
   try {
     const { db, admin } = await requireAdmin();
-    const range: DashboardRange = rangeInput === "today" || rangeInput === "7" || rangeInput === "all" ? rangeInput : "30";
+    const range: DashboardRange =
+      rangeInput === "today" || rangeInput === "7" || rangeInput === "all" ? rangeInput : "30";
     const start = rangeStart(range, new Date());
     const cards: DashboardData["cards"] = [];
     if (has(admin, "catalog.read") || has(admin, "reports.read")) {
-      const [productCount] = await db.select({ n: count() }).from(products).where(isNull(products.deletedAt));
+      const [productCount] = await db
+        .select({ n: count() })
+        .from(products)
+        .where(isNull(products.deletedAt));
       const [published] = await db
         .select({ n: count() })
         .from(products)
         .where(and(isNull(products.deletedAt), eq(products.status, "published")));
-      const [categoryCount] = await db.select({ n: count() }).from(productCategories).where(isNull(productCategories.deletedAt));
+      const [categoryCount] = await db
+        .select({ n: count() })
+        .from(productCategories)
+        .where(isNull(productCategories.deletedAt));
       const [variantCount] = await db
         .select({ n: count() })
         .from(productVariants)
@@ -151,17 +169,31 @@ export async function loadDashboard(rangeInput: string): Promise<DashboardData |
         { label: "بسته فعال", value: String(num(variantCount?.n)) },
       );
     }
-    if (has(admin, "inventory.read") || has(admin, "inventory.write") || has(admin, "reports.read")) {
+    if (
+      has(admin, "inventory.read") ||
+      has(admin, "inventory.write") ||
+      has(admin, "reports.read")
+    ) {
       const [low] = await db
         .select({ n: count() })
         .from(inventory)
         .where(sql`${inventory.onHand} - ${inventory.reserved} <= ${inventory.lowStockThreshold}`);
-      cards.push({ label: "کم‌موجود", value: String(num(low?.n)), hint: "قابل فروش به آستانه رسیده" });
+      cards.push({
+        label: "کم‌موجود",
+        value: String(num(low?.n)),
+        hint: "قابل فروش به آستانه رسیده",
+      });
     }
     if (has(admin, "customers.read") || has(admin, "reports.read")) {
-      const where = start ? and(isNull(customers.deletedAt), gte(customers.createdAt, start)) : isNull(customers.deletedAt);
+      const where = start
+        ? and(isNull(customers.deletedAt), gte(customers.createdAt, start))
+        : isNull(customers.deletedAt);
       const [customerCount] = await db.select({ n: count() }).from(customers).where(where);
-      cards.push({ label: "مشتری", value: String(num(customerCount?.n)), hint: start ? "در بازه انتخاب‌شده" : "همه" });
+      cards.push({
+        label: "مشتری",
+        value: String(num(customerCount?.n)),
+        hint: start ? "در بازه انتخاب‌شده" : "همه",
+      });
     }
     if (has(admin, "orders.read") || has(admin, "reports.read")) {
       const orderWhere = start ? gte(orders.createdAt, start) : undefined;
@@ -209,14 +241,39 @@ export async function loadAdminOrders(input: {
   try {
     const { db, admin } = await requireAdmin("orders.read");
     const q = input.q.trim().slice(0, 40);
-    const status = (FULFILLMENT_STATUSES as readonly string[]).includes(input.status) ? input.status : "";
-    const paymentStatus = ["unpaid", "pending", "verified", "failed", "expired", "refund_recorded", "partial_refund_recorded"].includes(input.paymentStatus ?? "") ? input.paymentStatus! : "";
+    const status = (FULFILLMENT_STATUSES as readonly string[]).includes(input.status)
+      ? input.status
+      : "";
+    const paymentStatus = [
+      "unpaid",
+      "pending",
+      "verified",
+      "failed",
+      "expired",
+      "refund_recorded",
+      "partial_refund_recorded",
+    ].includes(input.paymentStatus ?? "")
+      ? input.paymentStatus!
+      : "";
     const from = input.from.trim();
     const to = input.to.trim();
     const page = Number.isInteger(input.page) && input.page > 0 ? input.page : 1;
     const canSearchMobile = has(admin, "customers.read");
     if ((from && !tehranDayStart(from)) || (to && !tehranDayEnd(to))) {
-      return { denied: false, rows: [], page: 1, pages: 1, total: 0, q, status, paymentStatus, from, to, canSearchMobile, error: "تاریخ را با تقویم تهران وارد کنید." };
+      return {
+        denied: false,
+        rows: [],
+        page: 1,
+        pages: 1,
+        total: 0,
+        q,
+        status,
+        paymentStatus,
+        from,
+        to,
+        canSearchMobile,
+        error: "تاریخ را با تقویم تهران وارد کنید.",
+      };
     }
     const filters = [];
     if (status) filters.push(eq(orders.status, status));
@@ -241,7 +298,9 @@ export async function loadAdminOrders(input: {
       .limit(PAGE)
       .offset((safePage - 1) * PAGE);
     const summaries = await withCounts(db, rows);
-    const reconciliation = has(admin, "orders.write") ? await paymentReconciliationQueue(db, input.paymentQ, input.paymentPage) : undefined;
+    const reconciliation = has(admin, "orders.write")
+      ? await paymentReconciliationQueue(db, input.paymentQ, input.paymentPage)
+      : undefined;
     return {
       denied: false,
       reconciliation,
@@ -268,7 +327,13 @@ export async function loadAdminOrders(input: {
   }
 }
 
-export async function loadCustomers(input: { q: string; page: number; status?: string; from?: string; to?: string }): Promise<CustomerList | DeskDenied> {
+export async function loadCustomers(input: {
+  q: string;
+  page: number;
+  status?: string;
+  from?: string;
+  to?: string;
+}): Promise<CustomerList | DeskDenied> {
   try {
     const { db } = await requireAdmin("customers.read");
     const q = input.q.trim().slice(0, 40);
@@ -277,11 +342,27 @@ export async function loadCustomers(input: { q: string; page: number; status?: s
     const from = (input.from ?? "").trim();
     const to = (input.to ?? "").trim();
     if ((from && !tehranDayStart(from)) || (to && !tehranDayEnd(to))) {
-      return { denied: false, rows: [], page: 1, pages: 1, total: 0, q, status, from, to, error: "تاریخ را با تقویم تهران وارد کنید." };
+      return {
+        denied: false,
+        rows: [],
+        page: 1,
+        pages: 1,
+        total: 0,
+        q,
+        status,
+        from,
+        to,
+        error: "تاریخ را با تقویم تهران وارد کنید.",
+      };
     }
     const mobile = normalizeIranMobile(q);
     const filters = [isNull(customers.deletedAt)];
-    if (q) filters.push(mobile ? eq(customers.mobile, mobile) : ilike(customers.fullName, `%${q.replace(/[%_]/g, "")}%`));
+    if (q)
+      filters.push(
+        mobile
+          ? eq(customers.mobile, mobile)
+          : ilike(customers.fullName, `%${q.replace(/[%_]/g, "")}%`),
+      );
     if (status) filters.push(eq(customers.status, status));
     if (from) filters.push(gte(customers.createdAt, tehranDayStart(from)!));
     if (to) filters.push(lte(customers.createdAt, tehranDayEnd(to)!));
@@ -305,9 +386,23 @@ export async function loadCustomers(input: { q: string; page: number; status?: s
       .offset((safePage - 1) * PAGE);
     const ids = rows.map((row) => row.id);
     const counts = ids.length
-      ? await db.select({ customerId: orders.customerId, n: count(), totalIrr: sql<number>`coalesce(sum(${orders.totalIrr}), 0)`, recentOrderAt: sql<Date | string | null>`max(${orders.createdAt})` }).from(orders).where(inArray(orders.customerId, ids)).groupBy(orders.customerId)
+      ? await db
+          .select({
+            customerId: orders.customerId,
+            n: count(),
+            totalIrr: sql<number>`coalesce(sum(${orders.totalIrr}), 0)`,
+            recentOrderAt: sql<Date | string | null>`max(${orders.createdAt})`,
+          })
+          .from(orders)
+          .where(inArray(orders.customerId, ids))
+          .groupBy(orders.customerId)
       : [];
-    const byCustomer = new Map(counts.map((row) => [row.customerId, { count: num(row.n), totalIrr: num(row.totalIrr), recentOrderAt: row.recentOrderAt }]));
+    const byCustomer = new Map(
+      counts.map((row) => [
+        row.customerId,
+        { count: num(row.n), totalIrr: num(row.totalIrr), recentOrderAt: row.recentOrderAt },
+      ]),
+    );
     return {
       denied: false,
       rows: rows.map((row) => ({
@@ -357,13 +452,34 @@ export async function loadCustomer(id: string): Promise<CustomerDetail | DeskDen
       .where(eq(customers.id, id))
       .limit(1);
     if (!row || row.deletedAt || !row.mobile) return null;
-    const orderRows = await db.select().from(orders).where(eq(orders.customerId, row.id)).orderBy(desc(orders.createdAt)).limit(20);
+    const orderRows = await db
+      .select()
+      .from(orders)
+      .where(eq(orders.customerId, row.id))
+      .orderBy(desc(orders.createdAt))
+      .limit(20);
     const summaries = await withCounts(db, orderRows);
     const [sum] = await db
       .select({ n: count(), total: sql<number>`coalesce(sum(${orders.totalIrr}), 0)` })
       .from(orders)
       .where(eq(orders.customerId, row.id));
-    const addressRows = await db.select({ id: customerAddresses.id, label: customerAddresses.label, recipientName: customerAddresses.recipientName, recipientMobile: customerAddresses.recipientMobile, province: customerAddresses.province, city: customerAddresses.city, addressLine: customerAddresses.addressLine, postalCode: customerAddresses.postalCode, plaque: customerAddresses.plaque, unit: customerAddresses.unit, isDefault: customerAddresses.isDefault }).from(customerAddresses).where(and(eq(customerAddresses.customerId, row.id), isNull(customerAddresses.deletedAt))).orderBy(desc(customerAddresses.isDefault), desc(customerAddresses.updatedAt));
+    const addressRows = await db
+      .select({
+        id: customerAddresses.id,
+        label: customerAddresses.label,
+        recipientName: customerAddresses.recipientName,
+        recipientMobile: customerAddresses.recipientMobile,
+        province: customerAddresses.province,
+        city: customerAddresses.city,
+        addressLine: customerAddresses.addressLine,
+        postalCode: customerAddresses.postalCode,
+        plaque: customerAddresses.plaque,
+        unit: customerAddresses.unit,
+        isDefault: customerAddresses.isDefault,
+      })
+      .from(customerAddresses)
+      .where(and(eq(customerAddresses.customerId, row.id), isNull(customerAddresses.deletedAt)))
+      .orderBy(desc(customerAddresses.isDefault), desc(customerAddresses.updatedAt));
     return {
       denied: false,
       id: row.id,
@@ -388,17 +504,31 @@ export async function loadCustomer(id: string): Promise<CustomerDetail | DeskDen
   }
 }
 
-export async function setCustomerStatus(id: string, status: string, reason: string): Promise<{ ok: true } | { ok: false; message: string }> {
+export async function setCustomerStatus(
+  id: string,
+  status: string,
+  reason: string,
+): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
     const { db, admin } = await requireAdmin("customers.write");
-    if (status !== "active" && status !== "blocked") return { ok: false, message: "وضعیت مشتری معتبر نیست." };
+    if (status !== "active" && status !== "blocked")
+      return { ok: false, message: "وضعیت مشتری معتبر نیست." };
     const cleanReason = reason.trim().replace(/\s+/g, " ");
-    if (cleanReason.length < 2 || cleanReason.length > 400 || hasUnsafeText(cleanReason)) return { ok: false, message: "دلیل تغییر وضعیت مشتری را معتبر وارد کنید." };
+    if (cleanReason.length < 2 || cleanReason.length > 400 || hasUnsafeText(cleanReason))
+      return { ok: false, message: "دلیل تغییر وضعیت مشتری را معتبر وارد کنید." };
     const updated = await db.transaction(async (tx) => {
-      const [row] = await tx.select({ id: customers.id, status: customers.status }).from(customers).where(and(eq(customers.id, id), isNull(customers.deletedAt))).for("update").limit(1);
+      const [row] = await tx
+        .select({ id: customers.id, status: customers.status })
+        .from(customers)
+        .where(and(eq(customers.id, id), isNull(customers.deletedAt)))
+        .for("update")
+        .limit(1);
       if (!row) return false;
       if (row.status === status) return true;
-      await tx.update(customers).set({ status, updatedAt: new Date() }).where(and(eq(customers.id, id), isNull(customers.deletedAt)));
+      await tx
+        .update(customers)
+        .set({ status, updatedAt: new Date() })
+        .where(and(eq(customers.id, id), isNull(customers.deletedAt)));
       await writeAudit(tx, {
         actorType: "admin",
         actorId: admin.id,
@@ -417,7 +547,13 @@ export async function setCustomerStatus(id: string, status: string, reason: stri
   }
 }
 
-export async function loadInventoryDesk(input: { q: string; categoryId: string; stock: string; page: number; logPage: number }): Promise<InventoryDesk | DeskDenied> {
+export async function loadInventoryDesk(input: {
+  q: string;
+  categoryId: string;
+  stock: string;
+  page: number;
+  logPage: number;
+}): Promise<InventoryDesk | DeskDenied> {
   try {
     const { db, admin } = await requireAdminAny(["inventory.read", "inventory.write"]);
     const q = input.q.trim().slice(0, 60);
@@ -429,12 +565,26 @@ export async function loadInventoryDesk(input: { q: string; categoryId: string; 
     if (categoryId) filters.push(eq(products.categoryId, categoryId));
     if (q) {
       const pattern = `%${q.replace(/[%_]/g, "").slice(0, 60)}%`;
-      filters.push(or(ilike(products.name, pattern), ilike(productVariants.label, pattern), ilike(productVariants.sku, pattern))!);
+      filters.push(
+        or(
+          ilike(products.name, pattern),
+          ilike(productVariants.label, pattern),
+          ilike(productVariants.sku, pattern),
+        )!,
+      );
     }
-    if (stock === "low") filters.push(sql`${inventory.onHand} - ${inventory.reserved} <= ${inventory.lowStockThreshold}`);
+    if (stock === "low")
+      filters.push(
+        sql`${inventory.onHand} - ${inventory.reserved} <= ${inventory.lowStockThreshold}`,
+      );
     if (stock === "out") filters.push(sql`${inventory.onHand} - ${inventory.reserved} <= 0`);
     const where = and(...filters);
-    const [totalRow] = await db.select({ n: count() }).from(inventory).innerJoin(productVariants, eq(productVariants.id, inventory.variantId)).innerJoin(products, eq(products.id, productVariants.productId)).where(where);
+    const [totalRow] = await db
+      .select({ n: count() })
+      .from(inventory)
+      .innerJoin(productVariants, eq(productVariants.id, inventory.variantId))
+      .innerJoin(products, eq(products.id, productVariants.productId))
+      .where(where);
     const total = num(totalRow?.n);
     const pages = Math.max(1, Math.ceil(total / 20));
     const safePage = Math.min(page, pages);
@@ -464,7 +614,13 @@ export async function loadInventoryDesk(input: { q: string; categoryId: string; 
     const logFilters = [];
     if (q) {
       const pattern = `%${q.replace(/[%_]/g, "").slice(0, 60)}%`;
-      logFilters.push(or(ilike(products.name, pattern), ilike(productVariants.label, pattern), ilike(productVariants.sku, pattern))!);
+      logFilters.push(
+        or(
+          ilike(products.name, pattern),
+          ilike(productVariants.label, pattern),
+          ilike(productVariants.sku, pattern),
+        )!,
+      );
     }
     if (categoryId) logFilters.push(eq(products.categoryId, categoryId));
     const logWhere = logFilters.length ? and(...logFilters) : undefined;
@@ -516,7 +672,12 @@ export async function loadInventoryDesk(input: { q: string; categoryId: string; 
         productName: row.productName,
         label: row.label,
         sku: row.sku,
-        unitLabel: row.unitKind === "volume" && row.amount !== null ? `${row.amount} میلی‌لیتر` : row.unitKind === "weight" && row.amount !== null ? `${row.amount} گرم` : row.label,
+        unitLabel:
+          row.unitKind === "volume" && row.amount !== null
+            ? `${row.amount} میلی‌لیتر`
+            : row.unitKind === "weight" && row.amount !== null
+              ? `${row.amount} گرم`
+              : row.label,
         categoryId: row.categoryId,
         categoryName: row.categoryName,
         onHand: row.onHand,
@@ -562,7 +723,8 @@ export async function loadInventoryDesk(input: { q: string; categoryId: string; 
 export async function loadReports(rangeInput = "30"): Promise<ReportsData | DeskDenied> {
   try {
     const { db } = await requireAdmin("reports.read");
-    const range: DashboardRange = rangeInput === "today" || rangeInput === "7" || rangeInput === "all" ? rangeInput : "30";
+    const range: DashboardRange =
+      rangeInput === "today" || rangeInput === "7" || rangeInput === "all" ? rangeInput : "30";
     const start = rangeStart(range, new Date());
     const stock = await db
       .select({
@@ -591,13 +753,29 @@ export async function loadReports(rangeInput = "30"): Promise<ReportsData | Desk
       .where(sql`${inventory.onHand} - ${inventory.reserved} <= ${inventory.lowStockThreshold}`)
       .orderBy(asc(products.name))
       .limit(30);
-    const grouped = await db.select({ status: orders.status, n: count() }).from(orders)
-      .where(start ? gte(orders.createdAt, start) : undefined).groupBy(orders.status);
-    const customerWhere = start ? and(isNull(customers.deletedAt), gte(customers.createdAt, start)) : isNull(customers.deletedAt);
+    const grouped = await db
+      .select({ status: orders.status, n: count() })
+      .from(orders)
+      .where(start ? gte(orders.createdAt, start) : undefined)
+      .groupBy(orders.status);
+    const customerWhere = start
+      ? and(isNull(customers.deletedAt), gte(customers.createdAt, start))
+      : isNull(customers.deletedAt);
     const [registered] = await db.select({ n: count() }).from(customers).where(customerWhere);
-    const [allCustomers] = await db.select({ n: count() }).from(customers).where(isNull(customers.deletedAt));
-    const genderRows = await db.select({ value: customers.gender, n: count() }).from(customers).where(isNull(customers.deletedAt)).groupBy(customers.gender);
-    const ageRows = await db.select({ value: customers.ageGroup, n: count() }).from(customers).where(isNull(customers.deletedAt)).groupBy(customers.ageGroup);
+    const [allCustomers] = await db
+      .select({ n: count() })
+      .from(customers)
+      .where(isNull(customers.deletedAt));
+    const genderRows = await db
+      .select({ value: customers.gender, n: count() })
+      .from(customers)
+      .where(isNull(customers.deletedAt))
+      .groupBy(customers.gender);
+    const ageRows = await db
+      .select({ value: customers.ageGroup, n: count() })
+      .from(customers)
+      .where(isNull(customers.deletedAt))
+      .groupBy(customers.ageGroup);
     const couponRows = await db.select().from(coupons).orderBy(desc(coupons.usedCount)).limit(20);
     const shipping = await db
       .select({ title: orders.shippingTitle, n: count() })
@@ -629,20 +807,44 @@ export async function loadReports(rangeInput = "30"): Promise<ReportsData | Desk
         threshold: row.threshold,
         low: true,
       })),
-      orderStatus: grouped.map((row) => ({ label: orderStatusLabel(row.status), value: String(num(row.n)) })),
+      orderStatus: grouped.map((row) => ({
+        label: orderStatusLabel(row.status),
+        value: String(num(row.n)),
+      })),
       registrations: [
         { label: "مشتری فعال در پرونده", value: String(num(allCustomers?.n)) },
-        { label: range === "all" ? "ثبت‌نام کل" : "ثبت‌نام در بازه انتخاب‌شده", value: String(num(registered?.n)) },
+        {
+          label: range === "all" ? "ثبت‌نام کل" : "ثبت‌نام در بازه انتخاب‌شده",
+          value: String(num(registered?.n)),
+        },
       ],
       demographics: {
-        gender: demographicDistribution(genderRows.filter((row): row is { value: string; n: number } => row.value !== null).map((row) => ({ value: row.value, count: num(row.n) })), num(allCustomers?.n), "gender"),
-        ageGroup: demographicDistribution(ageRows.filter((row): row is { value: string; n: number } => row.value !== null).map((row) => ({ value: row.value, count: num(row.n) })), num(allCustomers?.n), "ageGroup"),
+        gender: demographicDistribution(
+          genderRows
+            .filter((row): row is { value: string; n: number } => row.value !== null)
+            .map((row) => ({ value: row.value, count: num(row.n) })),
+          num(allCustomers?.n),
+          "gender",
+        ),
+        ageGroup: demographicDistribution(
+          ageRows
+            .filter((row): row is { value: string; n: number } => row.value !== null)
+            .map((row) => ({ value: row.value, count: num(row.n) })),
+          num(allCustomers?.n),
+          "ageGroup",
+        ),
       },
       coupons: couponRows.map((row) => ({
         label: row.code,
-        value: row.usageLimit === null ? `${row.usedCount} استفاده` : `${row.usedCount} از ${row.usageLimit}`,
+        value:
+          row.usageLimit === null
+            ? `${row.usedCount} استفاده`
+            : `${row.usedCount} از ${row.usageLimit}`,
       })),
-      shipping: shipping.map((row) => ({ label: row.title || "بدون عنوان", value: String(num(row.n)) })),
+      shipping: shipping.map((row) => ({
+        label: row.title || "بدون عنوان",
+        value: String(num(row.n)),
+      })),
       revenueNote: await ledgerNote(db, start),
     };
   } catch (error) {
@@ -668,7 +870,10 @@ export async function loadStaff(): Promise<StaffDesk | DeskDenied> {
       .select({ adminUserId: adminUserRoles.adminUserId, key: adminRoles.key })
       .from(adminUserRoles)
       .innerJoin(adminRoles, eq(adminRoles.id, adminUserRoles.roleId));
-    const roles = await db.select({ key: adminRoles.key, name: adminRoles.name }).from(adminRoles).orderBy(asc(adminRoles.name));
+    const roles = await db
+      .select({ key: adminRoles.key, name: adminRoles.name })
+      .from(adminRoles)
+      .orderBy(asc(adminRoles.name));
     const byUser = new Map<string, string[]>();
     for (const link of links) {
       const list = byUser.get(link.adminUserId) ?? [];
@@ -683,7 +888,8 @@ export async function loadStaff(): Promise<StaffDesk | DeskDenied> {
         email: user.email,
         mobileMasked: user.mobile ? maskMobile(user.mobile) : null,
         status: user.status,
-        statusLabel: user.status === "active" ? "فعال" : user.status === "disabled" ? "غیرفعال" : "دعوت‌شده",
+        statusLabel:
+          user.status === "active" ? "فعال" : user.status === "disabled" ? "غیرفعال" : "دعوت‌شده",
         roles: byUser.get(user.id) ?? [],
         self: user.id === admin.id,
       })),
@@ -695,21 +901,35 @@ export async function loadStaff(): Promise<StaffDesk | DeskDenied> {
   }
 }
 
-export async function revokeAdminSessions(userId: string): Promise<{ ok: true; revoked: number } | { ok: false; message: string }> {
+export async function revokeAdminSessions(
+  userId: string,
+): Promise<{ ok: true; revoked: number } | { ok: false; message: string }> {
   try {
     const { db, admin } = await requireAdmin("admins.write");
-    if (!/^[A-Za-z0-9_-]{4,80}$/.test(userId)) return { ok: false, message: "شناسه مدیر معتبر نیست." };
-    if (userId === admin.id) return { ok: false, message: "برای حفظ دسترسی، نشست حساب فعلی از این بخش باطل نمی‌شود." };
+    if (!/^[A-Za-z0-9_-]{4,80}$/.test(userId))
+      return { ok: false, message: "شناسه مدیر معتبر نیست." };
+    if (userId === admin.id)
+      return { ok: false, message: "برای حفظ دسترسی، نشست حساب فعلی از این بخش باطل نمی‌شود." };
     return await db.transaction(async (tx) => {
-      const [user] = await tx.select({ id: adminUsers.id }).from(adminUsers)
-        .where(and(eq(adminUsers.id, userId), isNull(adminUsers.deletedAt))).for("update").limit(1);
+      const [user] = await tx
+        .select({ id: adminUsers.id })
+        .from(adminUsers)
+        .where(and(eq(adminUsers.id, userId), isNull(adminUsers.deletedAt)))
+        .for("update")
+        .limit(1);
       if (!user) return { ok: false as const, message: "مدیر پیدا نشد." };
-      const revoked = await tx.update(adminSessions).set({ revokedAt: new Date() })
+      const revoked = await tx
+        .update(adminSessions)
+        .set({ revokedAt: new Date() })
         .where(and(eq(adminSessions.adminUserId, userId), isNull(adminSessions.revokedAt)))
         .returning({ id: adminSessions.id });
       await writeAudit(tx, {
-        actorType: "admin", actorId: admin.id, action: "admin.sessions_revoked",
-        entityType: "admin_user", entityId: userId, metadata: { revokedCount: revoked.length },
+        actorType: "admin",
+        actorId: admin.id,
+        action: "admin.sessions_revoked",
+        entityType: "admin_user",
+        entityId: userId,
+        metadata: { revokedCount: revoked.length },
       });
       return { ok: true as const, revoked: revoked.length };
     });
@@ -726,7 +946,12 @@ export async function setAdminAccess(input: {
 }): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
     const { db, admin } = await requireAdmin("admins.write");
-    return applyStaffChange(db, { actorId: admin.id, userId: input.id, status: input.status, roleKeys: input.roles });
+    return applyStaffChange(db, {
+      actorId: admin.id,
+      userId: input.id,
+      status: input.status,
+      roleKeys: input.roles,
+    });
   } catch (error) {
     if (error instanceof SessionError) return { ok: false, message: error.message };
     throw error;
@@ -740,13 +965,26 @@ async function latestOrders(db: AppDatabase, limit: number): Promise<OrderSummar
 
 async function withCounts(
   db: AppDatabase,
-  rows: Array<{ id: string; publicCode: string; status: string; paymentStatus: string; totalIrr: number; mobile: string; createdAt: Date | string }>,
+  rows: Array<{
+    id: string;
+    publicCode: string;
+    status: string;
+    paymentStatus: string;
+    totalIrr: number;
+    mobile: string;
+    createdAt: Date | string;
+  }>,
 ): Promise<OrderSummary[]> {
   if (rows.length === 0) return [];
   const counts = await db
     .select({ orderId: orderItems.orderId, quantity: orderItems.quantity })
     .from(orderItems)
-    .where(inArray(orderItems.orderId, rows.map((row) => row.id)));
+    .where(
+      inArray(
+        orderItems.orderId,
+        rows.map((row) => row.id),
+      ),
+    );
   const totals = new Map<string, number>();
   for (const row of counts) totals.set(row.orderId, (totals.get(row.orderId) ?? 0) + row.quantity);
   return rows.map((row) => ({
@@ -780,8 +1018,16 @@ function auditDetail(metadata: Record<string, unknown> | null): string {
 }
 
 async function latestDiagnostics(db: AppDatabase) {
-  const rows = await db.select().from(opsDiagnostics).orderBy(desc(opsDiagnostics.createdAt)).limit(8);
-  return rows.map((row) => ({ id: row.id, message: row.message, createdAtLabel: fa(row.createdAt) }));
+  const rows = await db
+    .select()
+    .from(opsDiagnostics)
+    .orderBy(desc(opsDiagnostics.createdAt))
+    .limit(8);
+  return rows.map((row) => ({
+    id: row.id,
+    message: row.message,
+    createdAtLabel: fa(row.createdAt),
+  }));
 }
 
 function customerStatusLabel(status: string): string {

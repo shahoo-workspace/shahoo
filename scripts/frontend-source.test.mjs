@@ -7,14 +7,20 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const read = (p) => readFileSync(join(root, p), "utf8");
+// Source checks compare code, not layout: whitespace is collapsed and the
+// breaks a formatter adds after "(" or before ")" and "." are removed.
+const normalizeSource = (text) =>
+  text.replace(/\s+/g, " ").replace(/\( /g, "(").replace(/,? \)/g, ")").replace(/ \./g, ".");
+const read = (p) => normalizeSource(readFileSync(join(root, p), "utf8"));
 const walk = (d) =>
   readdirSync(d).flatMap((name) => {
     const full = join(d, name);
     return statSync(full).isDirectory() ? walk(full) : [full];
   });
 
-const routeFiles = readdirSync(join(root, "src/routes")).filter((f) => /\.(tsx|ts)$/.test(f) && f !== "__root.tsx");
+const routeFiles = readdirSync(join(root, "src/routes")).filter(
+  (f) => /\.(tsx|ts)$/.test(f) && f !== "__root.tsx",
+);
 const routeNames = routeFiles.map((f) => f.replace(/\.(tsx|ts)$/, "").replace(/\[\.\]/g, "."));
 const patterns = new Set(["/"]);
 for (const name of routeNames) {
@@ -44,7 +50,9 @@ test("every internal link in the UI points at an existing route", () => {
 });
 
 test("removed customer support route is not linked anywhere", () => {
-  for (const file of walk(join(root, "src")).filter((f) => /\.(tsx|ts)$/.test(f) && !f.includes("routeTree"))) {
+  for (const file of walk(join(root, "src")).filter(
+    (f) => /\.(tsx|ts)$/.test(f) && !f.includes("routeTree"),
+  )) {
     assert.doesNotMatch(readFileSync(file, "utf8"), /["'`]\/account\/support/, file);
   }
 });
@@ -54,7 +62,11 @@ test("every layout route that has children renders an Outlet", () => {
     const hasChildren = routeNames.some((other) => other.startsWith(name + "."));
     if (!hasChildren) continue;
     const file = routeFiles.find((f) => f.replace(/\.(tsx|ts)$/, "") === name);
-    assert.match(read(`src/routes/${file}`), /Outlet/, `${file} has child routes but no <Outlet />`);
+    assert.match(
+      read(`src/routes/${file}`),
+      /Outlet/,
+      `${file} has child routes but no <Outlet />`,
+    );
   }
 });
 
@@ -85,12 +97,20 @@ test("wishlist is scoped per session and is cleared on logout", () => {
   const account = read("src/components/site/account-panel.tsx");
   assert.match(account, /wishlistSync\.migrate\(\)/);
   assert.match(account, /wishlistSync\.logout\(\)/);
-  assert.doesNotMatch(account, /mergeWishlistFn/, "login must go through the confirmed-migration controller");
+  assert.doesNotMatch(
+    account,
+    /mergeWishlistFn/,
+    "login must go through the confirmed-migration controller",
+  );
   assert.doesNotMatch(account, /catch\(\(\) => undefined\)/, "no silently ignored failures");
   assert.match(account, /WishlistMigrationNotice/);
   assert.doesNotMatch(account, /useWishlist\.setState/);
   const product = read("src/components/site/product-view.tsx");
-  assert.doesNotMatch(product, /\.catch\(\(\) => toggleWish/, "a failed request must not flip the heart");
+  assert.doesNotMatch(
+    product,
+    /\.catch\(\(\) => toggleWish/,
+    "a failed request must not flip the heart",
+  );
   assert.match(product, /wishlistSync\.toggle/);
   assert.match(product, /wishlistSync\.load/);
   assert.match(read("src/routes/wishlist.tsx"), /wishlistSync\.load/);
@@ -103,11 +123,22 @@ test("cart view guards duplicate writes, drops stale responses and reports failu
   assert.match(view, /CART_SET_UNCERTAIN/);
   assert.match(view, /CART_READ_FAILED/);
   assert.match(view, /تلاش دوباره/);
-  assert.doesNotMatch(view, /onChange=\{\(event\) => void update/, "typing must not fire a write per keystroke");
+  assert.doesNotMatch(
+    view,
+    /onChange=\{\(event\) => void update/,
+    "typing must not fire a write per keystroke",
+  );
 });
 
 test("media registration uses HTTPS URLs and cannot double-submit", () => {
-  const desk = read("src/components/site/content-desk.tsx");
+  const desk = [
+    "src/components/site/content-desk.tsx",
+    ...readdirSync(join(root, "src/components/site/content-desk-tabs")).map(
+      (name) => `src/components/site/content-desk-tabs/${name}`,
+    ),
+  ]
+    .map(read)
+    .join("\n");
   assert.doesNotMatch(desk, /event\.currentTarget\.reset\(\)/);
   assert.match(desk, /registerMediaFn/);
   assert.match(desk, /registering/);

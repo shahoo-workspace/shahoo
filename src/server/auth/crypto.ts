@@ -47,7 +47,10 @@ export function smsIsConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
   if (env.SMS_MODE?.trim()) return false;
   if (env.NODE_ENV === "production") return false;
   const provider = env.SMS_PROVIDER?.trim().toLowerCase();
-  if (provider === "smsir" || provider === "sms.ir") return Boolean((env.SMS_IR_API_KEY?.trim() || env.SMS_API_KEY?.trim()) && env.SMS_IR_OTP_TEMPLATE_ID?.trim());
+  if (provider === "smsir" || provider === "sms.ir")
+    return Boolean(
+      (env.SMS_IR_API_KEY?.trim() || env.SMS_API_KEY?.trim()) && env.SMS_IR_OTP_TEMPLATE_ID?.trim(),
+    );
   return Boolean(env.SMS_API_KEY?.trim() && provider);
 }
 

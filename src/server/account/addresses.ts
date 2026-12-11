@@ -35,8 +35,16 @@ export async function listAddresses(db: AppDatabase, customerId: string): Promis
   return rows.map(toRow);
 }
 
-async function lockCustomer(tx: Parameters<Parameters<AppDatabase["transaction"]>[0]>[0], customerId: string) {
-  const [row] = await tx.select({ id: customers.id }).from(customers).where(eq(customers.id, customerId)).for("update").limit(1);
+async function lockCustomer(
+  tx: Parameters<Parameters<AppDatabase["transaction"]>[0]>[0],
+  customerId: string,
+) {
+  const [row] = await tx
+    .select({ id: customers.id })
+    .from(customers)
+    .where(eq(customers.id, customerId))
+    .for("update")
+    .limit(1);
   return row ?? null;
 }
 
@@ -49,13 +57,20 @@ export async function saveAddress(
   if (!parsed.ok) return parsed;
   const now = new Date();
   return db.transaction(async (tx) => {
-    if (!(await lockCustomer(tx, customerId))) return { ok: false as const, message: "حساب کاربری پیدا نشد." };
+    if (!(await lockCustomer(tx, customerId)))
+      return { ok: false as const, message: "حساب کاربری پیدا نشد." };
     const owned = input.id
       ? (
           await tx
             .select()
             .from(customerAddresses)
-            .where(and(eq(customerAddresses.id, input.id), eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)))
+            .where(
+              and(
+                eq(customerAddresses.id, input.id),
+                eq(customerAddresses.customerId, customerId),
+                isNull(customerAddresses.deletedAt),
+              ),
+            )
             .limit(1)
         )[0]
       : null;
@@ -63,19 +78,29 @@ export async function saveAddress(
     const existing = await tx
       .select({ id: customerAddresses.id })
       .from(customerAddresses)
-      .where(and(eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)));
+      .where(
+        and(eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)),
+      );
     const makeDefault = Boolean(owned?.isDefault) || existing.length === 0;
     if (makeDefault) {
       await tx
         .update(customerAddresses)
         .set({ isDefault: false, updatedAt: now })
-        .where(and(eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)));
+        .where(
+          and(eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)),
+        );
     }
     if (owned) {
       await tx
         .update(customerAddresses)
         .set({ ...parsed.value, isDefault: makeDefault, updatedAt: now })
-        .where(and(eq(customerAddresses.id, owned.id), eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)));
+        .where(
+          and(
+            eq(customerAddresses.id, owned.id),
+            eq(customerAddresses.customerId, customerId),
+            isNull(customerAddresses.deletedAt),
+          ),
+        );
     } else {
       await tx.insert(customerAddresses).values({
         id: `addr-${crypto.randomUUID()}`,
@@ -99,60 +124,122 @@ export async function saveAddress(
 
 export async function removeAddress(db: AppDatabase, customerId: string, id: string) {
   return db.transaction(async (tx) => {
-    if (!(await lockCustomer(tx, customerId))) return { ok: false as const, message: "حساب کاربری پیدا نشد." };
+    if (!(await lockCustomer(tx, customerId)))
+      return { ok: false as const, message: "حساب کاربری پیدا نشد." };
     const [owned] = await tx
       .select()
       .from(customerAddresses)
-      .where(and(eq(customerAddresses.id, id), eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)))
+      .where(
+        and(
+          eq(customerAddresses.id, id),
+          eq(customerAddresses.customerId, customerId),
+          isNull(customerAddresses.deletedAt),
+        ),
+      )
       .limit(1);
     if (!owned) return { ok: false as const, message: "این نشانی برای حساب شما نیست." };
     const now = new Date();
     await tx
       .update(customerAddresses)
       .set({ deletedAt: now, isDefault: false, updatedAt: now })
-      .where(and(eq(customerAddresses.id, owned.id), eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)));
+      .where(
+        and(
+          eq(customerAddresses.id, owned.id),
+          eq(customerAddresses.customerId, customerId),
+          isNull(customerAddresses.deletedAt),
+        ),
+      );
     if (owned.isDefault) {
       const [next] = await tx
         .select()
         .from(customerAddresses)
-        .where(and(eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)))
+        .where(
+          and(eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)),
+        )
         .orderBy(asc(customerAddresses.createdAt), asc(customerAddresses.id))
         .limit(1);
-      if (next) await tx.update(customerAddresses).set({ isDefault: true, updatedAt: now }).where(eq(customerAddresses.id, next.id));
+      if (next)
+        await tx
+          .update(customerAddresses)
+          .set({ isDefault: true, updatedAt: now })
+          .where(eq(customerAddresses.id, next.id));
     }
-    await writeAudit(tx, { actorType: "customer", actorId: customerId, action: "address.deleted", entityType: "customer_address", entityId: owned.id });
-    return { ok: true as const, addresses: await listAddresses(tx as unknown as AppDatabase, customerId) };
+    await writeAudit(tx, {
+      actorType: "customer",
+      actorId: customerId,
+      action: "address.deleted",
+      entityType: "customer_address",
+      entityId: owned.id,
+    });
+    return {
+      ok: true as const,
+      addresses: await listAddresses(tx as unknown as AppDatabase, customerId),
+    };
   });
 }
 
 export async function setDefaultAddress(db: AppDatabase, customerId: string, id: string) {
   return db.transaction(async (tx) => {
-    if (!(await lockCustomer(tx, customerId))) return { ok: false as const, message: "حساب کاربری پیدا نشد." };
+    if (!(await lockCustomer(tx, customerId)))
+      return { ok: false as const, message: "حساب کاربری پیدا نشد." };
     const [owned] = await tx
       .select({ id: customerAddresses.id })
       .from(customerAddresses)
-      .where(and(eq(customerAddresses.id, id), eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)))
+      .where(
+        and(
+          eq(customerAddresses.id, id),
+          eq(customerAddresses.customerId, customerId),
+          isNull(customerAddresses.deletedAt),
+        ),
+      )
       .limit(1);
     if (!owned) return { ok: false as const, message: "این نشانی برای حساب شما نیست." };
     const now = new Date();
     await tx
       .update(customerAddresses)
       .set({ isDefault: false, updatedAt: now })
-      .where(and(eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)));
+      .where(
+        and(eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)),
+      );
     await tx
       .update(customerAddresses)
       .set({ isDefault: true, updatedAt: now })
-      .where(and(eq(customerAddresses.id, owned.id), eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)));
-    await writeAudit(tx, { actorType: "customer", actorId: customerId, action: "address.default_changed", entityType: "customer_address", entityId: owned.id });
-    return { ok: true as const, addresses: await listAddresses(tx as unknown as AppDatabase, customerId) };
+      .where(
+        and(
+          eq(customerAddresses.id, owned.id),
+          eq(customerAddresses.customerId, customerId),
+          isNull(customerAddresses.deletedAt),
+        ),
+      );
+    await writeAudit(tx, {
+      actorType: "customer",
+      actorId: customerId,
+      action: "address.default_changed",
+      entityType: "customer_address",
+      entityId: owned.id,
+    });
+    return {
+      ok: true as const,
+      addresses: await listAddresses(tx as unknown as AppDatabase, customerId),
+    };
   });
 }
 
-export async function ownedAddress(db: AppDatabase, customerId: string, id: string): Promise<AddressRow | null> {
+export async function ownedAddress(
+  db: AppDatabase,
+  customerId: string,
+  id: string,
+): Promise<AddressRow | null> {
   const [row] = await db
     .select()
     .from(customerAddresses)
-    .where(and(eq(customerAddresses.id, id), eq(customerAddresses.customerId, customerId), isNull(customerAddresses.deletedAt)))
+    .where(
+      and(
+        eq(customerAddresses.id, id),
+        eq(customerAddresses.customerId, customerId),
+        isNull(customerAddresses.deletedAt),
+      ),
+    )
     .limit(1);
   return row ? toRow(row) : null;
 }

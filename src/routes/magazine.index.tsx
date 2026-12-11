@@ -29,9 +29,18 @@ function MagazinePage() {
       <h1 className={pageTitle}>مجله شاهو</h1>
       <p className="mt-2 text-sm text-muted">یادداشت‌های کارگاه. این مطالب توصیه پزشکی نیستند.</p>
       <div className="mt-6 space-y-4">
-        {articles.length === 0 ? <p className="rounded-3xl border border-line bg-paper p-5 text-sm text-muted">هنوز مقاله منتشرشده‌ای در مجله نیست.</p> : null}
+        {articles.length === 0 ? (
+          <p className="rounded-3xl border border-line bg-paper p-5 text-sm text-muted">
+            هنوز مقاله منتشرشده‌ای در مجله نیست.
+          </p>
+        ) : null}
         {articles.map((article: ArticleCard) => (
-          <Link key={article.slug} to="/magazine/$articleId" params={{ articleId: article.slug }} className="block rounded-3xl border border-line bg-paper p-5">
+          <Link
+            key={article.slug}
+            to="/magazine/$articleId"
+            params={{ articleId: article.slug }}
+            className="block rounded-3xl border border-line bg-paper p-5"
+          >
             <p className="text-xs font-bold text-gold">{article.categoryName}</p>
             <h2 className="mt-1 text-xl font-bold text-forest">{article.title}</h2>
             <p className="mt-2 text-sm leading-7">{article.excerpt}</p>

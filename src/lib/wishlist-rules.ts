@@ -19,8 +19,12 @@ export type SavedItem = { id: string; name?: string; active?: boolean };
 export type ServerWishlistState = { mode: "account"; items: SavedItem[] } | { mode: "guest" };
 
 /** What the page should hold once the server has said who is signed in. */
-export function reconcileWishlist(local: WishlistLocal, server: ServerWishlistState): WishlistLocal {
-  if (server.mode === "account") return { ids: dedupe(server.items.map((item) => item.id)), scope: "account" };
+export function reconcileWishlist(
+  local: WishlistLocal,
+  server: ServerWishlistState,
+): WishlistLocal {
+  if (server.mode === "account")
+    return { ids: dedupe(server.items.map((item) => item.id)), scope: "account" };
   return local.scope === "guest" ? local : EMPTY_GUEST_WISHLIST;
 }
 
@@ -53,11 +57,16 @@ export function applyWishlistToggle(
     return { state: local, notice: WISHLIST_SAVE_FAILED };
   }
   if ("mode" in outcome && outcome.mode === "account") {
-    return { state: { ids: dedupe(outcome.items.map((item) => item.id)), scope: "account" }, notice: null };
+    return {
+      state: { ids: dedupe(outcome.items.map((item) => item.id)), scope: "account" },
+      notice: null,
+    };
   }
   // Guest session (also: the account session ended). Start from a guest list, never from a leftover account copy.
   const base = local.scope === "guest" ? local.ids : [];
-  const ids = base.includes(productId) ? base.filter((id) => id !== productId) : [...base, productId];
+  const ids = base.includes(productId)
+    ? base.filter((id) => id !== productId)
+    : [...base, productId];
   return { state: { ids, scope: "guest" }, notice: null };
 }
 
@@ -97,7 +106,12 @@ export function parseMergeReply(reply: unknown): { ok: true; ids: string[] } | {
   if (value.mode !== "account" || !Array.isArray(value.items)) return { ok: false };
   const ids: string[] = [];
   for (const item of value.items) {
-    if (typeof item !== "object" || item === null || typeof (item as { id?: unknown }).id !== "string") return { ok: false };
+    if (
+      typeof item !== "object" ||
+      item === null ||
+      typeof (item as { id?: unknown }).id !== "string"
+    )
+      return { ok: false };
     ids.push((item as { id: string }).id);
   }
   return { ok: true, ids: dedupe(ids) };
@@ -105,7 +119,8 @@ export function parseMergeReply(reply: unknown): { ok: true; ids: string[] } | {
 
 export function chunk<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
-  for (let index = 0; index < items.length; index += size) out.push(items.slice(index, index + size));
+  for (let index = 0; index < items.length; index += size)
+    out.push(items.slice(index, index + size));
   return out;
 }
 

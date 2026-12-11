@@ -89,3 +89,24 @@ test("only an unpaid hold can be cancelled", () => {
   assert.equal(canCancelUnpaid("paid"), false);
   assert.equal(canCancelUnpaid("cancelled"), false);
 });
+
+test("T03: per-customer coupon limit is optional and bounded", () => {
+  const base = {
+    code: "ONCE",
+    description: "",
+    mode: "percent" as const,
+    percent: 10,
+    amountToman: null,
+    minSubtotalToman: 0,
+    usageLimit: null,
+    startsOn: "",
+    endsOn: "",
+    isActive: true,
+  };
+  const omitted = parseCouponDraft(base);
+  assert.equal(omitted.ok && omitted.value.perCustomerLimit, null);
+  const one = parseCouponDraft({ ...base, perCustomerLimit: 1 });
+  assert.equal(one.ok && one.value.perCustomerLimit, 1);
+  for (const bad of [0, 1001, 1.5])
+    assert.equal(parseCouponDraft({ ...base, perCustomerLimit: bad }).ok, false);
+});

@@ -14,11 +14,19 @@ export type SavedProduct = {
 };
 
 async function ensureList(db: AppDatabase, customerId: string): Promise<string> {
-  const [existing] = await db.select().from(wishlists).where(eq(wishlists.customerId, customerId)).limit(1);
+  const [existing] = await db
+    .select()
+    .from(wishlists)
+    .where(eq(wishlists.customerId, customerId))
+    .limit(1);
   if (existing) return existing.id;
   const id = `wish-${crypto.randomUUID()}`;
   await db.insert(wishlists).values({ id, customerId }).onConflictDoNothing();
-  const [row] = await db.select().from(wishlists).where(eq(wishlists.customerId, customerId)).limit(1);
+  const [row] = await db
+    .select()
+    .from(wishlists)
+    .where(eq(wishlists.customerId, customerId))
+    .limit(1);
   if (!row) throw new Error("wishlist missing");
   return row.id;
 }
@@ -45,7 +53,11 @@ export async function listSaved(db: AppDatabase, customerId: string): Promise<Sa
 }
 
 export async function toggleSaved(db: AppDatabase, customerId: string, productId: string) {
-  const [product] = await db.select({ id: products.id }).from(products).where(eq(products.id, productId)).limit(1);
+  const [product] = await db
+    .select({ id: products.id })
+    .from(products)
+    .where(eq(products.id, productId))
+    .limit(1);
   if (!product) return { ok: false as const, message: "محصول پیدا نشد." };
   const listId = await ensureList(db, customerId);
   const [item] = await db
@@ -54,7 +66,9 @@ export async function toggleSaved(db: AppDatabase, customerId: string, productId
     .where(and(eq(wishlistItems.wishlistId, listId), eq(wishlistItems.productId, productId)))
     .limit(1);
   if (item) {
-    await db.delete(wishlistItems).where(and(eq(wishlistItems.wishlistId, listId), eq(wishlistItems.productId, productId)));
+    await db
+      .delete(wishlistItems)
+      .where(and(eq(wishlistItems.wishlistId, listId), eq(wishlistItems.productId, productId)));
   } else {
     await db.insert(wishlistItems).values({ wishlistId: listId, productId }).onConflictDoNothing();
   }
@@ -98,7 +112,8 @@ export async function toggleWishlistForSession(productId: string) {
     if (!result.ok) return result;
     return { mode: "account" as const, items: result.items };
   } catch (error) {
-    if (error instanceof SessionError) return { mode: "guest" as const, items: [] as SavedProduct[] };
+    if (error instanceof SessionError)
+      return { mode: "guest" as const, items: [] as SavedProduct[] };
     return { ok: false as const, message: "ذخیره علاقه‌مندی انجام نشد." };
   }
 }
@@ -109,7 +124,8 @@ export async function mergeWishlistForSession(productIds: string[]) {
     const result = await mergeSaved(db, customer.id, productIds);
     return { mode: "account" as const, items: result.items };
   } catch (error) {
-    if (error instanceof SessionError) return { mode: "guest" as const, items: [] as SavedProduct[] };
+    if (error instanceof SessionError)
+      return { mode: "guest" as const, items: [] as SavedProduct[] };
     return { ok: false as const, message: "انتقال علاقه‌مندی انجام نشد." };
   }
 }

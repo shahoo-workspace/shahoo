@@ -1,17 +1,20 @@
+import { latinDigit } from "../../lib/digits.ts";
 import { OTP_LENGTH } from "./policy.ts";
-
-const PERSIAN = "۰۱۲۳۴۵۶۷۸۹";
-const ARABIC = "٠١٢٣٤٥٦٧٨٩";
 
 export function normalizeIranMobile(input: string): string | null {
   let digits = "";
   for (const char of input.trim()) {
-    const persian = PERSIAN.indexOf(char);
-    const arabic = ARABIC.indexOf(char);
-    if (persian >= 0) digits += String(persian);
-    else if (arabic >= 0) digits += String(arabic);
-    else if (char >= "0" && char <= "9") digits += char;
-    else if (char === "+" || char === " " || char === "-" || char === "\u200c" || char === "(" || char === ")") continue;
+    const digit = latinDigit(char);
+    if (digit !== null) digits += digit;
+    else if (
+      char === "+" ||
+      char === " " ||
+      char === "-" ||
+      char === "\u200c" ||
+      char === "(" ||
+      char === ")"
+    )
+      continue;
     else return null;
   }
   if (digits.startsWith("0098")) digits = digits.slice(4);
@@ -25,11 +28,8 @@ export function normalizeIranMobile(input: string): string | null {
 export function normalizeOtpCode(input: string): string | null {
   let digits = "";
   for (const char of input.trim()) {
-    const persian = PERSIAN.indexOf(char);
-    const arabic = ARABIC.indexOf(char);
-    if (persian >= 0) digits += String(persian);
-    else if (arabic >= 0) digits += String(arabic);
-    else if (char >= "0" && char <= "9") digits += char;
+    const digit = latinDigit(char);
+    if (digit !== null) digits += digit;
   }
   return digits.length === OTP_LENGTH ? digits : null;
 }

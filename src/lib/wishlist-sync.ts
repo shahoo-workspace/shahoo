@@ -38,9 +38,7 @@ export type WishlistServer = {
 export const MERGE_BATCH = 40;
 
 export type LoadResult =
-  | { status: "applied"; server: ServerWishlistState }
-  | { status: "stale" }
-  | { status: "failed" };
+  { status: "applied"; server: ServerWishlistState } | { status: "stale" } | { status: "failed" };
 export type ToggleResult = { status: "done" | "failed" | "busy"; notice: string | null };
 export type MigrationResult = {
   status: "none" | "done" | "failed" | "busy";
@@ -86,7 +84,11 @@ export function createWishlistSync(port: WishlistPort, server: WishlistServer) {
         outcome = null;
       }
       const current = port.get();
-      const next = applyWishlistToggle({ ids: current.ids, scope: current.scope }, productId, outcome);
+      const next = applyWishlistToggle(
+        { ids: current.ids, scope: current.scope },
+        productId,
+        outcome,
+      );
       port.set({ ...next.state, pending: current.pending });
       return { status: next.notice ? "failed" : "done", notice: next.notice };
     } finally {

@@ -30,7 +30,12 @@ export function createHealthHandler(probe: () => Promise<unknown>) {
     if (active) return active.result;
     if (Date.now() < retryAt) return Promise.resolve(false);
     let resolve!: (ok: boolean) => void;
-    const state = { result: new Promise<boolean>((done) => { resolve = done; }), timedOut: false };
+    const state = {
+      result: new Promise<boolean>((done) => {
+        resolve = done;
+      }),
+      timedOut: false,
+    };
     active = state;
     const deadline = Date.now() + READINESS_WAIT_MS;
     const timer = setTimeout(() => {
@@ -44,26 +49,47 @@ export function createHealthHandler(probe: () => Promise<unknown>) {
       if (active === state) active = null;
       if (state.timedOut) return; // A late success is not a new healthy observation.
       // A busy event loop can deliver query settlement before an overdue timer.
-      if (Date.now() >= deadline) { unavailable(); resolve(false); return; }
+      if (Date.now() >= deadline) {
+        unavailable();
+        resolve(false);
+        return;
+      }
       if (!ok) unavailable();
       resolve(ok);
     }
     // Handles synchronous throws and late promise rejections without logging payloads.
-    void Promise.resolve().then(probe).then(() => finish(true), () => finish(false));
+    void Promise.resolve()
+      .then(probe)
+      .then(
+        () => finish(true),
+        () => finish(false),
+      );
     return state.result;
   }
 
   return async ({ request }: { request: Request }): Promise<Response> => {
     if (new URL(request.url).searchParams.get("type") === "live") {
       return response(200, {
-        status: "ok", check: "liveness", uptimeSeconds: Math.floor(process.uptime()), timestamp: new Date().toISOString(),
+        status: "ok",
+        check: "liveness",
+        uptimeSeconds: Math.floor(process.uptime()),
+        timestamp: new Date().toISOString(),
       });
     }
     if (await ready()) {
       return response(200, {
-        status: "ok", check: "readiness", db: "connected", uptimeSeconds: Math.floor(process.uptime()), timestamp: new Date().toISOString(),
+        status: "ok",
+        check: "readiness",
+        db: "connected",
+        uptimeSeconds: Math.floor(process.uptime()),
+        timestamp: new Date().toISOString(),
       });
     }
-    return response(503, { status: "degraded", check: "readiness", error: "database_unavailable", timestamp: new Date().toISOString() });
+    return response(503, {
+      status: "degraded",
+      check: "readiness",
+      error: "database_unavailable",
+      timestamp: new Date().toISOString(),
+    });
   };
 }

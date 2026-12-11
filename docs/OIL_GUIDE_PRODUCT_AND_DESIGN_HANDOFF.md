@@ -262,7 +262,7 @@ The next agent should verify these facts against the live GitHub/Neon/Vercel sta
 
 ## 10. Instructions to the next agent
 
-1. Read `AGENTS.md`, `PROJECT_HANDOFF.md`, `docs/PROJECT_MASTER_REPORT.md`, Issue #37, PR #45 and this document.
+1. Read `AGENTS.md`, `docs/STATUS.md`, Issue #37, PR #45 and this document.
 2. Inspect the current Oil Guide routes, components, server functions, importer, tests and storefront recommender before changing code.
 3. Preserve the current implementation in GitHub. Do not delete the discovery/taxonomy work simply because the UI is being redesigned.
 4. Reframe the primary customer journey around the guided questionnaire and three ranked recommendations from the 41-oil encyclopedia.

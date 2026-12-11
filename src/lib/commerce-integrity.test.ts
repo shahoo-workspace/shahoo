@@ -28,7 +28,10 @@ test("checkout idempotency keys stay scoped to a safe token", () => {
 
 test("payment transitions do not let a success become a failure", () => {
   assert.equal(paymentTransition(null, "verify_ok").ok, true);
-  assert.equal(paymentTransition("verified", "verify_ok").ok && paymentTransition("verified", "verify_ok").ok, true);
+  assert.equal(
+    paymentTransition("verified", "verify_ok").ok && paymentTransition("verified", "verify_ok").ok,
+    true,
+  );
   assert.equal(paymentTransition("verified", "verify_fail").ok, false);
   assert.equal(paymentTransition("failed", "verify_ok").ok, false);
   assert.equal(paymentTransition("failed", "verify_fail").ok, true);
@@ -44,21 +47,45 @@ test("refunds cannot exceed the verified payment when one exists", () => {
 test("a paid or already released hold is not released again", () => {
   const now = 1_000_000;
   assert.equal(
-    holdMayRelease({ status: "awaiting_payment", paymentStatus: "unpaid", stockState: "held", holdUntil: now - 1, now }),
+    holdMayRelease({
+      status: "awaiting_payment",
+      paymentStatus: "unpaid",
+      stockState: "held",
+      holdUntil: now - 1,
+      now,
+    }),
     true,
   );
   assert.equal(
-    holdMayRelease({ status: "paid", paymentStatus: "verified", stockState: "captured", holdUntil: now - 1, now }),
+    holdMayRelease({
+      status: "paid",
+      paymentStatus: "verified",
+      stockState: "captured",
+      holdUntil: now - 1,
+      now,
+    }),
     false,
   );
   assert.equal(
-    holdMayRelease({ status: "expired", paymentStatus: "unpaid", stockState: "released", holdUntil: now - 1, now }),
+    holdMayRelease({
+      status: "expired",
+      paymentStatus: "unpaid",
+      stockState: "released",
+      holdUntil: now - 1,
+      now,
+    }),
     false,
   );
 });
 
 test("isLineSellable: the shared rule used by checkout and recovery", () => {
-  const ok = { productStatus: "published", variantStatus: "active", productDeletedAt: null, categoryActive: true, categoryDeletedAt: null };
+  const ok = {
+    productStatus: "published",
+    variantStatus: "active",
+    productDeletedAt: null,
+    categoryActive: true,
+    categoryDeletedAt: null,
+  };
   assert.equal(isLineSellable(ok), true);
   assert.equal(isLineSellable({ ...ok, categoryActive: false }), false);
   assert.equal(isLineSellable({ ...ok, categoryActive: null }), false, "missing category row");
@@ -71,19 +98,57 @@ test("isLineSellable: the shared rule used by checkout and recovery", () => {
 });
 
 const cand = (over: Partial<Parameters<typeof chooseRefundSourcePayment>[2][number]>) => ({
-  id: "p", orderId: "o1", provider: "mock", status: "verified", currency: "IRR", amountIrr: 1000, ...over,
+  id: "p",
+  orderId: "o1",
+  provider: "mock",
+  status: "verified",
+  currency: "IRR",
+  amountIrr: 1000,
+  ...over,
 });
 
 test("refund source: only a verified, same-order, non-ledger IRR payment qualifies", () => {
-  assert.deepEqual(chooseRefundSourcePayment("o1", 1000, [cand({ id: "ok" })]), { ok: true, paymentId: "ok" });
-  const rows = [cand({ id: "f", status: "failed" }), cand({ id: "p2", status: "pending" }), cand({ id: "ok" }), cand({ id: "x", orderId: "o2" })];
+  assert.deepEqual(chooseRefundSourcePayment("o1", 1000, [cand({ id: "ok" })]), {
+    ok: true,
+    paymentId: "ok",
+  });
+  const rows = [
+    cand({ id: "f", status: "failed" }),
+    cand({ id: "p2", status: "pending" }),
+    cand({ id: "ok" }),
+    cand({ id: "x", orderId: "o2" }),
+  ];
   assert.deepEqual(chooseRefundSourcePayment("o1", 1000, rows), { ok: true, paymentId: "ok" });
-  assert.deepEqual(chooseRefundSourcePayment("o1", 1000, [cand({ status: "failed" }), cand({ status: "pending" })]), { ok: false, reason: "none" });
-  assert.deepEqual(chooseRefundSourcePayment("o1", 1000, [cand({ provider: "ledger" })]), { ok: false, reason: "none" });
-  assert.deepEqual(chooseRefundSourcePayment("o1", 1000, [cand({ currency: "USD" })]), { ok: false, reason: "none" });
-  assert.deepEqual(chooseRefundSourcePayment("o1", 1000, [cand({ orderId: "o2" })]), { ok: false, reason: "none" });
-  assert.deepEqual(chooseRefundSourcePayment("o1", 1000, [cand({ amountIrr: 0 })]), { ok: false, reason: "none" });
-  assert.deepEqual(chooseRefundSourcePayment("o1", 1000, [cand({ id: "a" }), cand({ id: "b" })]), { ok: false, reason: "ambiguous" });
-  assert.deepEqual(chooseRefundSourcePayment("o1", 1500, [cand({})]), { ok: false, reason: "amount" });
+  assert.deepEqual(
+    chooseRefundSourcePayment("o1", 1000, [
+      cand({ status: "failed" }),
+      cand({ status: "pending" }),
+    ]),
+    { ok: false, reason: "none" },
+  );
+  assert.deepEqual(chooseRefundSourcePayment("o1", 1000, [cand({ provider: "ledger" })]), {
+    ok: false,
+    reason: "none",
+  });
+  assert.deepEqual(chooseRefundSourcePayment("o1", 1000, [cand({ currency: "USD" })]), {
+    ok: false,
+    reason: "none",
+  });
+  assert.deepEqual(chooseRefundSourcePayment("o1", 1000, [cand({ orderId: "o2" })]), {
+    ok: false,
+    reason: "none",
+  });
+  assert.deepEqual(chooseRefundSourcePayment("o1", 1000, [cand({ amountIrr: 0 })]), {
+    ok: false,
+    reason: "none",
+  });
+  assert.deepEqual(chooseRefundSourcePayment("o1", 1000, [cand({ id: "a" }), cand({ id: "b" })]), {
+    ok: false,
+    reason: "ambiguous",
+  });
+  assert.deepEqual(chooseRefundSourcePayment("o1", 1500, [cand({})]), {
+    ok: false,
+    reason: "amount",
+  });
   assert.deepEqual(chooseRefundSourcePayment("o1", 0, []), { ok: false, reason: "none" });
 });

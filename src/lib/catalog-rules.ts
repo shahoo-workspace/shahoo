@@ -1,7 +1,6 @@
+import { latinDigit } from "./digits.ts";
 import { hasUnsafeText } from "./text-safety.ts";
 
-const PERSIAN = "۰۱۲۳۴۵۶۷۸۹";
-const ARABIC = "٠١٢٣٤٥٦٧٨٩";
 const RIALS_PER_TOMAN = 10;
 
 export const ICON_TYPES = ["oils", "butters", "nuts", "herbs"] as const;
@@ -16,11 +15,8 @@ export function parseWhole(input: string): number | null {
       negative = true;
       continue;
     }
-    const persian = PERSIAN.indexOf(char);
-    const arabic = ARABIC.indexOf(char);
-    if (persian >= 0) digits += String(persian);
-    else if (arabic >= 0) digits += String(arabic);
-    else if (char >= "0" && char <= "9") digits += char;
+    const digit = latinDigit(char);
+    if (digit !== null) digits += digit;
     else if (char === "," || char === "٬" || char === " ") continue;
     else return null;
   }
@@ -49,9 +45,13 @@ export function cleanCatalogText(value: string, min: number, max: number): strin
   return text;
 }
 
-export function parseToman(input: number): { ok: true; irr: number } | { ok: false; message: string } {
-  if (!Number.isInteger(input) || input < 0 || input > 50_000_000) {
-    return { ok: false, message: "قیمت باید عدد صحیح تومان، از صفر تا ۵۰ میلیون باشد." };
+export function parseToman(
+  input: number,
+): { ok: true; irr: number } | { ok: false; message: string } {
+  // Zero is rejected here: product_variants_price_positive (price_irr > 0) would
+  // otherwise turn the save into a database error / HTTP 500 (checklist #17).
+  if (!Number.isInteger(input) || input < 1 || input > 50_000_000) {
+    return { ok: false, message: "قیمت باید عدد صحیح تومان، از ۱ تا ۵۰ میلیون باشد." };
   }
   return { ok: true, irr: input * RIALS_PER_TOMAN };
 }
@@ -82,7 +82,9 @@ export function chooseDefaultIndex(flags: boolean[]): number {
 }
 
 /** Prefer an active package as the single default so the storefront card stays sellable. */
-export function chooseSellableDefault(rows: Array<{ isDefault: boolean; active: boolean }>): number {
+export function chooseSellableDefault(
+  rows: Array<{ isDefault: boolean; active: boolean }>,
+): number {
   const activeMarked = rows.findIndex((row) => row.isDefault && row.active);
   if (activeMarked >= 0) return activeMarked;
   const firstActive = rows.findIndex((row) => row.active);
@@ -108,4 +110,16 @@ export function applyStockDelta(
     return { ok: false, message: "موجودی از مقدار رزروشده برای سفارش‌های پرداخت‌نشده کمتر است." };
   }
   return { ok: true, next };
+}
+
+export type RatingStats = { average: number; count: number };
+
+/**
+ * Score for the "rating" sort: a Bayesian average pulled toward a neutral prior,
+ * so one 5-star review does not outrank forty 4.8-star reviews (checklist #18).
+ * Products without approved reviews score lowest.
+ */
+export function ratingSortScore(stats: RatingStats | undefined, prior = 3.5, weight = 3): number {
+  if (!stats || stats.count <= 0) return -1;
+  return (stats.average * stats.count + prior * weight) / (stats.count + weight);
 }

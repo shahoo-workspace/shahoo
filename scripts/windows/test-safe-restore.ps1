@@ -56,9 +56,15 @@ INSERT INTO public._migrations VALUES ('fixture.sql');
 CREATE TABLE public.orders(id int PRIMARY KEY, marker text NOT NULL);
 INSERT INTO public.orders VALUES (1,'archive');
 CREATE TABLE public.products(id int PRIMARY KEY);
+CREATE TABLE public.audit_logs(id int PRIMARY KEY, action text NOT NULL);
+INSERT INTO public.audit_logs VALUES (1,'synthetic.restore');
 RESET ROLE;
 '@
     Invoke-ShahooRestoreSql $prefix $sql | Out-Null
+    # Exercise the actual append-only migration, not an outdated schema without
+    # audit_logs that would fail grant restoration before cutover fault injection.
+    $auditMigration = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../../migrations/0025_audit_logs_append_only.sql'))
+    Invoke-ShahooRestoreSql $prefix ("SET ROLE shahoo_migrator;`n" + $auditMigration + "`nRESET ROLE;") | Out-Null
     $dump=Join-Path $root 'input.dump'
     Invoke-ShahooPgTool $tools.pg_dump @('-h','127.0.0.1','-p',[string]$Port,'-U',$admin.User,'-d',$prefix,'-Fc','-f',$dump) | Out-Null
     Invoke-ShahooRestoreSql $prefix "UPDATE public.orders SET marker='current';" | Out-Null
@@ -108,6 +114,13 @@ ALTER DATABASE :"target" ALLOW_CONNECTIONS true;
         $marker=Invoke-ShahooRestoreSql $prefix 'SELECT marker FROM public.orders WHERE id=1;'
         if ($marker -cne $(if ($case -eq 'success') {'archive'} else {'current'})) { throw "Unexpected destination contents: $case" }
         if ($case -eq 'success') {
+            if ((Invoke-ShahooRestoreSql $prefix 'SELECT count(*) FROM public.audit_logs;') -cne '1') { throw 'Restored audit evidence differs' }
+            Invoke-ShahooRestoreSql $prefix "INSERT INTO public.audit_logs VALUES (2,'synthetic.runtime');" -Runtime | Out-Null
+            foreach ($statement in @("UPDATE public.audit_logs SET action='forbidden'", 'DELETE FROM public.audit_logs', 'TRUNCATE public.audit_logs')) {
+                $denied = $false
+                try { Invoke-ShahooRestoreSql $prefix $statement -Runtime | Out-Null } catch { $denied = $true }
+                if (-not $denied) { throw 'Restored runtime can mutate audit history' }
+            }
             if ($actualOid -eq $baseOid) { throw 'No database swap occurred' }
             $old=Invoke-ShahooRestoreSql 'postgres' "SELECT datname FROM pg_database WHERE oid=:'oid'::oid AND NOT datallowconn;" @{oid=$baseOid}
             if ($old -notlike "$prefix`_prior_*") { throw 'Original not retained and fenced' }

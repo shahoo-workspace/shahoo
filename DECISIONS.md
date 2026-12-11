@@ -1,117 +1,60 @@
 # DECISIONS
 
-Decisions that later batches must not silently reverse. Newer items are at the bottom.
+Engineering decisions that later work must not silently reverse. Grouped by area and kept current: when a decision changes, edit it here (and note the change in CHANGELOG) instead of appending a contradicting item. Owner approvals live in [docs/MEMORY.md](docs/MEMORY.md); current state in [docs/STATUS.md](docs/STATUS.md). Rewritten 2026-12-06 from the batch-by-batch list (older wording is in git history); batch-process notes that no longer constrain anything were dropped.
 
-For owner/agent-attributed requests, workflow decisions, active work and roadmap checkpoints, read/update [Project Memory](docs/MEMORY.md) under [AGENTS.md](AGENTS.md). This existing engineering decision history is preserved; memory links it rather than duplicating or silently rewriting it.
+## Data and database
 
-1. The beta was a client store. The rebuild reads Postgres. Storefront routes were kept.
-2. Demo customers, plaintext passwords, sample orders, and sample reviews are not seeded.
-3. Contact and newsletter forms do not store phone numbers. Account creation happens only after a valid OTP. Checkout stores the delivery mobile because a real order needs it.
-4. Cart prices are re-read on the server. `quoteCart` uses sellable stock.
-5. `@electric-sql/pglite` stays external in the Nitro bundle so `pglite.data` resolves.
-6. Customer and admin mutations call `requireCustomer` or `requireAdmin`, then `writeAudit`. Guest cart edits use the cart cookie as the credential.
-7. Admin bootstrap runs only when `SHAHOO_ADMIN_EMAIL` and `SHAHOO_ADMIN_PASSWORD_HASH` are both set outside the repo. The hash form is `s2$salt$hash`. Neither value is committed.
-8. Unpaid orders increase `reserved` and do not decrease `on_hand`. The 24-hour sweep is lazy on the next cart or order read. There is no cron in this runtime.
-9. A primary product image is an https URL. There is no file upload and no object storage. A stock adjustment cannot land below `reserved`.
-10. Coupon `usedCount` changes only at checkout and when an unpaid hold is released. Shipping methods stay `manual`. Cancel is allowed only from `awaiting_payment` and never writes `paid`.
-11. Batch 05.01 adds `migrations/0004_batch_0501.sql` and does not edit `0002` or `0003`. SQL wins if Drizzle drifts.
-12. Admin login throttling is durable in `auth_throttle`. IP limits apply only when `SHAHOO_TRUST_PROXY=1`. A client-supplied forwarding header is otherwise ignored. Unknown accounts and wrong passwords share one failure message.
-13. Coupon calendar days are Asia/Tehran, start inclusive at 00:00:00 and end inclusive through 23:59:59. Display does not use `toISOString().slice(0, 10)`.
-14. Orders keep `coupon_id` plus a code snapshot. Restore decrements that id. Renaming a code must not move the counter.
-15. Required audits share the transaction with the mutation. If `reserved` is short, the release aborts and a diagnostic is written after the rollback. Reserved stock is not clamped to zero.
-16. New permissions are additive. The last active super admin cannot be removed. Staff management does not create passwords.
-17. Confirmed revenue counts only payments in `paid`, `verified`, or `captured`. Until a gateway batch exists, the desk says that figure is zero.
-18. Platform `VITE_AUTH_ENABLED` stays false. `src/lib/auth/server.ts` is not the Iranian session implementation.
-19. Batch 06 (dynamic CMS and media) does not start until the owner says so.
-20. Batch 05.02 does not edit `0004`. Account failures live for 15 minutes (5 tries, then a 15-minute lock). IP failures live for 30 minutes (20 tries, then a 30-minute lock). Success deletes only the account bucket. A live IP bucket stays, so one correct password cannot reset a shared address.
-21. Throttle writes lock the `auth_throttle` row. Staff writes lock the `super_admin` role row. The last active super admin cannot be removed or disabled. Expired throttle rows are deleted lazily on the server at login. There is no browser timer and no in-memory counter.
-22. `SHAHOO_TRUST_PROXY=1` is an explicit deployment switch. Leave it unset unless the reverse proxy overwrites `X-Forwarded-For` and strips the client value. Otherwise the header is ignored.
-23. If two coupons differ only by letter case, `0005` leaves `orders.coupon_id` null rather than guessing. A unique case-insensitive match is still stored. The code snapshot is never rewritten.
-24. Batch 06 edits content in the tables that already exist. It does not add a migration. Media registration accepts an https image URL only. Object storage is still not configured, so there is no upload and `byte_size` stays 0. Official brand files and `brand.logos` are not replaced. Homepage order uses buttons, not drag-and-drop.
-25. Batch 07 is the storefront pass from the owner prompt, not a payment batch. Visual work may not replace official logos, invent shipment states, or invent an e-trust image. `MASTER_PROMPT.md` is the saved brief for later checkpoints.
-26. Batch 08 adds sitemap, robots, and JSON-LD. Canonical hosts come from `APP_URL` or the request, never a guessed domain. Structured data has no `aggregateRating`. Offer prices are IRR. Open Graph stays on the platform share card. Payment capture is still not implemented.
-27. v0.9.0 completes the store around the existing cart and desk. `paid` is not a button. A verified capture moves `reserved` and `on_hand` once. Refunds are ledger rows and do not call a gateway. Reviews are not seeded and still have no public average. OTP text is not written to `notifications`. Live SMS requires `NODE_ENV=production`, `SMS_LIVE=1`, `SMS_PROVIDER`, and `SMS_API_KEY` together. `PAYMENT_PROVIDER=mock` is for tests, not the shop. Local uploads use `STORAGE_PROVIDER=local`. A non-local provider returns no storage rather than inventing a bucket. CSP uses `frame-ancestors` and does not set `X-Frame-Options`. Migration `0006_completion.sql` is additive. `0002` through `0005` stay untouched.
-28. v0.9.1 does not add a migration. A verified order is not cancelled by a status button. Closing it writes a ledger refund and restocks only while `stock_state` is `captured`. Refund totals are read after the order row is locked, and the order update itself rejects a sum above `total_irr`. `refunded` is not a manual status. A mock SMS provider returns nothing in production.
+- PostgreSQL is the store's database; PGlite only for local development and tests. A configured PostgreSQL that fails never falls back to PGlite.
+- Root migrations under `migrations/` are additive and ordered; an applied migration is never edited. SQL wins if Drizzle drifts, but new tables/constraints are mirrored in `schema.ts`.
+- Separate roles: a NOLOGIN schema owner/migrator and a runtime DML role. Admin database credentials never enter the web runtime environment.
+- `audit_logs` is append-only: a trigger blocks UPDATE/DELETE/TRUNCATE for every role (migration `0025`) and the runtime role has only SELECT, INSERT. A retention purge must be a reviewed migration that drops the trigger.
+- Order/payment/stock state columns and `on_hand >= reserved` are enforced by CHECK constraints (migration `0024`, with a preflight that aborts on invalid legacy data rather than repairing it).
+- Demo customers, plaintext passwords, sample orders and sample reviews are never seeded. Demo seeding only inserts missing homepage section types and never overwrites CMS content.
 
+## Money, cart and checkout
 
-## Batch 04 decisions (2026-11-19)
+- Money is stored as integer IRR; Toman is display only. Percent discounts are rounded down to a whole Toman.
+- Prices and sellable stock are always re-read on the server (`isLineSellable`: published product, active variant, active category). The server cart is authoritative; checkout compares the reviewed cart with locked server rows and blocks uncertain changes.
+- Unpaid orders increase `reserved` and do not decrease `on_hand`; a verified capture moves `reserved` and `on_hand` once. A stock adjustment cannot go below `reserved`; reserved stock is never clamped to zero (a short release aborts and writes a diagnostic).
+- Guest checkout stays on; a guest order holds stock 60 minutes by default (`SHAHOO_GUEST_HOLD_MINUTES`), signed-in customers 24 h (owner decision T11, 2026-12-07).
+- Open unpaid held orders are capped per customer or mobile by `SHAHOO_MAX_OPEN_ORDERS` (default 3, range 1–20) under an advisory lock.
+- Inventory rows are always locked in variant-id order (checkout, hold release, capture, restock). Checkout retries deadlock/serialization failures (40P01/40001) up to 3 times, then returns a Persian message instead of a 500.
+- Expired holds are released by the maintenance worker (and lazily on reads); release is transactional with its audit.
+- Coupon `usedCount` changes only at checkout, when an unpaid hold is released, and when a late payment recovers an expired order (it must claim the use again under the same limits, or the payment is left for staff review). An optional per-customer limit (`per_customer_limit`, migration `0026`) counts orders with that coupon by customer id OR delivery mobile, excluding unpaid orders whose hold was released. Orders keep `coupon_id` plus a code snapshot; restore decrements that id; renaming a code does not move the counter. Coupon days are Asia/Tehran calendar days, inclusive.
+- `paid` is never a manual button. Cancelling is allowed only for `awaiting_payment`/unpaid orders with no active payment attempt. A verified order is closed by a ledger refund that restocks only while `stock_state` is `captured`; refund totals cannot exceed `total_irr`; `refunded` is not a manual status. Internal refund rows are not money returned by a bank.
+- A payment verified late for an expired unpaid order is a fresh sale: every line is re-validated with `isLineSellable` and must have sellable stock; if not, nothing is changed and the verified payment is left for staff review instead of overselling.
+- Confirmed revenue counts only payments in `paid`, `verified` or `captured`.
 
-29. Owner accepts the Batch 03 correction as baseline and moves comprehensive verification to Batch 08. Batch 04 stops for review; Batch 05–08 are unstarted; Batch 09 SMS.ir and PayPing is after Batch 08.
-30. Keep the server cart authoritative and the standalone cart route. Use the existing Radix dialog for the new drawer. Persist tab-scoped intent before writes and fail closed when it cannot be stored; do not auto-repeat a possibly committed add. Quantity comparison is not a server version/idempotency guarantee.
-31. Because the drawer can change the cart during checkout, require the new checkout UI to compare its reviewed cart with locked server rows and block uncertain changes. This is a narrow safety correction, not a payment integration; old callers retain compatible optional expectations.
-32. Suppress the removed legacy section without deleting CMS records or concealing unrelated featured sections. Migration `0009` updates only unedited recognized old seed copy; editor-owned copy wins. Existing production foundation is not populated with demo CMS data.
-33. Three indicator lines represent the current group of up to three banners; previous/next reaches all CMS banners. Reduced motion and active interaction pause automatic rotation.
-34. Batch 09 preparation is documentation only. The already-present conditional SMS.ir adapter was not enabled or modified; PayPing remains unimplemented. Do not add real secrets or claim a provider was tested.
+## Payments and SMS
 
-## Batch 04 Production homepage correction (2026-11-19)
+- Payment gateways share one generic layer (`src/server/payments/gateways/`, `gateway-lifecycle.ts`) beside the PayPing path. Real money only with `PAYMENT_LIVE=1`, `NODE_ENV=production` and an https `APP_URL`; the `sandbox` gateway is staff-only and never takes money. `PAYMENT_PROVIDER=mock` is for tests only.
+- One active payment attempt per order (partial unique index). Provider verification is persisted before local settlement; local settlement failure is `reconciliation required`, never a claim of atomicity.
+- Network/timeout/5xx/ambiguous provider answers are `provider_outcome_unknown`: reconciled against the same attempt, never replaced by a new attempt automatically and never treated as failure. Only documented "not paid" codes mark an attempt failed.
+- PayPing specifics: "Already Verified" accepted only for HTTP 409 with `metaData.code=110` and exact reference/amount match; the amount unit must be confirmed with the merchant contract before activation; unknown initiation attempts stay blocked for audited admin review.
+- SMS is disabled by default; sandbox uses a mock only; live requires production plus explicit live flags. Timeout/network/5xx send outcomes are unknown and never automatically resent (OTP or order SMS).
+- Order SMS uses a transactional outbox (`sms_outbox`): written in the order transaction, delivered by the worker with dedupe and bounded retries. OTP text is never written to `notifications`.
 
-35. Provision the three approved homepage product sections through additive migration `0010_batch_04_home_sections.sql`, not Demo Seed or app-startup fallback. Use section type as the structural key, canonical IDs for fresh installs, skip every existing type without touching its CMS fields, and append only missing rows. The public home remains database-driven and displays an empty state when products do not match. Production must run the existing guarded migration command before serving; full verification remains in Batch 08.
+## Authentication and security
 
-## Batch 05 decisions (2026-11-19)
+- The shared OTP send budget has two lanes: mobiles without an active account may use 60% of it; existing customers may use all of it. Under a flood this can reveal that a number belongs to a customer (it still gets a code while new numbers are refused); that is accepted to keep customer login available.
+- Customers sign in only with OTP; the mobile number is the identity and cannot be edited by profile update. Latest-issued OTP wins: a new challenge consumes older unconsumed ones.
+- Every customer/admin mutation calls `requireCustomer`/`requireAdmin(permission)` and writes its audit in the same transaction. Guest cart edits use the cart cookie as the credential.
+- Admin bootstrap runs only when `SHAHOO_ADMIN_EMAIL` and `SHAHOO_ADMIN_PASSWORD_HASH` are set outside the repo. New permissions are additive; the last active super admin cannot be removed or disabled.
+- Admin login throttling is durable in `auth_throttle` (row-locked, lazily expired): account failures (keyed account+IP when the client IP is known) 5 tries → 15-minute lock; IP failures 20 tries → 30-minute lock; busy floods are charged to the IP. Unknown accounts and wrong passwords share one message. A success clears only the account bucket.
+- `SHAHOO_TRUST_PROXY=1` only when the reverse proxy overwrites `X-Forwarded-For`; otherwise forwarding headers are ignored.
+- The SHAHOO cookie/RBAC path (`src/server/auth/*`) is the only shop authentication. The platform Better Auth scaffold was removed (T06); `VITE_AUTH_ENABLED` survives only as the legacy flag `npm run check:auth` compares, and nothing in the app reads it.
+- HSTS is `max-age=31536000` without `includeSubDomains`/`preload` until the owner confirms all subdomains serve HTTPS. CSP uses `frame-ancestors` and a per-request script nonce (no script `unsafe-inline`); external images need `SHAHOO_CSP_IMG_HOSTS`. The app's own HSTS matches the proxies. The IIS template redirects HTTP to HTTPS except the ACME path.
 
-36. Customer mobile remains the OTP-authenticated identity and cannot be edited through profile update. Required first/last name fields and optional gender/age-group values are self-service and session-owned; no client-supplied customer ID is accepted. Optional profile answers may remain blank or “prefer not to say.”
-37. Migration `0011_batch_05_customer_account.sql` is additive. Existing addresses receive empty recipient-name/mobile defaults and remain editable; checkout keeps compatibility fallbacks for those legacy rows. One non-deleted default address per customer is enforced with a partial unique index after deterministic duplicate cleanup. Address writes remain owner-filtered and transactional/audited.
-38. Account order history remains customer-scoped and bounded to 20 rows, and returns Persian lifecycle/payment labels without raw internal states or delivery mobiles. Staff-only shipment/event notes are suppressed from customer projections. Current account sections are exactly profile, orders, addresses, settings and contact; unsupported customer ticket/security settings and duplicate wishlist navigation are not invented.
-39. Optional gender/age reporting is available only through `reports.read`, and only as aggregate counts and percentages among answered values with missing responses shown separately. No customer-level demographic report rows are exposed.
-40. No real database, SMS, payment, carrier or storage provider is contacted by Batch 05. Production rollout requires the guarded standard migration command and is not certified until Batch 08 verification.
+## Content, catalog and SEO
 
+- Product facts are owner-supplied; blank fields stay blank and no claims are synthesized.
+- Product galleries link `product_images` to shared `media_assets`; reorder is a full permutation under locks; detaching keeps the shared media.
+- Fixed page slugs stay tied to their routes; CMS pages use `/pages/{slug}`, published only, plain-text bodies. CMS never deletes records to hide legacy sections; editor-owned copy wins over seed updates.
+- Sitemap/robots/JSON-LD: canonical host from `APP_URL` or the request; no `aggregateRating`; offer prices in IRR.
+- Customer account views are customer-scoped, show Persian labels, never raw internal states or staff-only notes. Demographic answers are optional and reported only in aggregate.
+- The oil encyclopedia feeds only the oil recommendation engine (GitHub #37); no public encyclopedia pages or generated content in this phase.
+- Brand assets, Persian copy and RTL are preserved; no invented trust marks or shipment states.
 
-## Batch 06 decisions (2026-11-19)
+## Reviewed bootstrap compatibility (2026-12-11)
 
-41. Batch 06 is code-only: do not add or edit a migration; preserve `0001`–`0011`. New CMS, product and gallery behavior uses existing tables and columns.
-42. Product facts remain owner-supplied and optional. English name is not required. Blank origin, ingredients, usage/storage, SEO, oil-guide and specification data remain blank; no product facts or claims are synthesized. The homepage title may fall back to the product’s own entered name only.
-43. Product gallery continues to use normalized `product_images` links to shared `media_assets`. Gallery order changes are complete permutations under row locks and are audited. Detach removes only a product association; shared media remains. Existing media URL validation and lock/retirement rules are preserved.
-44. Existing fixed page slugs remain tied to their public routes. New CMS pages use the existing `site_pages` table and a dedicated `/pages/{slug}` route; only published pages are public. Page bodies remain plain text, with paragraph breaks, not HTML.
-45. Article SEO title/description use existing article columns. Existing article status, cover, category, related-product, reading-time and plain-text contracts remain; only published content is projected publicly.
-46. CMS article/media pickers return at most the 100 newest records and provide client-side search within that set. Pagination or loading older records is a future compatibility follow-up if actual data volume requires it.
-47. This batch exposes URL-only media registration in the CMS. It does not configure or enable object storage, binary uploads, or production local storage; existing local-upload source modules remain unchanged and must be reviewed separately before any deployment.
-
-
-## Batch 08 Revision 01 decisions (2026-11-19)
-48. QuoteCart and cart mutations must use the shared `isLineSellable` rule: published, non-deleted products; active, non-deleted variants; and at least one active, non-deleted category. Database-backed quote tests are required for these state transitions.
-49. Better Auth remains in the active platform scaffold and is pinned to `1.7.26` after a reviewed compatibility update. SHAHOO deployment still requires explicit `VITE_AUTH_ENABLED=false`; the custom SHAHOO cookie/RBAC path remains the intended shop authentication.
-50. CMS media registration is HTTPS URL-only for this batch. Do not claim binary uploads, object storage, or persistent local media unless a target deployment proves them.
-51. The configured private platform/script tests remain part of verification and are reported separately when their `.grok` inputs are absent; tests are not weakened or deleted to obtain a green result.
-52. Batch 08 Revision 01 remains a release-readiness checkpoint, not production approval. Real PostgreSQL, backup/restore, target-host, browser/accessibility, and provider verification are release prerequisites.
-
-
-## Batch 08 Revision 02 decisions (2026-11-19)
-
-50. `VITE_AUTH_ENABLED` is explicit opt-in: only the exact string `true` enables the platform scaffold; absent, empty, malformed, and `false` values fail closed to auth-off.
-51. Demo seeding must preserve any existing homepage section type provisioned by migrations or CMS and insert only missing types.
-52. The Revision 02 release decision remains **NOT READY FOR RELEASE** until real PostgreSQL, backup/restore, authorized target-host configuration, complete platform-harness, and accessibility evidence are obtained.
-53. The missing complete Claude audit source is recorded as unavailable; missing finding descriptions are not fabricated.
-54. Batch 09 and all real provider/production integrations remain out of scope.
-
-## Batch 09 implementation disposition — 2026-11-19
-
-No new product or security policy decision was approved. In particular, the OTP policy for an older unconsumed challenge becoming selectable after a newer challenge is exhausted remains unresolved. PayPing must remain disabled until a durable provider-attempt and verified-charge reconciliation flow is implemented and tested for local stock/settlement failure. The current Batch 09 report documents provider contract research and implementation limits; it does not constitute approval for provider credentials, live calls, deployment, or a policy change.
-
-## Batch 09 remediation decisions — 2026-11-19
-
-- Reuse the existing payment provider and settlement architecture; do not route PayPing callbacks into the old one-shot helper before durable evidence exists.
-- Persist provider verification before local settlement and mark local failures as reconciliation-required rather than claiming distributed atomicity.
-- Accept PayPing Already Verified only for HTTP 409 with `metaData.code=110`, with exact persisted reference and amount matching.
-- The official PayPing OpenAPI did not identify the amount unit. The source retains one integer IRR boundary but PayPing activation remains blocked until the merchant contract confirms the unit.
-- The unresolved OTP older-challenge selection policy is preserved and requires explicit owner/security disposition.
-
-## Batch 09 comprehensive audit decisions — 2026-11-20
-
-- Keep PayPing unknown initiation attempts blocked; do not invent a provider lookup endpoint. Use the audited admin manual-review/cancel path only after dashboard review.
-- Recover a stale `settling` attempt after a five-minute lease into `local_settlement_pending`; preserve provider evidence and reuse the same local idempotency key.
-- Make SMS modes explicit: disabled by default, sandbox mock only, and live only with production plus explicit live flags.
-- Treat SMS timeout/network/5xx outcomes as unknown and never automatically resend the same OTP.
-- Preserve `.env.example` with an explicit negation rule after the broad `.env.*` ignore pattern.
-
-## Batch 09 final decisions — 2026-11-20
-
-- Adopt **latest-issued OTP wins**: a new login challenge atomically consumes prior unconsumed login challenges for the same mobile/purpose; exhausted latest challenges do not reveal older codes.
-- Treat PayPing verification network/5xx/202 outcomes as `provider_outcome_unknown`, persist the original verification reference, and retry only the same owned attempt; never create a replacement payment automatically.
-- Keep real provider and PostgreSQL verification deferred; the source verdict is **READY WITH DOCUMENTED LIMITATIONS** for controlled provider sandbox configuration, not live release approval.
-
-
-## Decisions — 2026-11-27
-
-- The oil encyclopedia is a reusable knowledge source for future agent-assisted product work, product descriptions, customer Q&A and educational content. The only current runtime integration is the existing oil recommendation engine; public encyclopedia pages, broad CMS/product/API integration and automatic content generation are out of scope for this phase. Track the implementation in GitHub Issue #37.
-- Agent documentation must be maintained in the existing files. Do not create per-session reports, audit files, batch status files, parallel handoffs or duplicate issue registers unless the owner explicitly approves a new document.
-- Security and licensing findings are tracked as evidence-based follow-ups in GitHub Issues #33, #35 and #36. Do not infer legal rights, claim DDoS immunity, rotate credentials, rewrite public Git history or change Production configuration without the applicable explicit authorization.
+Ownership bootstrap rejects custom functions and unsupported ownership. The only application-owned function admitted automatically is the exact public, zero-argument, invoker-only PL/pgSQL audit trigger from migration 0025, with matching body and no function configuration. It is transferred to the NOLOGIN migration owner. A known name alone never authorizes transfer; altered-body and privilege-escalation regressions must remain rejected.

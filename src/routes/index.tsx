@@ -13,7 +13,10 @@ export const Route = createFileRoute("/")({
   head: ({ loaderData }) => ({
     meta: [
       { title: "شاهو | محصولات طبیعی" },
-      { name: "description", content: "فروشگاه محصولات طبیعی شاهو؛ روغن پرس سرد، کره مغزیجات و گیاهان دست‌چین." },
+      {
+        name: "description",
+        content: "فروشگاه محصولات طبیعی شاهو؛ روغن پرس سرد، کره مغزیجات و گیاهان دست‌چین.",
+      },
     ],
     links: canonicalLink(loaderData?.origin ?? "", "/"),
   }),

@@ -111,7 +111,15 @@ foreach ($name in @(".env.worker", ".env.backup", ".env.media")) {
     Set-ShahooPrivateAcl $path
 }
 # Create narrowly scoped task configuration without printing any value.
-@("DATABASE_URL=" + $runtime.DATABASE_URL) | Set-Content -LiteralPath "$project\.env.worker" -Encoding UTF8
+# The worker also reconciles Zarinpal/Zibal attempts and sends order SMS: copy only those provider keys.
+$workerLines = @("DATABASE_URL=" + $runtime.DATABASE_URL)
+foreach ($key in @("APP_URL", "PAYMENT_PROVIDER", "PAYMENT_LIVE", "ZARINPAL_MERCHANT_ID", "ZARINPAL_SANDBOX", "ZIBAL_MERCHANT", "PAYMENT_SANDBOX_SECRET", "PAYMENT_SANDBOX_ALLOW_PRODUCTION",
+    "SMS_PROVIDER", "SMS_MODE", "SMS_LIVE", "SMS_API_KEY", "SMS_SENDER", "SMS_IR_API_KEY", "SMS_IR_OTP_TEMPLATE_ID", "MELIPAYAMAK_USERNAME", "MELIPAYAMAK_PASSWORD",
+    "SMS_ORDER_NOTIFICATIONS", "SMS_TEMPLATE_OTP", "SMS_TEMPLATE_ORDER_PLACED", "SMS_TEMPLATE_ORDER_PAID", "SMS_TEMPLATE_ORDER_STATUS", "SMS_TEMPLATE_ORDER_SHIPMENT",
+    "SHAHOO_OPS_ALERT_WEBHOOK_ENABLED", "SHAHOO_OPS_ALERT_WEBHOOK_URL", "SHAHOO_OPS_ALERT_WEBHOOK_KEY")) {
+    if ($runtime.ContainsKey($key) -and "$($runtime[$key])" -ne "") { $workerLines += "$key=$($runtime[$key])" }
+}
+$workerLines | Set-Content -LiteralPath "$project\.env.worker" -Encoding UTF8
 @("DATABASE_URL=" + $runtime.DATABASE_URL) | Set-Content -LiteralPath "$project\.env.backup" -Encoding UTF8
 $storage = if ($localMedia) { "local" } else { "s3" }
 @(

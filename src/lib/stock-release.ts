@@ -4,7 +4,12 @@ export function releaseDecision(
   reserved: number,
   quantity: number,
 ): { ok: true; nextReserved: number } | { ok: false; reserved: number; quantity: number } {
-  if (!Number.isInteger(reserved) || !Number.isInteger(quantity) || quantity < 1 || reserved < quantity) {
+  if (
+    !Number.isInteger(reserved) ||
+    !Number.isInteger(quantity) ||
+    quantity < 1 ||
+    reserved < quantity
+  ) {
     return { ok: false, reserved, quantity };
   }
   return { ok: true, nextReserved: reserved - quantity };

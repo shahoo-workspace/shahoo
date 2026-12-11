@@ -1,7 +1,5 @@
+import { toLatinDigits } from "./digits.ts";
 import type { StoreProfile } from "./store-types";
-
-const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
-const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 
 /** Exact sample strings previously written by the baseline seed. They are not deleted from old databases, but they are not shown as real contact details. */
 const SEEDED_CONTACT = new Set([
@@ -36,16 +34,14 @@ export type ProfileContactInput = {
 };
 
 export function foldDigits(value: string): string {
-  return value.replace(/[۰-۹٠-٩]/g, (char) => {
-    const persian = PERSIAN_DIGITS.indexOf(char);
-    if (persian >= 0) return String(persian);
-    const arabic = ARABIC_DIGITS.indexOf(char);
-    return arabic >= 0 ? String(arabic) : char;
-  });
+  return toLatinDigits(value);
 }
 
 function compact(value: string): string {
-  return foldDigits(value).replace(/[\s\-_.]/g, "").trim().toLowerCase();
+  return foldDigits(value)
+    .replace(/[\s\-_.]/g, "")
+    .trim()
+    .toLowerCase();
 }
 
 export function isSuppressedContact(value: string | null | undefined): boolean {
@@ -88,10 +84,16 @@ function publishHandle(value: string): string | null {
 }
 
 /** Rows the public site may render. Empty, invalid, and known sample values are omitted. */
-export function contactRows(profile: Pick<StoreProfile, "phone" | "email" | "address" | "whatsapp" | "instagram" | "telegram">): PublicContact[] {
+export function contactRows(
+  profile: Pick<
+    StoreProfile,
+    "phone" | "email" | "address" | "whatsapp" | "instagram" | "telegram"
+  >,
+): PublicContact[] {
   const rows: PublicContact[] = [];
   const phone = publishPhone(profile.phone);
-  if (phone) rows.push({ key: "phone", label: "تلفن", text: profile.phone.trim(), href: `tel:${phone}` });
+  if (phone)
+    rows.push({ key: "phone", label: "تلفن", text: profile.phone.trim(), href: `tel:${phone}` });
   const email = publishEmail(profile.email);
   if (email) rows.push({ key: "email", label: "ایمیل", text: email, href: `mailto:${email}` });
   const address = publishAddress(profile.address);
@@ -99,7 +101,12 @@ export function contactRows(profile: Pick<StoreProfile, "phone" | "email" | "add
   const whatsapp = publishPhone(profile.whatsapp);
   if (whatsapp) {
     const international = whatsapp.replace(/^0/, "98");
-    rows.push({ key: "whatsapp", label: "واتساپ", text: profile.whatsapp.trim(), href: `https://wa.me/${international}` });
+    rows.push({
+      key: "whatsapp",
+      label: "واتساپ",
+      text: profile.whatsapp.trim(),
+      href: `https://wa.me/${international}`,
+    });
   }
   const instagram = publishHandle(profile.instagram);
   if (instagram) {
@@ -129,13 +136,16 @@ export function publicPromo(text: string | null | undefined): string {
 }
 
 /** Blank, and the previous invented baseline story, are not treated as a verified brand statement. */
-export function storyIsConfigured(story: { title?: string; about?: string; philosophy?: string } | null | undefined): boolean {
+export function storyIsConfigured(
+  story: { title?: string; about?: string; philosophy?: string } | null | undefined,
+): boolean {
   if (!story) return false;
   const title = (story.title ?? "").trim();
   const about = (story.about ?? "").trim();
   const philosophy = (story.philosophy ?? "").trim();
   if (!title && !about && !philosophy) return false;
-  if (about.startsWith(SEEDED_STORY_ABOUT) && philosophy.startsWith(SEEDED_STORY_PHILOSOPHY)) return false;
+  if (about.startsWith(SEEDED_STORY_ABOUT) && philosophy.startsWith(SEEDED_STORY_PHILOSOPHY))
+    return false;
   return true;
 }
 
@@ -146,7 +156,8 @@ function optionalField(
 ): { ok: true; value: string } | { ok: false; message: string } {
   const text = value.trim();
   if (!text) return { ok: true, value: "" };
-  if (!publish(text)) return { ok: false, message: `${label} معتبر نیست یا هنوز فقط مقدار نمونه است.` };
+  if (!publish(text))
+    return { ok: false, message: `${label} معتبر نیست یا هنوز فقط مقدار نمونه است.` };
   return { ok: true, value: text };
 }
 

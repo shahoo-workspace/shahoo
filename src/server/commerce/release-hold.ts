@@ -1,8 +1,16 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { couponRestoreId, releaseDecision } from "@/lib/stock-release";
+import { todayInTehran } from "@/lib/order-flow";
 import { writeAudit } from "../auth/audit";
 import type { AppDatabase } from "../db/client";
-import { coupons, inventory, inventoryLogs, opsDiagnostics, orderEvents, orderItems } from "../db/schema";
+import {
+  coupons,
+  inventory,
+  inventoryLogs,
+  opsDiagnostics,
+  orderEvents,
+  orderItems,
+} from "../db/schema";
 
 type Tx = Parameters<Parameters<AppDatabase["transaction"]>[0]>[0];
 
@@ -28,7 +36,11 @@ export async function releaseHeldStock(
   reason: "release_expired" | "release_cancelled",
   actorAdminId: string | null,
 ): Promise<void> {
-  const items = await tx.select().from(orderItems).where(eq(orderItems.orderId, order.id));
+  const items = await tx
+    .select()
+    .from(orderItems)
+    .where(eq(orderItems.orderId, order.id))
+    .orderBy(asc(orderItems.variantId));
   for (const item of items) {
     if (!item.variantId) continue;
     const [stock] = await tx
@@ -49,8 +61,17 @@ export async function releaseHeldStock(
     const updated = await tx
       .update(inventory)
       .set({ reserved: sql`${inventory.reserved} - ${item.quantity}`, updatedAt: new Date() })
-      .where(and(eq(inventory.variantId, item.variantId), sql`${inventory.reserved} >= ${item.quantity}`))
-      .returning({ variantId: inventory.variantId, onHand: inventory.onHand, reserved: inventory.reserved });
+      .where(
+        and(
+          eq(inventory.variantId, item.variantId),
+          sql`${inventory.reserved} >= ${item.quantity}`,
+        ),
+      )
+      .returning({
+        variantId: inventory.variantId,
+        onHand: inventory.onHand,
+        reserved: inventory.reserved,
+      });
     if (updated.length === 0) {
       throw new ReservationConflict({
         orderId: order.id,
@@ -103,20 +124,30 @@ export function asReservationConflict(error: unknown): ReservationConflict | nul
   return null;
 }
 
-export async function recordReservationConflict(db: AppDatabase, error: ReservationConflict): Promise<void> {
-  await db.insert(opsDiagnostics).values({
-    id: `diag-${crypto.randomUUID()}`,
-    kind: "inventory.reservation_mismatch",
-    entityType: "order",
-    entityId: error.detail.orderId,
-    message: "رزرو موجودی برای آزادسازی کافی نبود. وضعیت سفارش تغییر نکرد.",
-    metadata: {
-      publicCode: error.detail.publicCode,
-      variantId: error.detail.variantId,
-      reserved: error.detail.reserved,
-      quantity: error.detail.quantity,
-    },
-  });
+export async function recordReservationConflict(
+  db: AppDatabase,
+  error: ReservationConflict,
+): Promise<void> {
+  // One diagnostic (and audit row) per order per Tehran day: every sweep used to
+  // add another identical row for the same broken reservation (T09).
+  const inserted = await db
+    .insert(opsDiagnostics)
+    .values({
+      id: `diag-reservation-${error.detail.orderId}-${todayInTehran()}`,
+      kind: "inventory.reservation_mismatch",
+      entityType: "order",
+      entityId: error.detail.orderId,
+      message: "رزرو موجودی برای آزادسازی کافی نبود. وضعیت سفارش تغییر نکرد.",
+      metadata: {
+        publicCode: error.detail.publicCode,
+        variantId: error.detail.variantId,
+        reserved: error.detail.reserved,
+        quantity: error.detail.quantity,
+      },
+    })
+    .onConflictDoNothing()
+    .returning({ id: opsDiagnostics.id });
+  if (inserted.length === 0) return;
   await writeAudit(db, {
     actorType: "system",
     action: "inventory.inconsistent",

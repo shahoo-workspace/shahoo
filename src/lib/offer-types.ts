@@ -7,6 +7,7 @@ export type OfferCoupon = {
   amountToman: number | null;
   minSubtotalToman: number;
   usageLimit: number | null;
+  perCustomerLimit: number | null;
   usedCount: number;
   startsOn: string;
   endsOn: string;

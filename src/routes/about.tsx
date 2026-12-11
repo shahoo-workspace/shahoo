@@ -10,7 +10,10 @@ export const Route = createFileRoute("/about")({
     return page;
   },
   head: ({ loaderData }) => ({
-    meta: [{ title: loaderData?.seoTitle ?? "درباره شاهو" }, { name: "description", content: loaderData?.seoDescription ?? "" }],
+    meta: [
+      { title: loaderData?.seoTitle ?? "درباره شاهو" },
+      { name: "description", content: loaderData?.seoDescription ?? "" },
+    ],
     links: loaderData ? canonicalLink(loaderData.origin, `/${loaderData.slug}`) : [],
   }),
   component: AboutPage,

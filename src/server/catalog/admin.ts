@@ -113,7 +113,10 @@ export async function loadAdminCatalog(): Promise<AdminCatalog> {
     .innerJoin(inventory, eq(inventory.variantId, productVariants.id))
     .where(isNull(productVariants.deletedAt))
     .orderBy(asc(productVariants.sortOrder));
-  const images = await db.select().from(productImages).orderBy(asc(productImages.sortOrder), asc(productImages.createdAt));
+  const images = await db
+    .select()
+    .from(productImages)
+    .orderBy(asc(productImages.sortOrder), asc(productImages.createdAt));
   const specRows = await db.select().from(productSpecs).orderBy(asc(productSpecs.sortOrder));
   const mediaRows = await db
     .select({
@@ -130,9 +133,16 @@ export async function loadAdminCatalog(): Promise<AdminCatalog> {
   const imageByProduct = new Map<string, string>();
   for (const image of images) {
     const list = galleryByProduct.get(image.productId) ?? [];
-    list.push({ id: image.id, mediaId: image.mediaId, url: image.url, alt: image.alt, isPrimary: image.isPrimary });
+    list.push({
+      id: image.id,
+      mediaId: image.mediaId,
+      url: image.url,
+      alt: image.alt,
+      isPrimary: image.isPrimary,
+    });
     galleryByProduct.set(image.productId, list);
-    if (image.isPrimary && !imageByProduct.has(image.productId)) imageByProduct.set(image.productId, image.url);
+    if (image.isPrimary && !imageByProduct.has(image.productId))
+      imageByProduct.set(image.productId, image.url);
   }
   const byProduct = new Map<string, AdminProduct["variants"]>();
   const specsByProduct = new Map<string, AdminProduct["specs"]>();
@@ -218,13 +228,22 @@ export async function saveCategory(input: CategoryInput): Promise<CatalogResult>
     if (!Number.isInteger(input.sortOrder) || input.sortOrder < 0 || input.sortOrder > 999) {
       return { ok: false, message: "ترتیب دسته باید بین ۰ و ۹۹۹ باشد." };
     }
-    const [slugOwner] = await db.select({ id: productCategories.id }).from(productCategories).where(eq(productCategories.slug, slug)).limit(1);
-    if (slugOwner && slugOwner.id !== input.id) return { ok: false, message: "این شناسه دسته قبلاً استفاده شده است." };
+    const [slugOwner] = await db
+      .select({ id: productCategories.id })
+      .from(productCategories)
+      .where(eq(productCategories.slug, slug))
+      .limit(1);
+    if (slugOwner && slugOwner.id !== input.id)
+      return { ok: false, message: "این شناسه دسته قبلاً استفاده شده است." };
 
     const id = input.id || `cat-${crypto.randomUUID()}`;
     await db.transaction(async (tx) => {
       if (input.id) {
-        const [existing] = await tx.select({ id: productCategories.id }).from(productCategories).where(eq(productCategories.id, input.id)).limit(1);
+        const [existing] = await tx
+          .select({ id: productCategories.id })
+          .from(productCategories)
+          .where(eq(productCategories.id, input.id))
+          .limit(1);
         if (!existing) throw new CatalogError("دسته پیدا نشد.");
         await tx
           .update(productCategories)
@@ -277,15 +296,23 @@ export async function saveProduct(input: ProductInput): Promise<CatalogResult> {
   }
 }
 
-export async function saveProductWithAdmin(db: AppDatabase, admin: AdminPrincipal, input: ProductInput): Promise<CatalogResult> {
-  if (!admin.permissions.includes("catalog.write")) return { ok: false, message: "این دسترسی برای نقش شما فعال نیست." };
+export async function saveProductWithAdmin(
+  db: AppDatabase,
+  admin: AdminPrincipal,
+  input: ProductInput,
+): Promise<CatalogResult> {
+  if (!admin.permissions.includes("catalog.write"))
+    return { ok: false, message: "این دسترسی برای نقش شما فعال نیست." };
   try {
     const parsed = parseProduct(input);
     if (!parsed.ok) return parsed;
     const data = parsed.value;
     const opensStock = data.variants.some((variant) => !variant.id && variant.openingOnHand > 0);
     if (opensStock && !admin.permissions.includes("inventory.write")) {
-      return { ok: false, message: "موجودی اولیه فقط با دسترسی موجودی ثبت می‌شود. مقدار را صفر بگذارید." };
+      return {
+        ok: false,
+        message: "موجودی اولیه فقط با دسترسی موجودی ثبت می‌شود. مقدار را صفر بگذارید.",
+      };
     }
     const [category] = await db
       .select({ id: productCategories.id })
@@ -380,7 +407,10 @@ export async function saveProductWithAdmin(db: AppDatabase, admin: AdminPrincipa
       }
 
       const defaultIndex = chooseSellableDefault(
-        data.variants.map((variant) => ({ isDefault: variant.isDefault, active: variant.status === "active" })),
+        data.variants.map((variant) => ({
+          isDefault: variant.isDefault,
+          active: variant.status === "active",
+        })),
       );
       for (const [index, variant] of data.variants.entries()) {
         const isDefault = index === defaultIndex;
@@ -460,14 +490,23 @@ export async function saveProductWithAdmin(db: AppDatabase, admin: AdminPrincipa
   }
 }
 
-export async function adjustInventory(variantId: string, delta: number, note: string): Promise<CatalogResult> {
+export async function adjustInventory(
+  variantId: string,
+  delta: number,
+  note: string,
+): Promise<CatalogResult> {
   try {
     const { db, admin } = await requireAdmin("inventory.write");
     const cleanNote = cleanCatalogText(note, 2, 200);
     if (!cleanNote) return { ok: false, message: "دلیل اصلاح موجودی را بین ۲ تا ۲۰۰ حرف بنویسید." };
     const result = await db.transaction(async (tx) => {
       const [row] = await tx
-        .select({ variantId: inventory.variantId, onHand: inventory.onHand, reserved: inventory.reserved, sku: productVariants.sku })
+        .select({
+          variantId: inventory.variantId,
+          onHand: inventory.onHand,
+          reserved: inventory.reserved,
+          sku: productVariants.sku,
+        })
         .from(inventory)
         .innerJoin(productVariants, eq(productVariants.id, inventory.variantId))
         .where(eq(inventory.variantId, variantId))
@@ -489,7 +528,8 @@ export async function adjustInventory(variantId: string, delta: number, note: st
           ),
         )
         .returning({ onHand: inventory.onHand, reserved: inventory.reserved });
-      if (rows.length === 0) return { ok: false as const, message: "موجودی هم‌زمان تغییر کرد. دوباره تلاش کنید." };
+      if (rows.length === 0)
+        return { ok: false as const, message: "موجودی هم‌زمان تغییر کرد. دوباره تلاش کنید." };
       const after = rows[0]!;
       await tx.insert(inventoryLogs).values({
         id: `ilog-${crypto.randomUUID()}`,
@@ -532,37 +572,86 @@ type ParsedVariant = {
   openingOnHand: number;
 };
 
-export function parseProduct(input: ProductInput): { ok: true; value: Omit<ProductInput, "variants" | "imageUrl"> & { imageUrl: string; variants: ParsedVariant[] } } | { ok: false; message: string } {
+export function parseProduct(input: ProductInput):
+  | {
+      ok: true;
+      value: Omit<ProductInput, "variants" | "imageUrl"> & {
+        imageUrl: string;
+        variants: ParsedVariant[];
+      };
+    }
+  | { ok: false; message: string } {
   const name = cleanCatalogText(input.name, 2, 80);
   const slug = normalizeSlug(input.slug);
   const sku = normalizeSku(input.sku);
   const englishName = input.englishName.trim() ? cleanCatalogText(input.englishName, 2, 80) : "";
   const subtitle = input.subtitle.trim() ? cleanCatalogText(input.subtitle, 2, 80) : "";
-  const homepageTitle = input.homepageTitle.trim() ? cleanCatalogText(input.homepageTitle, 2, 120) : name;
-  const homepageSubtitle = input.homepageSubtitle.trim() ? cleanCatalogText(input.homepageSubtitle, 2, 200) : "";
-  const shortDescription = input.shortDescription.trim() ? cleanCatalogText(input.shortDescription, 2, 400) : "";
-  const fullDescription = input.fullDescription.trim() ? cleanCatalogText(input.fullDescription, 2, 4000) : "";
+  const homepageTitle = input.homepageTitle.trim()
+    ? cleanCatalogText(input.homepageTitle, 2, 120)
+    : name;
+  const homepageSubtitle = input.homepageSubtitle.trim()
+    ? cleanCatalogText(input.homepageSubtitle, 2, 200)
+    : "";
+  const shortDescription = input.shortDescription.trim()
+    ? cleanCatalogText(input.shortDescription, 2, 400)
+    : "";
+  const fullDescription = input.fullDescription.trim()
+    ? cleanCatalogText(input.fullDescription, 2, 4000)
+    : "";
   const origin = input.origin.trim() ? cleanCatalogText(input.origin, 2, 200) : "";
   const ingredients = input.ingredients.trim() ? cleanCatalogText(input.ingredients, 2, 500) : "";
-  const usageInstructions = input.usageInstructions.trim() ? cleanCatalogText(input.usageInstructions, 2, 1200) : "";
-  const storageInstructions = input.storageInstructions.trim() ? cleanCatalogText(input.storageInstructions, 2, 800) : "";
+  const usageInstructions = input.usageInstructions.trim()
+    ? cleanCatalogText(input.usageInstructions, 2, 1200)
+    : "";
+  const storageInstructions = input.storageInstructions.trim()
+    ? cleanCatalogText(input.storageInstructions, 2, 800)
+    : "";
   const seoTitle = input.seoTitle.trim() ? cleanCatalogText(input.seoTitle, 2, 120) : "";
-  const seoDescription = input.seoDescription.trim() ? cleanCatalogText(input.seoDescription, 2, 240) : "";
+  const seoDescription = input.seoDescription.trim()
+    ? cleanCatalogText(input.seoDescription, 2, 240)
+    : "";
   const imageUrl = parseImageUrl(input.imageUrl);
-  if (!name || !slug || !sku || englishName === null || subtitle === null || homepageTitle === null || homepageSubtitle === null || shortDescription === null || fullDescription === null || origin === null || ingredients === null || usageInstructions === null || storageInstructions === null || seoTitle === null || seoDescription === null || imageUrl === null) {
-    return { ok: false, message: "نام، شناسه انگلیسی، کد کالا یا تصویر را درست وارد کنید. تصویر فقط نشانی https است." };
+  if (
+    !name ||
+    !slug ||
+    !sku ||
+    englishName === null ||
+    subtitle === null ||
+    homepageTitle === null ||
+    homepageSubtitle === null ||
+    shortDescription === null ||
+    fullDescription === null ||
+    origin === null ||
+    ingredients === null ||
+    usageInstructions === null ||
+    storageInstructions === null ||
+    seoTitle === null ||
+    seoDescription === null ||
+    imageUrl === null
+  ) {
+    return {
+      ok: false,
+      message: "نام، شناسه انگلیسی، کد کالا یا تصویر را درست وارد کنید. تصویر فقط نشانی https است.",
+    };
   }
   const specs: Array<{ label: string; value: string }> = [];
   for (const spec of input.specs) {
     if (!spec.label.trim() && !spec.value.trim()) continue;
     const label = cleanCatalogText(spec.label, 1, 40);
     const value = cleanCatalogText(spec.value, 1, 160);
-    if (!label || !value) return { ok: false, message: "هر ویژگی محصول به نام و مقدار معتبر نیاز دارد." };
+    if (!label || !value)
+      return { ok: false, message: "هر ویژگی محصول به نام و مقدار معتبر نیاز دارد." };
     specs.push({ label, value });
   }
-  const oilFinder = input.oilFinder && (input.oilFinder.intendedUse.length || input.oilFinder.texture || input.oilFinder.scent)
-    ? { intendedUse: [...new Set(input.oilFinder.intendedUse)], texture: input.oilFinder.texture, scent: input.oilFinder.scent }
-    : null;
+  const oilFinder =
+    input.oilFinder &&
+    (input.oilFinder.intendedUse.length || input.oilFinder.texture || input.oilFinder.scent)
+      ? {
+          intendedUse: [...new Set(input.oilFinder.intendedUse)],
+          texture: input.oilFinder.texture,
+          scent: input.oilFinder.scent,
+        }
+      : null;
   if (input.variants.length < 1 || input.variants.length > 8) {
     return { ok: false, message: "هر محصول بین ۱ تا ۸ بسته دارد." };
   }
@@ -580,16 +669,24 @@ export function parseProduct(input: ProductInput): { ok: true; value: Omit<Produ
     if (variant.compareAtToman !== null) {
       const compare = parseToman(variant.compareAtToman);
       if (!compare.ok) return compare;
-      if (compare.irr <= price.irr) return { ok: false, message: "قیمت قبل از تخفیف باید از قیمت فروش بیشتر باشد." };
+      if (compare.irr <= price.irr)
+        return { ok: false, message: "قیمت قبل از تخفیف باید از قیمت فروش بیشتر باشد." };
       compareAtIrr = compare.irr;
     }
     let amount: number | null = null;
     if (variant.unitKind === "custom") amount = null;
-    else if (!Number.isInteger(variant.amount) || (variant.amount ?? 0) < 1 || (variant.amount ?? 0) > 100_000) {
+    else if (
+      !Number.isInteger(variant.amount) ||
+      (variant.amount ?? 0) < 1 ||
+      (variant.amount ?? 0) > 100_000
+    ) {
       return { ok: false, message: "مقدار حجم یا وزن باید عدد صحیح مثبت باشد." };
     } else amount = variant.amount;
     const openingOnHand = variant.id ? 0 : (variant.openingOnHand ?? 0);
-    if (!variant.id && (!Number.isInteger(openingOnHand) || openingOnHand < 0 || openingOnHand > 100_000)) {
+    if (
+      !variant.id &&
+      (!Number.isInteger(openingOnHand) || openingOnHand < 0 || openingOnHand > 100_000)
+    ) {
       return { ok: false, message: "موجودی اولیه بسته تازه معتبر نیست." };
     }
     variants.push({
@@ -646,7 +743,10 @@ async function writePrimaryImage(
   productId: string,
   imageUrl: string,
 ): Promise<void> {
-  const rows = await tx.select().from(productImages).where(and(eq(productImages.productId, productId), eq(productImages.isPrimary, true)));
+  const rows = await tx
+    .select()
+    .from(productImages)
+    .where(and(eq(productImages.productId, productId), eq(productImages.isPrimary, true)));
   if (!imageUrl) {
     if (rows[0]) await tx.delete(productImages).where(eq(productImages.id, rows[0].id));
     return;
@@ -660,7 +760,10 @@ async function writePrimaryImage(
   const linked = candidate ? await lockLiveMediaAsset(tx, candidate.id) : null;
   const mediaId = linked?.id ?? null;
   if (rows[0]) {
-    await tx.update(productImages).set({ url: imageUrl, alt: rows[0].alt, mediaId }).where(eq(productImages.id, rows[0].id));
+    await tx
+      .update(productImages)
+      .set({ url: imageUrl, alt: rows[0].alt, mediaId })
+      .where(eq(productImages.id, rows[0].id));
     return;
   }
   await tx.insert(productImages).values({
@@ -682,7 +785,8 @@ class CatalogError extends Error {
 }
 
 function fail(error: unknown): CatalogResult {
-  if (error instanceof SessionError || error instanceof CatalogError) return { ok: false, message: error.message };
+  if (error instanceof SessionError || error instanceof CatalogError)
+    return { ok: false, message: error.message };
   if (isUniqueViolation(error)) return { ok: false, message: "شناسه یا کد کالا تکراری است." };
   throw error;
 }
@@ -690,7 +794,13 @@ function fail(error: unknown): CatalogResult {
 function isUniqueViolation(error: unknown): boolean {
   let current: unknown = error;
   for (let depth = 0; depth < 5 && current; depth += 1) {
-    if (typeof current === "object" && current && "code" in current && (current as { code?: unknown }).code === "23505") return true;
+    if (
+      typeof current === "object" &&
+      current &&
+      "code" in current &&
+      (current as { code?: unknown }).code === "23505"
+    )
+      return true;
     if (current instanceof Error) {
       if (/duplicate key|unique constraint|23505/i.test(current.message)) return true;
       current = current.cause;

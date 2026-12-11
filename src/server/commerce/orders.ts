@@ -7,17 +7,33 @@ import { openDb } from "../auth/db";
 import { maskMobile } from "../auth/mobile";
 import { readAdmin, readCustomer } from "../auth/sessions";
 import type { AppDatabase } from "../db/client";
-import { orderEvents, orderItems, orders, paymentAttempts, auditLogs, payments } from "../db/schema";
-import { releaseExpiredHolds, timeValue } from "./holds";
+import {
+  orderEvents,
+  orderItems,
+  orders,
+  paymentAttempts,
+  auditLogs,
+  payments,
+} from "../db/schema";
+import { releaseExpiredHoldsOnRead, timeValue } from "./holds";
 import { orderStatusLabel, paymentStatusLabel } from "./pricing";
 import { canSettlePaidCancel, manualNextStatuses, onlineReturnsEnabled } from "@/lib/order-flow";
-import { payPingConfigured, payPingOrderPayable, payPingAttemptCanResume, payPingAttemptBlocksNew } from "../payments/payping";
+import {
+  payPingOrderPayable,
+  payPingAttemptCanResume,
+  payPingAttemptBlocksNew,
+} from "../payments/payping";
 import { payPingReversalEnabled, payPingReversalCandidate } from "../payments/payping-reverse";
+import { onlinePaymentInfo, resolveGatewayByKey } from "../payments/gateways/index.ts";
+import { gatewayAttemptCanResume } from "../payments/gateway-lifecycle.ts";
 import { payPingCancellationEnabled } from "../payments/payping-cancel";
 import { latestShipment } from "./fulfillment";
 
-export async function customerOrderSummaries(db: AppDatabase, customerId: string): Promise<OrderSummary[]> {
-  await releaseExpiredHolds(db);
+export async function customerOrderSummaries(
+  db: AppDatabase,
+  customerId: string,
+): Promise<OrderSummary[]> {
+  await releaseExpiredHoldsOnRead(db);
   const rows = await db
     .select()
     .from(orders)
@@ -28,14 +44,21 @@ export async function customerOrderSummaries(db: AppDatabase, customerId: string
 }
 
 export async function recentOrders(db: AppDatabase): Promise<OrderSummary[]> {
-  await releaseExpiredHolds(db);
+  await releaseExpiredHoldsOnRead(db);
   const rows = await db.select().from(orders).orderBy(desc(orders.createdAt)).limit(8);
   return withCounts(db, rows, true);
 }
 
-export async function attachReceiptOrders(db: AppDatabase, customer: { id: string; mobile: string }): Promise<void> {
+export async function attachReceiptOrders(
+  db: AppDatabase,
+  customer: { id: string; mobile: string },
+): Promise<void> {
   for (const pair of readReceiptPairs()) {
-    const [order] = await db.select().from(orders).where(eq(orders.publicCode, pair.publicCode)).limit(1);
+    const [order] = await db
+      .select()
+      .from(orders)
+      .where(eq(orders.publicCode, pair.publicCode))
+      .limit(1);
     if (!order || order.customerId || order.mobile !== customer.mobile) continue;
     if (!order.accessTokenHash || order.accessTokenHash !== hashSessionToken(pair.token)) continue;
     await db
@@ -48,7 +71,7 @@ export async function attachReceiptOrders(db: AppDatabase, customer: { id: strin
 export async function loadOrder(publicCode: string): Promise<OrderView | null> {
   if (!/^SH-\d{8}-[A-Z0-9]{4}$/.test(publicCode)) return null;
   const db = await openDb();
-  await releaseExpiredHolds(db);
+  await releaseExpiredHoldsOnRead(db);
   const [order] = await db.select().from(orders).where(eq(orders.publicCode, publicCode)).limit(1);
   if (!order) return null;
   const customer = await readCustomer(db);
@@ -57,36 +80,109 @@ export async function loadOrder(publicCode: string): Promise<OrderView | null> {
   const owns = Boolean(customer && order.customerId === customer.id);
   const staff = Boolean(admin?.permissions.includes("orders.read"));
   const canManagePayments = Boolean(admin?.permissions.includes("orders.write"));
-  const receiptOk = Boolean(receipt && order.accessTokenHash && order.accessTokenHash === hashSessionToken(receipt));
+  const receiptOk = Boolean(
+    receipt && order.accessTokenHash && order.accessTokenHash === hashSessionToken(receipt),
+  );
   const seeContact = Boolean(owns || receiptOk || admin?.permissions.includes("customers.read"));
   if (!owns && !staff && !receiptOk) return null;
 
   const [lines, events] = await Promise.all([
     db.select().from(orderItems).where(eq(orderItems.orderId, order.id)),
-    db.select().from(orderEvents).where(eq(orderEvents.orderId, order.id)).orderBy(desc(orderEvents.createdAt)),
+    db
+      .select()
+      .from(orderEvents)
+      .where(eq(orderEvents.orderId, order.id))
+      .orderBy(desc(orderEvents.createdAt)),
   ]);
   const hold = timeValue(order.stockHoldUntil);
   const shipment = await latestShipment(db, order.id);
-  const attempts = staff || canManagePayments || owns
-    ? await db.select().from(paymentAttempts).where(eq(paymentAttempts.orderId, order.id)).orderBy(desc(paymentAttempts.createdAt))
+  const attempts =
+    staff || canManagePayments || owns
+      ? await db
+          .select()
+          .from(paymentAttempts)
+          .where(eq(paymentAttempts.orderId, order.id))
+          .orderBy(desc(paymentAttempts.createdAt))
+      : [];
+  const reversalAvailable =
+    canManagePayments && staff && payPingReversalEnabled() && attempts.length > 0;
+  const initiationEvidence = reversalAvailable
+    ? await db
+        .select({ id: auditLogs.entityId, metadata: auditLogs.metadata })
+        .from(auditLogs)
+        .where(
+          and(
+            eq(auditLogs.action, "payment.initiated"),
+            eq(auditLogs.entityType, "payment_attempt"),
+            inArray(
+              auditLogs.entityId,
+              attempts.map((attempt) => attempt.id),
+            ),
+          ),
+        )
     : [];
-  const reversalAvailable = canManagePayments && staff && payPingReversalEnabled() && attempts.length > 0;
-  const initiationEvidence = reversalAvailable ? await db.select({ id: auditLogs.entityId, metadata: auditLogs.metadata }).from(auditLogs)
-    .where(and(eq(auditLogs.action, "payment.initiated"), eq(auditLogs.entityType, "payment_attempt"), inArray(auditLogs.entityId, attempts.map((attempt) => attempt.id)))) : [];
-  const reversibleIds = new Set(initiationEvidence.filter((entry) => entry.metadata?.reversibleRequested === true).map((entry) => entry.id));
-  const localFinancial = reversalAvailable ? await db.select({ id: payments.id }).from(payments).where(eq(payments.orderId, order.id)).limit(1) : [];
+  const reversibleIds = new Set(
+    initiationEvidence
+      .filter((entry) => entry.metadata?.reversibleRequested === true)
+      .map((entry) => entry.id),
+  );
+  const localFinancial = reversalAvailable
+    ? await db
+        .select({ id: payments.id })
+        .from(payments)
+        .where(eq(payments.orderId, order.id))
+        .limit(1)
+    : [];
   const blockers = attempts.filter(payPingAttemptBlocksNew);
-  const customerPayment = owns && payPingConfigured(process.env) && payPingOrderPayable(order)
-    ? { orderId: order.id, ...(payPingCancellationEnabled() && blockers.length === 1 && blockers[0].provider === "payping" && !blockers[0].settlementError?.startsWith("payping_cancel_") && ["redirect_pending", "provider_outcome_unknown", "manual_review"].includes(blockers[0].state) && !blockers[0].verifiedAt && !blockers[0].providerReferenceId && !blockers[0].verificationPaymentRefId && Boolean(blockers[0].providerPaymentCode) ? { canCancel: true } : {}), mode: blockers.length === 0 ? "start" as const : blockers.length === 1 && payPingAttemptCanResume(blockers[0], order.totalIrr) ? "resume" as const : "blocked" as const }
-    : undefined;
+  const gatewayInfo = onlinePaymentInfo(process.env);
+  const customerPayment =
+    owns && gatewayInfo && payPingOrderPayable(order)
+      ? {
+          orderId: order.id,
+          gatewayLabel: gatewayInfo.label,
+          ...(payPingCancellationEnabled() &&
+          blockers.length === 1 &&
+          blockers[0].provider === "payping" &&
+          !blockers[0].settlementError?.startsWith("payping_cancel_") &&
+          ["redirect_pending", "provider_outcome_unknown", "manual_review"].includes(
+            blockers[0].state,
+          ) &&
+          !blockers[0].verifiedAt &&
+          !blockers[0].providerReferenceId &&
+          !blockers[0].verificationPaymentRefId &&
+          Boolean(blockers[0].providerPaymentCode)
+            ? { canCancel: true }
+            : {}),
+          mode:
+            blockers.length === 0
+              ? ("start" as const)
+              : blockers.length === 1 &&
+                  (gatewayInfo.key === "payping"
+                    ? payPingAttemptCanResume(blockers[0], order.totalIrr)
+                    : gatewayAttemptCanResume(blockers[0], gatewayInfo.key, order.totalIrr))
+                ? ("resume" as const)
+                : ("blocked" as const),
+        }
+      : undefined;
   const paymentRecovery = staff || canManagePayments ? attempts : [];
-  const paid = order.paymentStatus === "verified" || order.paymentStatus === "refund_recorded" || order.paymentStatus === "partial_refund_recorded";
+  const paid =
+    order.paymentStatus === "verified" ||
+    order.paymentStatus === "refund_recorded" ||
+    order.paymentStatus === "partial_refund_recorded";
   return {
     publicCode: order.publicCode,
     statusLabel: orderStatusLabel(order.status),
     paymentStatusLabel: paymentStatusLabel(order.paymentStatus),
     isPaid: paid,
-    isClosed: ["cancelled", "expired", "returned", "refunded", "refund_recorded", "partial_refund_recorded", "partially_refunded"].includes(order.status),
+    isClosed: [
+      "cancelled",
+      "expired",
+      "returned",
+      "refunded",
+      "refund_recorded",
+      "partial_refund_recorded",
+      "partially_refunded",
+    ].includes(order.status),
     fullName: seeContact ? order.fullName : "مشتری",
     mobile: seeContact ? order.mobile : maskMobile(order.mobile),
     province: order.province,
@@ -111,8 +207,14 @@ export async function loadOrder(publicCode: string): Promise<OrderView | null> {
     carrier: shipment?.carrier ?? "",
     shipmentNote: staffOnlyOrderNote(shipment?.note, staff),
     canRequestReturn: Boolean(onlineReturnsEnabled && owns && order.status === "delivered"),
-    canSettleCancel: Boolean(admin?.permissions.includes("orders.write") && canSettlePaidCancel(order.status, order.paymentStatus)),
-    nextStatuses: staff && admin?.permissions.includes("orders.write") ? manualNextStatuses(order.status, order.paymentStatus) : [],
+    canSettleCancel: Boolean(
+      admin?.permissions.includes("orders.write") &&
+      canSettlePaidCancel(order.status, order.paymentStatus),
+    ),
+    nextStatuses:
+      staff && admin?.permissions.includes("orders.write")
+        ? manualNextStatuses(order.status, order.paymentStatus)
+        : [],
     lines: lines.map((line) => ({
       id: line.id,
       name: line.productName,
@@ -128,7 +230,9 @@ export async function loadOrder(publicCode: string): Promise<OrderView | null> {
       note: staffOnlyOrderNote(event.note, staff),
       createdAtLabel: formatFaDate(event.createdAt),
     })),
-    canCancel: Boolean(admin?.permissions.includes("orders.write") && order.status === "awaiting_payment"),
+    canCancel: Boolean(
+      admin?.permissions.includes("orders.write") && order.status === "awaiting_payment",
+    ),
     customerPayment,
     canManagePayments,
     paymentRecovery: paymentRecovery.map((attempt) => ({
@@ -140,10 +244,27 @@ export async function loadOrder(publicCode: string): Promise<OrderView | null> {
       settlementError: attempt.settlementError,
       verificationReady: attempt.verificationPaymentRefId !== null,
       settlementReady: Boolean(attempt.providerReferenceId && attempt.verifiedAt),
-      canReverse: Boolean(reversalAvailable && localFinancial.length === 0 && payPingReversalCandidate(attempt, order, reversibleIds.has(attempt.id))),
-      canCancel: Boolean(canManagePayments && admin?.permissions.includes("orders.read") && payPingCancellationEnabled() && !attempt.settlementError?.startsWith("payping_cancel_") &&
-        ["redirect_pending", "provider_outcome_unknown", "manual_review"].includes(attempt.state) && attempt.providerPaymentCode &&
-        !attempt.verifiedAt && !attempt.providerReferenceId && !attempt.verificationPaymentRefId),
+      canReverify: Boolean(
+        attempt.provider !== "payping" &&
+        resolveGatewayByKey(attempt.provider)?.canReverifyWithoutCallback &&
+        attempt.providerPaymentCode,
+      ),
+      canReverse: Boolean(
+        reversalAvailable &&
+        localFinancial.length === 0 &&
+        payPingReversalCandidate(attempt, order, reversibleIds.has(attempt.id)),
+      ),
+      canCancel: Boolean(
+        canManagePayments &&
+        admin?.permissions.includes("orders.read") &&
+        payPingCancellationEnabled() &&
+        !attempt.settlementError?.startsWith("payping_cancel_") &&
+        ["redirect_pending", "provider_outcome_unknown", "manual_review"].includes(attempt.state) &&
+        attempt.providerPaymentCode &&
+        !attempt.verifiedAt &&
+        !attempt.providerReferenceId &&
+        !attempt.verificationPaymentRefId,
+      ),
       createdAtLabel: formatFaDate(attempt.createdAt),
     })),
     staffNote: staff

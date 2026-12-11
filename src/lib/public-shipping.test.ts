@@ -21,7 +21,10 @@ test("invented baseline shipping prices are not publishable", () => {
     }),
     true,
   );
-  assert.equal(isUnapprovedSeedShipping({ id: "ship-manual", key: "manual", priceIrr: 0, freeOverIrr: null }), true);
+  assert.equal(
+    isUnapprovedSeedShipping({ id: "ship-manual", key: "manual", priceIrr: 0, freeOverIrr: null }),
+    true,
+  );
   assert.equal(
     isUnapprovedSeedShipping({
       id: "ship-post",

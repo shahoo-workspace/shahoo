@@ -7,7 +7,22 @@ import { PGlite } from "@electric-sql/pglite";
 import { asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import * as schema from "../db/schema.ts";
-import { auditLogs, articleCategories, articles, banners, contentRevisions, homepageSections, mediaAssets, navigationItems, navigationMenus, productCategories, productImages, products, settings, sitePages } from "../db/schema.ts";
+import {
+  auditLogs,
+  articleCategories,
+  articles,
+  banners,
+  contentRevisions,
+  homepageSections,
+  mediaAssets,
+  navigationItems,
+  navigationMenus,
+  productCategories,
+  productImages,
+  products,
+  settings,
+  sitePages,
+} from "../db/schema.ts";
 import {
   applyArticlePublication,
   applyBrandSettings,
@@ -26,7 +41,11 @@ import {
   registerExternalMedia,
   retireMedia,
 } from "./content.ts";
-import { attachMediaToProduct, detachProductImage, reorderProductImages } from "../media/storage.ts";
+import {
+  attachMediaToProduct,
+  detachProductImage,
+  reorderProductImages,
+} from "../media/storage.ts";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -43,7 +62,14 @@ async function database() {
   await db.insert(navigationMenus).values({ id: "menu-header", key: "header", name: "منوی اصلی" });
   await db.insert(navigationItems).values([
     { id: "nav-a", menuId: "menu-header", label: "خانه", href: "/", sortOrder: 1, isActive: true },
-    { id: "nav-b", menuId: "menu-header", label: "فروشگاه", href: "/products", sortOrder: 2, isActive: true },
+    {
+      id: "nav-b",
+      menuId: "menu-header",
+      label: "فروشگاه",
+      href: "/products",
+      sortOrder: 2,
+      isActive: true,
+    },
   ]);
   await db.insert(banners).values({
     id: "slide-1",
@@ -53,12 +79,27 @@ async function database() {
     ctaHref: "/products",
     sortOrder: 1,
   });
-  await db.insert(articleCategories).values({ id: "oils-journal", slug: "oils-journal", name: "روغن‌ها", sortOrder: 1 });
+  await db
+    .insert(articleCategories)
+    .values({ id: "oils-journal", slug: "oils-journal", name: "روغن‌ها", sortOrder: 1 });
   await db.insert(settings).values([
-    { key: "store.story", value: { title: "قدیم", about: "متن معرفی قبلی برای آزمون.", philosophy: "فلسفه قبلی آزمون است." } },
+    {
+      key: "store.story",
+      value: {
+        title: "قدیم",
+        about: "متن معرفی قبلی برای آزمون.",
+        philosophy: "فلسفه قبلی آزمون است.",
+      },
+    },
     { key: "header.promo", value: { text: "نوار قبلی" } },
     { key: "store.profile", value: { brandName: "شاهو", tagline: "", copyright: "" } },
-    { key: "brand.logos", value: { header: "/assets/brand/shahoo-logo-minimal.png", footer: "/assets/brand/shahoo-logo-primary.png" } },
+    {
+      key: "brand.logos",
+      value: {
+        header: "/assets/brand/shahoo-logo-minimal.png",
+        footer: "/assets/brand/shahoo-logo-primary.png",
+      },
+    },
   ]);
   await db.insert(mediaAssets).values({
     id: "media-logo",
@@ -74,20 +115,43 @@ async function database() {
 test("pages and articles keep immutable revisions and can restore a previous version", async () => {
   const db = await database();
   const pageCreated = await applyPageUpdate(db, "admin-a", {
-    slug: "about-us", title: "درباره ما", body: "متن نسخه اول صفحه.",
-    seoTitle: "", seoDescription: "", isPublished: false,
+    slug: "about-us",
+    title: "درباره ما",
+    body: "متن نسخه اول صفحه.",
+    seoTitle: "",
+    seoDescription: "",
+    isPublished: false,
   });
   assert.equal(pageCreated.ok, true);
   const [page] = await db.select().from(sitePages).where(eq(sitePages.slug, "about-us"));
   assert.ok(page);
   const pageUpdated = await applyPageUpdate(db, "admin-a", {
-    id: page!.id, slug: "about-us", title: "درباره شاهو", body: "متن نسخه دوم صفحه.",
-    seoTitle: "", seoDescription: "", isPublished: true,
+    id: page!.id,
+    slug: "about-us",
+    title: "درباره شاهو",
+    body: "متن نسخه دوم صفحه.",
+    seoTitle: "",
+    seoDescription: "",
+    isPublished: true,
   });
   assert.equal(pageUpdated.ok, true);
   const pageHistory = await loadContentHistory(db, "page", page!.id);
-  assert.deepEqual(pageHistory.map((item) => item.version), [2, 1]);
-  const restoredPage = await restoreContentRevision(db, "admin-a", (await db.select().from(contentRevisions).where(eq(contentRevisions.entityId, page!.id)).orderBy(asc(contentRevisions.version)).limit(1))[0]!.id);
+  assert.deepEqual(
+    pageHistory.map((item) => item.version),
+    [2, 1],
+  );
+  const restoredPage = await restoreContentRevision(
+    db,
+    "admin-a",
+    (
+      await db
+        .select()
+        .from(contentRevisions)
+        .where(eq(contentRevisions.entityId, page!.id))
+        .orderBy(asc(contentRevisions.version))
+        .limit(1)
+    )[0]!.id,
+  );
   assert.equal(restoredPage.ok, true);
   const [pageAfterRestore] = await db.select().from(sitePages).where(eq(sitePages.id, page!.id));
   assert.equal(pageAfterRestore?.title, "درباره ما");
@@ -95,31 +159,65 @@ test("pages and articles keep immutable revisions and can restore a previous ver
   assert.equal((await loadContentHistory(db, "page", page!.id)).length, 3);
 
   const articleCreated = await applyArticleSave(db, "admin-a", {
-    slug: "olive-guide", title: "راهنمای روغن", excerpt: "خلاصه مقاله",
-    seoTitle: "", seoDescription: "", content: "متن نسخه اول مقاله.",
-    authorName: "کارگاه شاهو", readMinutes: 3, status: "draft",
-    categoryId: "oils-journal", coverMediaId: null, relatedProductIds: [],
+    slug: "olive-guide",
+    title: "راهنمای روغن",
+    excerpt: "خلاصه مقاله",
+    seoTitle: "",
+    seoDescription: "",
+    content: "متن نسخه اول مقاله.",
+    authorName: "کارگاه شاهو",
+    readMinutes: 3,
+    status: "draft",
+    categoryId: "oils-journal",
+    coverMediaId: null,
+    relatedProductIds: [],
   });
   assert.equal(articleCreated.ok, true);
   const [article] = await db.select().from(articles).where(eq(articles.slug, "olive-guide"));
   assert.ok(article);
   const articleUpdated = await applyArticleSave(db, "admin-a", {
-    id: article!.id, slug: "olive-guide", title: "راهنمای کامل روغن", excerpt: "خلاصه به‌روز",
-    seoTitle: "", seoDescription: "", content: "متن نسخه دوم مقاله.",
-    authorName: "کارگاه شاهو", readMinutes: 4, status: "published",
-    categoryId: "oils-journal", coverMediaId: null, relatedProductIds: [],
+    id: article!.id,
+    slug: "olive-guide",
+    title: "راهنمای کامل روغن",
+    excerpt: "خلاصه به‌روز",
+    seoTitle: "",
+    seoDescription: "",
+    content: "متن نسخه دوم مقاله.",
+    authorName: "کارگاه شاهو",
+    readMinutes: 4,
+    status: "published",
+    categoryId: "oils-journal",
+    coverMediaId: null,
+    relatedProductIds: [],
   });
   assert.equal(articleUpdated.ok, true);
   const articleHistory = await loadContentHistory(db, "article", article!.id);
-  assert.deepEqual(articleHistory.map((item) => item.version), [2, 1]);
-  const oldArticleRevision = (await db.select().from(contentRevisions).where(eq(contentRevisions.entityId, article!.id)).orderBy(asc(contentRevisions.version)).limit(1))[0]!;
+  assert.deepEqual(
+    articleHistory.map((item) => item.version),
+    [2, 1],
+  );
+  const oldArticleRevision = (
+    await db
+      .select()
+      .from(contentRevisions)
+      .where(eq(contentRevisions.entityId, article!.id))
+      .orderBy(asc(contentRevisions.version))
+      .limit(1)
+  )[0]!;
   const restoredArticle = await restoreContentRevision(db, "admin-a", oldArticleRevision.id);
   assert.equal(restoredArticle.ok, true);
-  const [articleAfterRestore] = await db.select().from(articles).where(eq(articles.id, article!.id));
+  const [articleAfterRestore] = await db
+    .select()
+    .from(articles)
+    .where(eq(articles.id, article!.id));
   assert.equal(articleAfterRestore?.title, "راهنمای روغن");
   assert.equal(articleAfterRestore?.status, "draft");
   assert.equal((await loadContentHistory(db, "article", article!.id)).length, 3);
-  assert.equal((await db.select().from(auditLogs)).filter((row) => row.action.endsWith("_revision_restored")).length, 2);
+  assert.equal(
+    (await db.select().from(auditLogs)).filter((row) => row.action.endsWith("_revision_restored"))
+      .length,
+    2,
+  );
 });
 
 test("reordering sections is audited and a partial list is refused", async () => {
@@ -136,8 +234,22 @@ test("reordering sections is audited and a partial list is refused", async () =>
 
 test("the last active homepage section cannot be turned off", async () => {
   const db = await database();
-  const first = await applySectionUpdate(db, "admin-a", { id: "sec-a", title: "خانه", subtitle: "", body: "", isActive: false, config: {} });
-  const second = await applySectionUpdate(db, "admin-a", { id: "sec-b", title: "خبر", subtitle: "", body: "", isActive: false, config: {} });
+  const first = await applySectionUpdate(db, "admin-a", {
+    id: "sec-a",
+    title: "خانه",
+    subtitle: "",
+    body: "",
+    isActive: false,
+    config: {},
+  });
+  const second = await applySectionUpdate(db, "admin-a", {
+    id: "sec-b",
+    title: "خبر",
+    subtitle: "",
+    body: "",
+    isActive: false,
+    config: {},
+  });
   assert.equal(first.ok, true);
   assert.equal(second.ok, false);
   if (!second.ok) assert.match(second.message, /حداقل یک بخش فعال/);
@@ -166,11 +278,20 @@ test("a script href does not change the banner or write an audit", async () => {
 
 test("https media can be registered and retired, but a brand file and a linked file cannot", async () => {
   const db = await database();
-  const http = await registerExternalMedia(db, "admin-a", { url: "http://cdn.example/a.png", alt: "روغن" });
+  const http = await registerExternalMedia(db, "admin-a", {
+    url: "http://cdn.example/a.png",
+    alt: "روغن",
+  });
   assert.equal(http.ok, false);
-  const saved = await registerExternalMedia(db, "admin-a", { url: "https://cdn.example/oils/sesame.png", alt: "روغن کنجد" });
+  const saved = await registerExternalMedia(db, "admin-a", {
+    url: "https://cdn.example/oils/sesame.png",
+    alt: "روغن کنجد",
+  });
   assert.equal(saved.ok, true);
-  const [media] = await db.select().from(mediaAssets).where(eq(mediaAssets.publicUrl, "https://cdn.example/oils/sesame.png"));
+  const [media] = await db
+    .select()
+    .from(mediaAssets)
+    .where(eq(mediaAssets.publicUrl, "https://cdn.example/oils/sesame.png"));
   assert.equal(media?.storageKey.startsWith("external:"), true);
   assert.equal(media?.byteSize, 0);
   const brand = await retireMedia(db, "admin-a", "media-logo");
@@ -205,7 +326,6 @@ test("store layout settings are validated, persisted and audited", async () => {
   assert.deepEqual(unchanged?.value, value);
   assert.equal((await db.select().from(auditLogs)).length, 1);
 });
-
 
 test("brand header and footer logos can be selected from the managed media library", async () => {
   const db = await database();
@@ -268,9 +388,15 @@ test("homepage section body and banner media ids persist", async () => {
   assert.equal(section.ok, true);
   const [row] = await db.select().from(homepageSections).where(eq(homepageSections.id, "sec-a"));
   assert.equal(row?.body, "متن بدنه بخش برای نمایش عمومی.");
-  const registered = await registerExternalMedia(db, "admin-a", { url: "https://cdn.example/oils/hero.png", alt: "اسلاید شاهو" });
+  const registered = await registerExternalMedia(db, "admin-a", {
+    url: "https://cdn.example/oils/hero.png",
+    alt: "اسلاید شاهو",
+  });
   assert.equal(registered.ok, true);
-  const [media] = await db.select().from(mediaAssets).where(eq(mediaAssets.publicUrl, "https://cdn.example/oils/hero.png"));
+  const [media] = await db
+    .select()
+    .from(mediaAssets)
+    .where(eq(mediaAssets.publicUrl, "https://cdn.example/oils/hero.png"));
   const banner = await applyBannerSave(db, "admin-a", {
     id: "slide-1",
     title: "عنوان تازه",
@@ -309,8 +435,20 @@ test("homepage section body and banner media ids persist", async () => {
 
 test("the last active menu link and a duplicate article slug are refused", async () => {
   const db = await database();
-  await applyNavSave(db, "admin-a", { id: "nav-b", menuKey: "header", label: "فروشگاه", href: "/products", isActive: false });
-  const last = await applyNavSave(db, "admin-a", { id: "nav-a", menuKey: "header", label: "خانه", href: "/", isActive: false });
+  await applyNavSave(db, "admin-a", {
+    id: "nav-b",
+    menuKey: "header",
+    label: "فروشگاه",
+    href: "/products",
+    isActive: false,
+  });
+  const last = await applyNavSave(db, "admin-a", {
+    id: "nav-a",
+    menuKey: "header",
+    label: "خانه",
+    href: "/",
+    isActive: false,
+  });
   assert.equal(last.ok, false);
   const article = {
     slug: "sesame-note",
@@ -334,7 +472,10 @@ test("the last active menu link and a duplicate article slug are refused", async
   assert.equal(rows[0]?.seoTitle, "یادداشت سئو کنجد");
   assert.equal(rows[0]?.seoDescription, "توضیح سئوی کوتاه و اختصاصی.");
   assert.ok(rows[0]?.publishedAt);
-  assert.equal((await applyArticleSave(db, "admin-a", { ...article, seoTitle: "<script>" })).ok, false);
+  assert.equal(
+    (await applyArticleSave(db, "admin-a", { ...article, seoTitle: "<script>" })).ok,
+    false,
+  );
 });
 
 test("new CMS pages can be created and existing route slugs stay fixed", async () => {
@@ -365,16 +506,37 @@ test("new CMS pages can be created and existing route slugs stay fixed", async (
 
 test("product image order is an exact, audited permutation", async () => {
   const db = await database();
-  await db.insert(productCategories).values({ id: "cat-a", slug: "cat-a", name: "دسته", shortName: "دسته" });
-  await db.insert(products).values({ id: "prod-a", categoryId: "cat-a", slug: "prod-a", sku: "PROD-A", name: "محصول" });
+  await db
+    .insert(productCategories)
+    .values({ id: "cat-a", slug: "cat-a", name: "دسته", shortName: "دسته" });
+  await db
+    .insert(products)
+    .values({ id: "prod-a", categoryId: "cat-a", slug: "prod-a", sku: "PROD-A", name: "محصول" });
   await db.insert(productImages).values([
-    { id: "img-a", productId: "prod-a", url: "https://cdn.example/a.jpg", alt: "تصویر الف", sortOrder: 1, isPrimary: true },
-    { id: "img-b", productId: "prod-a", url: "https://cdn.example/b.jpg", alt: "تصویر ب", sortOrder: 2, isPrimary: false },
+    {
+      id: "img-a",
+      productId: "prod-a",
+      url: "https://cdn.example/a.jpg",
+      alt: "تصویر الف",
+      sortOrder: 1,
+      isPrimary: true,
+    },
+    {
+      id: "img-b",
+      productId: "prod-a",
+      url: "https://cdn.example/b.jpg",
+      alt: "تصویر ب",
+      sortOrder: 2,
+      isPrimary: false,
+    },
   ]);
   const saved = await reorderProductImages(db, "admin-a", "prod-a", ["img-b", "img-a"]);
   assert.equal(saved.ok, true);
   const ordered = await db.select().from(productImages).orderBy(productImages.sortOrder);
-  assert.deepEqual(ordered.map((image) => image.id), ["img-b", "img-a"]);
+  assert.deepEqual(
+    ordered.map((image) => image.id),
+    ["img-b", "img-a"],
+  );
   const invalid = await reorderProductImages(db, "admin-a", "prod-a", ["img-a"]);
   assert.equal(invalid.ok, false);
   assert.equal((await db.select().from(auditLogs)).length, 1);
@@ -382,20 +544,57 @@ test("product image order is an exact, audited permutation", async () => {
 
 test("detaching a product image removes only the association, not shared media", async () => {
   const db = await database();
-  await db.insert(productCategories).values({ id: "cat-media", slug: "cat-media", name: "دسته", shortName: "دسته" });
+  await db
+    .insert(productCategories)
+    .values({ id: "cat-media", slug: "cat-media", name: "دسته", shortName: "دسته" });
   await db.insert(products).values([
-    { id: "prod-media-a", categoryId: "cat-media", slug: "prod-media-a", sku: "PROD-MEDIA-A", name: "محصول الف" },
-    { id: "prod-media-b", categoryId: "cat-media", slug: "prod-media-b", sku: "PROD-MEDIA-B", name: "محصول ب" },
+    {
+      id: "prod-media-a",
+      categoryId: "cat-media",
+      slug: "prod-media-a",
+      sku: "PROD-MEDIA-A",
+      name: "محصول الف",
+    },
+    {
+      id: "prod-media-b",
+      categoryId: "cat-media",
+      slug: "prod-media-b",
+      sku: "PROD-MEDIA-B",
+      name: "محصول ب",
+    },
   ]);
-  assert.equal((await registerExternalMedia(db, "admin-a", { url: "https://cdn.example/shared.png", alt: "تصویر مشترک" })).ok, true);
-  const [asset] = await db.select().from(mediaAssets).where(eq(mediaAssets.publicUrl, "https://cdn.example/shared.png"));
+  assert.equal(
+    (
+      await registerExternalMedia(db, "admin-a", {
+        url: "https://cdn.example/shared.png",
+        alt: "تصویر مشترک",
+      })
+    ).ok,
+    true,
+  );
+  const [asset] = await db
+    .select()
+    .from(mediaAssets)
+    .where(eq(mediaAssets.publicUrl, "https://cdn.example/shared.png"));
   assert.ok(asset);
-  assert.equal((await attachMediaToProduct(db, "admin-a", "prod-media-a", asset.id, true)).ok, true);
-  assert.equal((await attachMediaToProduct(db, "admin-a", "prod-media-b", asset.id, false)).ok, true);
-  const [association] = await db.select().from(productImages).where(eq(productImages.productId, "prod-media-b"));
+  assert.equal(
+    (await attachMediaToProduct(db, "admin-a", "prod-media-a", asset.id, true)).ok,
+    true,
+  );
+  assert.equal(
+    (await attachMediaToProduct(db, "admin-a", "prod-media-b", asset.id, false)).ok,
+    true,
+  );
+  const [association] = await db
+    .select()
+    .from(productImages)
+    .where(eq(productImages.productId, "prod-media-b"));
   assert.ok(association);
   assert.equal((await detachProductImage(db, "admin-a", association.id)).ok, true);
-  assert.equal((await db.select().from(productImages).where(eq(productImages.mediaId, asset.id))).length, 1);
+  assert.equal(
+    (await db.select().from(productImages).where(eq(productImages.mediaId, asset.id))).length,
+    1,
+  );
   assert.equal((await db.select().from(mediaAssets).where(eq(mediaAssets.id, asset.id))).length, 1);
 });
 
@@ -403,7 +602,10 @@ test("content writes require the content permission at the server function", () 
   const source = readFileSync(join(root, "src/server/cms/api.ts"), "utf8");
   assert.match(source, /requireAdmin\("content\.write"\)/);
   assert.doesNotMatch(source, /STORAGE_|ZARINPAL|passwordHash/);
-  const mediaDesk = readFileSync(join(root, "src/components/site/content-desk.tsx"), "utf8");
+  const mediaDesk = readFileSync(
+    join(root, "src/components/site/content-desk-tabs/media-tab.tsx"),
+    "utf8",
+  );
   assert.match(mediaDesk, /desk\.uploadEnabled/);
   assert.match(mediaDesk, /type="file"/);
   assert.match(mediaDesk, /uploadMedia\(/);
@@ -425,7 +627,6 @@ test("concurrent section orders stay a complete permutation", async () => {
   assert.deepEqual(orders, [1, 2]);
 });
 
-
 test("page and article publication are independent, audited, and versioned transitions", async () => {
   const db = await database();
   const pageSaved = await applyPageUpdate(db, "admin-publisher", {
@@ -444,9 +645,15 @@ test("page and article publication are independent, audited, and versioned trans
   assert.equal(pagePreview?.status, "draft");
   assert.equal(pagePreview?.body, "متن ذخیره‌شده راهنمای ارسال.");
   assert.equal((await applyPagePublication(db, "admin-publisher", page!.id, true)).ok, true);
-  assert.equal((await db.select().from(sitePages).where(eq(sitePages.id, page!.id)))[0]?.isPublished, true);
+  assert.equal(
+    (await db.select().from(sitePages).where(eq(sitePages.id, page!.id)))[0]?.isPublished,
+    true,
+  );
   assert.equal((await applyPagePublication(db, "admin-publisher", page!.id, false)).ok, true);
-  assert.equal((await db.select().from(sitePages).where(eq(sitePages.id, page!.id)))[0]?.isPublished, false);
+  assert.equal(
+    (await db.select().from(sitePages).where(eq(sitePages.id, page!.id)))[0]?.isPublished,
+    false,
+  );
 
   const articleSaved = await applyArticleSave(db, "admin-publisher", {
     slug: "shipping-guide",
@@ -478,8 +685,13 @@ test("page and article publication are independent, audited, and versioned trans
   assert.equal(unpublishedArticle?.status, "draft");
 
   const history = await loadContentHistory(db, "article", article!.id);
-  assert.deepEqual(history.map((item) => item.status), ["draft", "published", "draft"]);
-  const actions = (await db.select({ action: auditLogs.action }).from(auditLogs)).map((row) => row.action);
+  assert.deepEqual(
+    history.map((item) => item.status),
+    ["draft", "published", "draft"],
+  );
+  const actions = (await db.select({ action: auditLogs.action }).from(auditLogs)).map(
+    (row) => row.action,
+  );
   assert.ok(actions.includes("content.page_published"));
   assert.ok(actions.includes("content.page_unpublished"));
   assert.ok(actions.includes("content.article_published"));
@@ -508,6 +720,8 @@ test("an article with incomplete body cannot be published through the dedicated 
   const result = await applyArticlePublication(db, "admin-publisher", article!.id, true);
   assert.equal(result.ok, false);
   assert.match(result.message, /خلاصه و متن معتبر/);
-  assert.equal((await db.select().from(articles).where(eq(articles.id, article!.id)))[0]?.status, "draft");
+  assert.equal(
+    (await db.select().from(articles).where(eq(articles.id, article!.id)))[0]?.status,
+    "draft",
+  );
 });
-

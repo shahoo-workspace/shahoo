@@ -10,6 +10,7 @@ export type CouponDraft = {
   amountToman: number | null;
   minSubtotalToman: number;
   usageLimit: number | null;
+  perCustomerLimit?: number | null;
   startsOn: string;
   endsOn: string;
   isActive: boolean;
@@ -22,6 +23,7 @@ export type ParsedCoupon = {
   amountOffIrr: number | null;
   minSubtotalIrr: number;
   usageLimit: number | null;
+  perCustomerLimit: number | null;
   startsAt: Date | null;
   endsAt: Date | null;
   isActive: boolean;
@@ -49,7 +51,9 @@ export type ParsedShipping = {
   isActive: boolean;
 };
 
-export function parseCouponDraft(input: CouponDraft): { ok: true; value: ParsedCoupon } | { ok: false; message: string } {
+export function parseCouponDraft(
+  input: CouponDraft,
+): { ok: true; value: ParsedCoupon } | { ok: false; message: string } {
   const code = input.code.trim().toUpperCase();
   if (!/^[A-Z0-9-]{3,40}$/.test(code)) {
     return { ok: false, message: "کد تخفیف باید ۳ تا ۴۰ حرف انگلیسی یا عدد باشد." };
@@ -59,7 +63,11 @@ export function parseCouponDraft(input: CouponDraft): { ok: true; value: ParsedC
   let percentOff: number | null = null;
   let amountOffIrr: number | null = null;
   if (input.mode === "percent") {
-    if (!Number.isInteger(input.percent) || (input.percent ?? 0) < 1 || (input.percent ?? 0) > 100) {
+    if (
+      !Number.isInteger(input.percent) ||
+      (input.percent ?? 0) < 1 ||
+      (input.percent ?? 0) > 100
+    ) {
       return { ok: false, message: "درصد تخفیف باید عدد صحیح از ۱ تا ۱۰۰ باشد." };
     }
     percentOff = input.percent;
@@ -75,9 +83,26 @@ export function parseCouponDraft(input: CouponDraft): { ok: true; value: ParsedC
   let usageLimit: number | null = null;
   if (input.usageLimit !== null) {
     if (!Number.isInteger(input.usageLimit) || input.usageLimit < 1 || input.usageLimit > 100_000) {
-      return { ok: false, message: "سقف استفاده باید عدد صحیح از ۱ تا ۱۰۰هزار باشد، یا خالی بماند." };
+      return {
+        ok: false,
+        message: "سقف استفاده باید عدد صحیح از ۱ تا ۱۰۰هزار باشد، یا خالی بماند.",
+      };
     }
     usageLimit = input.usageLimit;
+  }
+  let perCustomerLimit: number | null = null;
+  if (input.perCustomerLimit !== null && input.perCustomerLimit !== undefined) {
+    if (
+      !Number.isInteger(input.perCustomerLimit) ||
+      input.perCustomerLimit < 1 ||
+      input.perCustomerLimit > 1000
+    ) {
+      return {
+        ok: false,
+        message: "سقف استفادهٔ هر مشتری باید عدد صحیح از ۱ تا ۱۰۰۰ باشد، یا خالی بماند.",
+      };
+    }
+    perCustomerLimit = input.perCustomerLimit;
   }
   const days = parseDayRange(input.startsOn, input.endsOn);
   if (!days.ok) return days;
@@ -90,6 +115,7 @@ export function parseCouponDraft(input: CouponDraft): { ok: true; value: ParsedC
       amountOffIrr,
       minSubtotalIrr: minimum.irr,
       usageLimit,
+      perCustomerLimit,
       startsAt: days.startsAt,
       endsAt: days.endsAt,
       isActive: input.isActive,
@@ -97,14 +123,17 @@ export function parseCouponDraft(input: CouponDraft): { ok: true; value: ParsedC
   };
 }
 
-export function parseShippingDraft(input: ShippingDraft): { ok: true; value: ParsedShipping } | { ok: false; message: string } {
+export function parseShippingDraft(
+  input: ShippingDraft,
+): { ok: true; value: ParsedShipping } | { ok: false; message: string } {
   const key = input.key.trim().toLowerCase();
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(key) || key.length < 2 || key.length > 40) {
     return { ok: false, message: "شناسه روش ارسال باید انگلیسی و کوتاه باشد." };
   }
   const title = clean(input.title, 2, 60);
   const description = clean(input.description, 0, 200);
-  if (!title || description === null) return { ok: false, message: "عنوان روش ارسال را درست وارد کنید." };
+  if (!title || description === null)
+    return { ok: false, message: "عنوان روش ارسال را درست وارد کنید." };
   const price = tomanField(input.priceToman, 0, 5_000_000, "هزینه ارسال");
   if (!price.ok) return price;
   let freeOverIrr: number | null = null;
@@ -148,7 +177,10 @@ function tomanField(
   label: string,
 ): { ok: true; irr: number } | { ok: false; message: string } {
   if (!Number.isInteger(input) || input === null || input < min || input > max) {
-    return { ok: false, message: `${label} باید عدد صحیح تومان، از ${min} تا ${max.toLocaleString("en-US")} باشد.` };
+    return {
+      ok: false,
+      message: `${label} باید عدد صحیح تومان، از ${min} تا ${max.toLocaleString("en-US")} باشد.`,
+    };
   }
   return { ok: true, irr: input * RIALS_PER_TOMAN };
 }
@@ -160,7 +192,10 @@ function clean(value: string, min: number, max: number): string | null {
   return text;
 }
 
-function parseDayRange(start: string, end: string): { ok: true; startsAt: Date | null; endsAt: Date | null } | { ok: false; message: string } {
+function parseDayRange(
+  start: string,
+  end: string,
+): { ok: true; startsAt: Date | null; endsAt: Date | null } | { ok: false; message: string } {
   const startsAt = start.trim() ? dayStamp(start, false) : null;
   const endsAt = end.trim() ? dayStamp(end, true) : null;
   if (start.trim() && !startsAt) return { ok: false, message: "تاریخ شروع معتبر نیست." };

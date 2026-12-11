@@ -28,20 +28,32 @@ test("renaming or reusing a coupon code does not restore the wrong counter", asy
     update coupons set code = 'RENAMED' where id = 'coupon-a';
     update coupons set code = 'OLD' where id = 'coupon-b';
   `);
-  await pg.query(`update coupons set used_count = used_count - 1 where id = (select coupon_id from orders where id = 'ord-1') and used_count > 0`);
-  const rows = await pg.query<{ id: string; used_count: number }>(`select id, used_count from coupons order by id`);
+  await pg.query(
+    `update coupons set used_count = used_count - 1 where id = (select coupon_id from orders where id = 'ord-1') and used_count > 0`,
+  );
+  const rows = await pg.query<{ id: string; used_count: number }>(
+    `select id, used_count from coupons order by id`,
+  );
   assert.equal(rows.rows.find((row) => row.id === "coupon-a")?.used_count, 0);
   assert.equal(rows.rows.find((row) => row.id === "coupon-b")?.used_count, 0);
 });
 
 test("coupon usage limit stays atomic when two checkouts race the last slot", async () => {
   const pg = await db();
-  await pg.exec(`insert into coupons (id, code, used_count, usage_limit) values ('coupon-a', 'ONCE', 0, 1)`);
-  const first = await pg.query(`update coupons set used_count = used_count + 1 where id = 'coupon-a' and (usage_limit is null or used_count < usage_limit) returning id`);
-  const second = await pg.query(`update coupons set used_count = used_count + 1 where id = 'coupon-a' and (usage_limit is null or used_count < usage_limit) returning id`);
+  await pg.exec(
+    `insert into coupons (id, code, used_count, usage_limit) values ('coupon-a', 'ONCE', 0, 1)`,
+  );
+  const first = await pg.query(
+    `update coupons set used_count = used_count + 1 where id = 'coupon-a' and (usage_limit is null or used_count < usage_limit) returning id`,
+  );
+  const second = await pg.query(
+    `update coupons set used_count = used_count + 1 where id = 'coupon-a' and (usage_limit is null or used_count < usage_limit) returning id`,
+  );
   assert.equal(first.rows.length, 1);
   assert.equal(second.rows.length, 0);
-  const left = await pg.query<{ used_count: number }>(`select used_count from coupons where id = 'coupon-a'`);
+  const left = await pg.query<{ used_count: number }>(
+    `select used_count from coupons where id = 'coupon-a'`,
+  );
   assert.equal(left.rows[0]?.used_count, 1);
 });
 
@@ -55,7 +67,9 @@ test("a failed stock release rolls back the order status and the success audit",
   await assert.rejects(async () => {
     await pg.transaction(async (tx) => {
       await tx.query(`update orders set status = 'cancelled' where id = 'ord-1'`);
-      const stock = await tx.query<{ reserved: number }>(`select reserved from inventory where variant_id = 'var-1'`);
+      const stock = await tx.query<{ reserved: number }>(
+        `select reserved from inventory where variant_id = 'var-1'`,
+      );
       if ((stock.rows[0]?.reserved ?? 0) < 2) throw new Error("shortfall");
       await tx.query(`insert into audit_logs (id, action) values ('aud-1', 'order.cancelled')`);
     });

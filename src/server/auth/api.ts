@@ -2,7 +2,13 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { CUSTOMER_AGE_GROUPS, CUSTOMER_GENDERS } from "@/lib/customer-profile";
 import { loginAdmin, loadAdminSession, logoutAdmin } from "./admin";
-import { loadCustomerAccount, logoutCustomer, requestCustomerOtp, updateCustomerProfile, verifyCustomerOtp } from "./customer";
+import {
+  loadCustomerAccount,
+  logoutCustomer,
+  requestCustomerOtp,
+  updateCustomerProfile,
+  verifyCustomerOtp,
+} from "./customer";
 
 const mobileSchema = z.object({ mobile: z.string().min(10).max(20) });
 const verifySchema = z.object({
@@ -20,7 +26,9 @@ const adminSchema = z.object({
   password: z.string().min(10).max(200),
 });
 
-export const getCustomerAccount = createServerFn({ method: "GET" }).handler(async () => loadCustomerAccount());
+export const getCustomerAccount = createServerFn({ method: "GET" }).handler(async () =>
+  loadCustomerAccount(),
+);
 
 export const requestCustomerOtpFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => mobileSchema.parse(input))
@@ -30,13 +38,17 @@ export const verifyCustomerOtpFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => verifySchema.parse(input))
   .handler(async ({ data }) => verifyCustomerOtp(data.mobile, data.code));
 
-export const logoutCustomerFn = createServerFn({ method: "POST" }).handler(async () => logoutCustomer());
+export const logoutCustomerFn = createServerFn({ method: "POST" }).handler(async () =>
+  logoutCustomer(),
+);
 
 export const updateCustomerProfileFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => profileSchema.parse(input))
   .handler(async ({ data }) => updateCustomerProfile(data));
 
-export const getAdminSession = createServerFn({ method: "GET" }).handler(async () => loadAdminSession());
+export const getAdminSession = createServerFn({ method: "GET" }).handler(async () =>
+  loadAdminSession(),
+);
 
 export const loginAdminFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => adminSchema.parse(input))

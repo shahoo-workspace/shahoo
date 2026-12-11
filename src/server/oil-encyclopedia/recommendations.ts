@@ -3,7 +3,10 @@ import {
   buildRecommendationCandidatePool,
   rankOilRecommendations,
 } from "./recommendation-engine.mjs";
-import { readOilGuideCommerceAvailability, type OilGuideCommerceStatus } from "@/server/oil-guide/commerce";
+import {
+  readOilGuideCommerceAvailability,
+  type OilGuideCommerceStatus,
+} from "@/server/oil-guide/commerce";
 
 type DbRow = Record<string, unknown>;
 type GuideStatus = "ready" | "disabled" | "unavailable";
@@ -214,7 +217,11 @@ async function withReadOnly<T>(
     return { status: "ready", data };
   } catch {
     if (client) {
-      try { await client.query("ROLLBACK"); } catch { /* keep the source fail-closed */ }
+      try {
+        await client.query("ROLLBACK");
+      } catch {
+        /* keep the source fail-closed */
+      }
     }
     return { status: "unavailable", data: fallback };
   } finally {
@@ -226,24 +233,24 @@ export async function readOilGuideQuestionnaire() {
   return withReadOnly(emptyQuestionnaire, async (client) => {
     const areas = await client.query(
       "SELECT id, slug, name_fa, name_en, description, available_oil_count " +
-      "FROM oil_encyclopedia.public_guide_areas ORDER BY sort_order, name_fa",
+        "FROM oil_encyclopedia.public_guide_areas ORDER BY sort_order, name_fa",
     );
     const categories = await client.query(
       "SELECT id, area_id, area_slug, slug, name_fa, name_en, available_oil_count " +
-      "FROM oil_encyclopedia.public_guide_categories ORDER BY sort_order, name_fa",
+        "FROM oil_encyclopedia.public_guide_categories ORDER BY sort_order, name_fa",
     );
     const concerns = await client.query(
       "SELECT id, category_id, category_slug, area_slug, slug, name_fa, name_en, description " +
-      "FROM oil_encyclopedia.public_guide_questionnaire_concerns ORDER BY sort_order, name_fa",
+        "FROM oil_encyclopedia.public_guide_questionnaire_concerns ORDER BY sort_order, name_fa",
     );
     const stats = await client.query(
       "SELECT COUNT(*)::INTEGER AS total_count, " +
-      "COUNT(*) FILTER (WHERE recommendation_eligible IS TRUE)::INTEGER AS eligible_count " +
-      "FROM oil_encyclopedia.public_guide_recommendation_candidates",
+        "COUNT(*) FILTER (WHERE recommendation_eligible IS TRUE)::INTEGER AS eligible_count " +
+        "FROM oil_encyclopedia.public_guide_recommendation_candidates",
     );
     const textures = await client.query(
       "SELECT DISTINCT texture, category_ids, concern_ids FROM oil_encyclopedia.public_guide_recommendation_candidates " +
-      "WHERE recommendation_eligible IS TRUE AND texture IS NOT NULL AND btrim(texture) <> '' ORDER BY texture",
+        "WHERE recommendation_eligible IS TRUE AND texture IS NOT NULL AND btrim(texture) <> '' ORDER BY texture",
     );
     return {
       areas: areas.rows.map(mapArea),
@@ -301,7 +308,9 @@ const factorLabels: Record<string, string> = {
   texture: "بافت ترجیحی",
 };
 
-export async function recommendOilGuide(answers: OilGuideAnswers): Promise<OilGuideRecommendationResult> {
+export async function recommendOilGuide(
+  answers: OilGuideAnswers,
+): Promise<OilGuideRecommendationResult> {
   const fallback: OilGuideRecommendationResult = {
     status: isOilEncyclopediaEnabled() ? "unavailable" : "disabled",
     state: "unavailable",
@@ -321,7 +330,7 @@ export async function recommendOilGuide(answers: OilGuideAnswers): Promise<OilGu
     );
     const textureRows = await client.query(
       "SELECT DISTINCT texture, category_ids, concern_ids FROM oil_encyclopedia.public_guide_recommendation_candidates " +
-      "WHERE recommendation_eligible IS TRUE AND texture IS NOT NULL AND btrim(texture) <> '' ORDER BY texture",
+        "WHERE recommendation_eligible IS TRUE AND texture IS NOT NULL AND btrim(texture) <> '' ORDER BY texture",
     );
     const areas = areaRows.rows.map((row: DbRow) => ({
       slug: valueText(row.slug),
@@ -337,17 +346,27 @@ export async function recommendOilGuide(answers: OilGuideAnswers): Promise<OilGu
       categoryId: valueText(row.category_id),
       nameFa: valueText(row.name_fa),
     }));
-    const textures = textureRows.rows.filter((row) =>
-      row.category_ids.some((id: string) => answers.categoryIds.includes(id)) &&
-      (!answers.concernIds.length || row.concern_ids.some((id: string) => answers.concernIds.includes(id)))
-    ).map((row) => valueText(row.texture));
+    const textures = textureRows.rows
+      .filter(
+        (row) =>
+          row.category_ids.some((id: string) => answers.categoryIds.includes(id)) &&
+          (!answers.concernIds.length ||
+            row.concern_ids.some((id: string) => answers.concernIds.includes(id))),
+      )
+      .map((row) => valueText(row.texture));
     const areaSet = new Set(areas.map((item) => item.slug));
     const categoryMap = new Map(categories.map((item) => [item.id, item]));
     const concernMap = new Map(concerns.map((item) => [item.id, item]));
-    const valid = answers.areaSlugs.length > 0 && answers.categoryIds.length > 0 &&
+    const valid =
+      answers.areaSlugs.length > 0 &&
+      answers.categoryIds.length > 0 &&
       answers.areaSlugs.every((slug) => areaSet.has(slug)) &&
-      answers.categoryIds.every((id) => categoryMap.has(id) && answers.areaSlugs.includes(categoryMap.get(id)!.areaSlug)) &&
-      answers.concernIds.every((id) => concernMap.has(id) && answers.categoryIds.includes(concernMap.get(id)!.categoryId)) &&
+      answers.categoryIds.every(
+        (id) => categoryMap.has(id) && answers.areaSlugs.includes(categoryMap.get(id)!.areaSlug),
+      ) &&
+      answers.concernIds.every(
+        (id) => concernMap.has(id) && answers.categoryIds.includes(concernMap.get(id)!.categoryId),
+      ) &&
       (!answers.texture || textures.includes(answers.texture));
     if (!valid) {
       return {
@@ -363,12 +382,16 @@ export async function recommendOilGuide(answers: OilGuideAnswers): Promise<OilGu
 
     const candidateRows = await client.query(
       "SELECT oil_id, oil_name_fa, oil_name_en, scientific_name, recommendation_eligible, safety_decision, " +
-      "concern_ids, category_ids, area_slugs, oil_kind, texture, use_face, use_body, use_massage, " +
-      "use_hair_shaft, use_scalp, use_traditional, use_hair_types, evidence_levels, safety_warnings " +
-      "FROM oil_encyclopedia.public_guide_recommendation_candidates ORDER BY oil_id",
+        "concern_ids, category_ids, area_slugs, oil_kind, texture, use_face, use_body, use_massage, " +
+        "use_hair_shaft, use_scalp, use_traditional, use_hair_types, evidence_levels, safety_warnings " +
+        "FROM oil_encyclopedia.public_guide_recommendation_candidates ORDER BY oil_id",
     );
-    const candidates = buildRecommendationCandidatePool(candidateRows.rows as DbRow[]) as EngineCandidate[];
-    const eligibleOilCount = candidates.filter((item) => item.recommendationEligible === true).length;
+    const candidates = buildRecommendationCandidatePool(
+      candidateRows.rows as DbRow[],
+    ) as EngineCandidate[];
+    const eligibleOilCount = candidates.filter(
+      (item) => item.recommendationEligible === true,
+    ).length;
     const ranked = rankOilRecommendations(candidates, answers) as EngineRanked[];
     const recommendations: RankedOilRecommendation[] = ranked.map((item) => ({
       oilId: item.oilId,
@@ -402,11 +425,12 @@ export async function recommendOilGuide(answers: OilGuideAnswers): Promise<OilGu
       safetyWarnings: item.safetyWarnings,
     }));
     const totalCanonicalOils = candidates.length;
-    const state = recommendations.length === 3
-      ? "results" as const
-      : eligibleOilCount < 3
-        ? "insufficient_approved_data" as const
-        : "no_match" as const;
+    const state =
+      recommendations.length === 3
+        ? ("results" as const)
+        : eligibleOilCount < 3
+          ? ("insufficient_approved_data" as const)
+          : ("no_match" as const);
     return {
       state,
       totalCanonicalOils,
@@ -440,17 +464,24 @@ export async function recommendOilGuide(answers: OilGuideAnswers): Promise<OilGu
 
   let commerceByOil = new Map<string, OilGuideCommerceStatus>();
   try {
-    commerceByOil = await readOilGuideCommerceAvailability(read.data.recommendations.map((item) => item.oilId));
+    commerceByOil = await readOilGuideCommerceAvailability(
+      read.data.recommendations.map((item) => item.oilId),
+    );
   } catch {
     // Storefront status is optional and must not block or alter knowledge ranking.
-    commerceByOil = new Map(read.data.recommendations.map((item) => [
-      item.oilId,
-      { availability: "unavailable" as const, productHref: null },
-    ]));
+    commerceByOil = new Map(
+      read.data.recommendations.map((item) => [
+        item.oilId,
+        { availability: "unavailable" as const, productHref: null },
+      ]),
+    );
   }
   const recommendations: OilGuideRecommendation[] = read.data.recommendations.map((item) => ({
     ...item,
-    commerce: commerceByOil.get(item.oilId) ?? { availability: "not_mapped" as const, productHref: null },
+    commerce: commerceByOil.get(item.oilId) ?? {
+      availability: "not_mapped" as const,
+      productHref: null,
+    },
   }));
   return {
     status: "ready",

@@ -12,10 +12,10 @@
  * `process.env` entry always wins, so an explicit override still works.
  *
  * That precedence also means the file governs this workspace only. A deployed
- * build runs with the provider's project env, where the deployer must set
- * `VITE_AUTH_ENABLED=true` explicitly to enable the platform scaffold. An
- * absent or malformed value fails closed to auth-off rather than silently
- * enabling a scaffold that is not the shop's custom OTP/session system.
+ * build runs with the provider's project env. An absent or malformed
+ * `VITE_AUTH_ENABLED` fails closed to `false`. The platform sign-in scaffold
+ * that read the flag has been removed; SHAHOO auth (`src/server/auth/*`) does
+ * not read it.
  *
  * Vite picks the values up because `loadEnv` prefix-matches entries already in
  * `process.env`, which is why the merge has to happen before Vite starts.
@@ -121,9 +121,10 @@ function main(argv) {
   // to the actual Vite process. Other explicitly supplied executables are spawned
   // directly without a shell (the wrapper is used by project scripts, not shell input).
   const executable = command === "vite" ? process.execPath : command;
-  const childArgs = command === "vite"
-    ? [join(projectRoot(), "node_modules", "vite", "bin", "vite.js"), ...args]
-    : args;
+  const childArgs =
+    command === "vite"
+      ? [join(projectRoot(), "node_modules", "vite", "bin", "vite.js"), ...args]
+      : args;
   const child = spawn(executable, childArgs, { stdio: "inherit", env, windowsHide: true });
   // The dev server is long-running and is stopped by signalling this wrapper.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {

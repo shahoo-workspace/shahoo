@@ -24,12 +24,19 @@ const SECRET_KEYS = new Set([
   "cardnumber",
 ]);
 
-export function scrubAuditMetadata(metadata: Record<string, unknown> | undefined): Record<string, unknown> {
+export function scrubAuditMetadata(
+  metadata: Record<string, unknown> | undefined,
+): Record<string, unknown> {
   if (!metadata) return {};
   const clean: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(metadata)) {
     if (SECRET_KEYS.has(key.toLowerCase())) continue;
-    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value === null) {
+    if (
+      typeof value === "string" ||
+      typeof value === "number" ||
+      typeof value === "boolean" ||
+      value === null
+    ) {
       clean[key] = value;
     }
   }

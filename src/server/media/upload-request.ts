@@ -47,6 +47,42 @@ export async function readBoundedBody(
 
 type UploadSession = { db: AppDatabase; admin: { id: string } };
 
+/**
+ * Cross-site request guard for the upload endpoint (T05). SameSite=Lax cookies
+ * alone still let a same-site page (another subdomain) post here. Browsers send
+ * `Sec-Fetch-Site` on every request: only `same-origin` passes. Without it the
+ * `Origin` host must equal the request host (`X-Forwarded-Host` only when
+ * SHAHOO_TRUST_PROXY=1). A request with neither header is refused.
+ */
+export function isSameOriginRequest(
+  request: Request,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  if (site !== null) return site.trim().toLowerCase() === "same-origin";
+  const origin = request.headers.get("origin");
+  if (!origin || origin === "null") return false;
+  let originHost: string;
+  try {
+    originHost = new URL(origin).host.toLowerCase();
+  } catch {
+    return false;
+  }
+  const forwarded =
+    env.SHAHOO_TRUST_PROXY === "1"
+      ? request.headers.get("x-forwarded-host")?.split(",")[0]?.trim()
+      : null;
+  let requestHost = forwarded || request.headers.get("host")?.trim() || "";
+  if (!requestHost) {
+    try {
+      requestHost = new URL(request.url).host;
+    } catch {
+      return false;
+    }
+  }
+  return originHost === requestHost.toLowerCase();
+}
+
 export async function handleMediaUpload(
   request: Request,
   authorize: () => Promise<UploadSession> = () => requireAdmin("content.write"),
@@ -61,6 +97,12 @@ export async function handleMediaUpload(
     }
     return Response.json({ ok: false, message: "بارگذاری انجام نشد." }, { status: 400 });
   }
+  if (!isSameOriginRequest(request)) {
+    return Response.json(
+      { ok: false, message: "درخواست از صفحهٔ دیگری پذیرفته نمی‌شود." },
+      { status: 403 },
+    );
+  }
   const bounded = await readBoundedBody(request, MAX_UPLOAD_BYTES);
   if (!bounded.ok) return Response.json({ ok: false, message: bounded.message }, { status: 413 });
   let form: FormData;
@@ -69,7 +111,11 @@ export async function handleMediaUpload(
     headers.delete("content-length");
     const copy = new ArrayBuffer(bounded.bytes.byteLength);
     new Uint8Array(copy).set(bounded.bytes);
-    form = await new Request(request.url, { method: "POST", headers, body: new Blob([copy]) }).formData();
+    form = await new Request(request.url, {
+      method: "POST",
+      headers,
+      body: new Blob([copy]),
+    }).formData();
   } catch {
     return Response.json({ ok: false, message: "فایل تصویر انتخاب نشده است." }, { status: 400 });
   }
@@ -80,7 +126,10 @@ export async function handleMediaUpload(
   }
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (bytes.byteLength > MAX_IMAGE_BYTES) {
-    return Response.json({ ok: false, message: "حجم تصویر بیشتر از ۴ مگابایت است." }, { status: 400 });
+    return Response.json(
+      { ok: false, message: "حجم تصویر بیشتر از ۴ مگابایت است." },
+      { status: 400 },
+    );
   }
   const result = await storeUploadedImage(session.db, session.admin.id, bytes, alt);
   return Response.json(result, { status: result.ok ? 200 : 400 });

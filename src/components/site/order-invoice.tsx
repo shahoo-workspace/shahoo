@@ -17,9 +17,35 @@ export function OrderInvoice({ order }: { order: OrderView }) {
           <p className="mt-1 text-xs text-muted">نسخه قابل چاپ · اطلاعات بر اساس سفارش ثبت‌شده</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <button type="button" className="rounded-full border border-line px-4 py-2.5 text-sm font-bold text-forest" onClick={() => downloadInvoicePng(order)}>خروجی PNG</button>
-          <button type="button" className="rounded-full border border-line px-4 py-2.5 text-sm font-bold text-forest" onClick={() => downloadInvoiceXlsx(order)}>خروجی Excel (XLSX)</button>
-          <button type="button" className="rounded-full bg-forest px-5 py-2.5 text-sm font-bold text-ivory hover:bg-deep" onClick={() => { document.body.dataset.printTarget = "invoice"; window.addEventListener("afterprint", () => { delete document.body.dataset.printTarget; }, { once: true }); window.print(); }}>
+          <button
+            type="button"
+            className="rounded-full border border-line px-4 py-2.5 text-sm font-bold text-forest"
+            onClick={() => downloadInvoicePng(order)}
+          >
+            خروجی PNG
+          </button>
+          <button
+            type="button"
+            className="rounded-full border border-line px-4 py-2.5 text-sm font-bold text-forest"
+            onClick={() => downloadInvoiceXlsx(order)}
+          >
+            خروجی Excel (XLSX)
+          </button>
+          <button
+            type="button"
+            className="rounded-full bg-forest px-5 py-2.5 text-sm font-bold text-ivory hover:bg-deep"
+            onClick={() => {
+              document.body.dataset.printTarget = "invoice";
+              window.addEventListener(
+                "afterprint",
+                () => {
+                  delete document.body.dataset.printTarget;
+                },
+                { once: true },
+              );
+              window.print();
+            }}
+          >
             چاپ فاکتور / ذخیره PDF
           </button>
         </div>
@@ -46,32 +72,61 @@ export function OrderInvoice({ order }: { order: OrderView }) {
         </header>
 
         <div className="invoice-meta">
-          <p><strong>شماره فاکتور:</strong> <bdi dir="ltr">{order.publicCode}</bdi></p>
-          <p><strong>تاریخ صدور:</strong> {order.createdAtLabel}</p>
+          <p>
+            <strong>شماره فاکتور:</strong> <bdi dir="ltr">{order.publicCode}</bdi>
+          </p>
+          <p>
+            <strong>تاریخ صدور:</strong> {order.createdAtLabel}
+          </p>
         </div>
 
         <div className="invoice-parties">
           <section className="invoice-panel">
             <h2>اطلاعات فروشگاه</h2>
-            <p><strong>نام فروشگاه:</strong> {profile.brandName}</p>
-            {contactRows(profile).filter((row) => ["phone", "address", "email"].includes(row.key)).map((row) => (
-              <p key={row.key}>{row.label}: <bdi>{row.text}</bdi></p>
-            ))}
+            <p>
+              <strong>نام فروشگاه:</strong> {profile.brandName}
+            </p>
+            {contactRows(profile)
+              .filter((row) => ["phone", "address", "email"].includes(row.key))
+              .map((row) => (
+                <p key={row.key}>
+                  {row.label}: <bdi>{row.text}</bdi>
+                </p>
+              ))}
           </section>
           <section className="invoice-panel">
             <h2>اطلاعات خریدار</h2>
-            <p><strong>نام خریدار:</strong> {order.fullName}</p>
-            <p><strong>تلفن:</strong> <bdi dir="ltr">{order.mobile}</bdi></p>
-            <p><strong>نشانی:</strong> {order.province}، {order.city}، {order.addressLine}{order.plaque ? `، پلاک ${order.plaque}` : ""}{order.unit ? `، واحد ${order.unit}` : ""}</p>
-            <p><strong>کد پستی:</strong> <bdi dir="ltr">{order.postalCode || "—"}</bdi></p>
+            <p>
+              <strong>نام خریدار:</strong> {order.fullName}
+            </p>
+            <p>
+              <strong>تلفن:</strong> <bdi dir="ltr">{order.mobile}</bdi>
+            </p>
+            <p>
+              <strong>نشانی:</strong> {order.province}، {order.city}، {order.addressLine}
+              {order.plaque ? `، پلاک ${order.plaque}` : ""}
+              {order.unit ? `، واحد ${order.unit}` : ""}
+            </p>
+            <p>
+              <strong>کد پستی:</strong> <bdi dir="ltr">{order.postalCode || "—"}</bdi>
+            </p>
           </section>
         </div>
 
         <table className="invoice-lines">
           <thead>
-            <tr><th colSpan={6} className="invoice-repeat-code">فاکتور {order.publicCode}</th></tr>
             <tr>
-              <th>ردیف</th><th>شرح کالا</th><th>شناسه / تنوع</th><th>تعداد</th><th>مبلغ واحد</th><th>مبلغ کل</th>
+              <th colSpan={6} className="invoice-repeat-code">
+                فاکتور {order.publicCode}
+              </th>
+            </tr>
+            <tr>
+              <th>ردیف</th>
+              <th>شرح کالا</th>
+              <th>شناسه / تنوع</th>
+              <th>تعداد</th>
+              <th>مبلغ واحد</th>
+              <th>مبلغ کل</th>
             </tr>
           </thead>
           <tbody>
@@ -79,7 +134,10 @@ export function OrderInvoice({ order }: { order: OrderView }) {
               <tr key={line.id}>
                 <td>{toPersianNum(index + 1)}</td>
                 <td>{line.name}</td>
-                <td><bdi dir="ltr">{line.sku || "—"}</bdi>{line.label ? <span className="invoice-variant"> · {line.label}</span> : null}</td>
+                <td>
+                  <bdi dir="ltr">{line.sku || "—"}</bdi>
+                  {line.label ? <span className="invoice-variant"> · {line.label}</span> : null}
+                </td>
                 <td>{toPersianNum(line.quantity)}</td>
                 <td>{formatTomanFromIrr(line.unitPriceIrr)}</td>
                 <td>{formatTomanFromIrr(line.lineTotalIrr)}</td>
@@ -92,13 +150,29 @@ export function OrderInvoice({ order }: { order: OrderView }) {
           <section className="invoice-panel invoice-notes">
             <h2>توضیحات</h2>
             <p>از خرید شما سپاسگزاریم.</p>
-            {order.customerNote ? <p>{order.customerNote}</p> : <p className="invoice-muted">برای پیگیری سفارش، شماره فاکتور را نزد خود نگه دارید.</p>}
+            {order.customerNote ? (
+              <p>{order.customerNote}</p>
+            ) : (
+              <p className="invoice-muted">برای پیگیری سفارش، شماره فاکتور را نزد خود نگه دارید.</p>
+            )}
           </section>
           <section className="invoice-totals" aria-label="خلاصه مبالغ">
-            <p><span>جمع کالاها</span><strong>{formatTomanFromIrr(order.subtotalIrr)}</strong></p>
-            <p><span>تخفیف</span><strong>{formatTomanFromIrr(order.discountIrr)}</strong></p>
-            <p><span>هزینه ارسال</span><strong>{formatTomanFromIrr(order.shippingIrr)}</strong></p>
-            <p className="invoice-grand-total"><span>مبلغ قابل پرداخت</span><strong>{formatTomanFromIrr(order.totalIrr)}</strong></p>
+            <p>
+              <span>جمع کالاها</span>
+              <strong>{formatTomanFromIrr(order.subtotalIrr)}</strong>
+            </p>
+            <p>
+              <span>تخفیف</span>
+              <strong>{formatTomanFromIrr(order.discountIrr)}</strong>
+            </p>
+            <p>
+              <span>هزینه ارسال</span>
+              <strong>{formatTomanFromIrr(order.shippingIrr)}</strong>
+            </p>
+            <p className="invoice-grand-total">
+              <span>مبلغ قابل پرداخت</span>
+              <strong>{formatTomanFromIrr(order.totalIrr)}</strong>
+            </p>
           </section>
         </div>
 

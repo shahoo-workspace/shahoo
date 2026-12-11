@@ -46,7 +46,11 @@ export async function mediaInUse(tx: Tx, id: string): Promise<boolean> {
     .where(and(eq(articles.coverMediaId, id), isNull(articles.deletedAt)))
     .limit(1);
   if (article) return true;
-  const [image] = await tx.select({ id: productImages.id }).from(productImages).where(eq(productImages.mediaId, id)).limit(1);
+  const [image] = await tx
+    .select({ id: productImages.id })
+    .from(productImages)
+    .where(eq(productImages.mediaId, id))
+    .limit(1);
   return Boolean(image);
 }
 
@@ -86,7 +90,10 @@ export async function retryPendingMediaCleanup(
   storage: ObjectStorage | null = openStorage(),
 ): Promise<{ removed: number; skipped: number; failed: number }> {
   const out = { removed: 0, skipped: 0, failed: 0 };
-  const pending = await db.select().from(opsDiagnostics).where(eq(opsDiagnostics.kind, FILE_CLEANUP_KIND));
+  const pending = await db
+    .select()
+    .from(opsDiagnostics)
+    .where(eq(opsDiagnostics.kind, FILE_CLEANUP_KIND));
   for (const diag of pending) {
     const meta = (diag.metadata ?? {}) as { resolvedAt?: string };
     if (meta.resolvedAt || !diag.entityId) continue;
@@ -94,7 +101,12 @@ export async function retryPendingMediaCleanup(
     let name: string | null = null;
     let providerMismatch = false;
     await db.transaction(async (tx) => {
-      const [asset] = await tx.select().from(mediaAssets).where(eq(mediaAssets.id, assetId)).for("update").limit(1);
+      const [asset] = await tx
+        .select()
+        .from(mediaAssets)
+        .where(eq(mediaAssets.id, assetId))
+        .for("update")
+        .limit(1);
       if (asset && asset.deletedAt && !(await mediaInUse(tx, assetId))) {
         name = objectNameForStorageKey(asset.storageKey);
         if (name && storage?.storageKey(name) !== asset.storageKey) {

@@ -27,6 +27,8 @@ test("toman prices are integers and image urls are https only", () => {
   if (price.ok) assert.equal(price.irr, 19900000);
   assert.equal(parseToman(1.5).ok, false);
   assert.equal(parseToman(-1).ok, false);
+  assert.equal(parseToman(0).ok, false, "zero price must be a validation error, not a DB 500");
+  assert.equal(parseToman(1).ok, true);
   assert.equal(parseImageUrl(""), "");
   assert.equal(parseImageUrl("https://cdn.example.com/a.png"), "https://cdn.example.com/a.png");
   assert.equal(parseImageUrl("http://cdn.example.com/a.png"), null);
@@ -54,10 +56,25 @@ test("publishing needs an active package and one default", () => {
   assert.equal(canPublish(1), true);
   assert.equal(chooseDefaultIndex([false, true, false]), 1);
   assert.equal(chooseDefaultIndex([false, false]), 0);
-  assert.equal(chooseSellableDefault([
-    { isDefault: true, active: false },
-    { isDefault: false, active: true },
-  ]), 1);
+  assert.equal(
+    chooseSellableDefault([
+      { isDefault: true, active: false },
+      { isDefault: false, active: true },
+    ]),
+    1,
+  );
   assert.equal(parseWhole("−۱۲"), -12);
   assert.equal(parseWhole("1,000"), 1000);
+});
+
+test("checklist #18: rating sort ranks by a Bayesian average and puts unrated products last", async () => {
+  const { ratingSortScore } = await import("../../lib/catalog-rules.ts");
+  const single = ratingSortScore({ average: 5, count: 1 });
+  const many = ratingSortScore({ average: 4.8, count: 40 });
+  assert.ok(many > single, "forty 4.8 reviews outrank one 5-star review");
+  assert.ok(
+    ratingSortScore({ average: 1, count: 2 }) > ratingSortScore(undefined),
+    "unrated products go last",
+  );
+  assert.equal(ratingSortScore({ average: 4, count: 0 }), -1);
 });

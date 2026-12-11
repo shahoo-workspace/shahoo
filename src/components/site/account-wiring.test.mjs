@@ -7,7 +7,13 @@ const file = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 const account = file("./account-panel.tsx");
 
 test("account navigation contains the five required localized sections and active state", () => {
-  for (const label of ["اطلاعات شخصی", "سفارش‌های من", "نشانی‌های من", "تنظیمات حساب", "ارتباط با شاهو"]) {
+  for (const label of [
+    "اطلاعات شخصی",
+    "سفارش‌های من",
+    "نشانی‌های من",
+    "تنظیمات حساب",
+    "ارتباط با شاهو",
+  ]) {
     assert.ok(account.includes(label), `missing ${label}`);
   }
   assert.match(account, /aria-current=\{section === item\.id \? "page" : undefined\}/);

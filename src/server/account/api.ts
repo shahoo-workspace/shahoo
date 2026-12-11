@@ -21,7 +21,9 @@ const addressSchema = z.object({
   unit: z.string().max(20).default(""),
 });
 
-export const listAddressesFn = createServerFn({ method: "GET" }).handler(async () => customerAddressesForSession());
+export const listAddressesFn = createServerFn({ method: "GET" }).handler(async () =>
+  customerAddressesForSession(),
+);
 
 export const saveAddressFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => addressSchema.parse(input))
@@ -35,12 +37,16 @@ export const setDefaultAddressFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ id: z.string().min(4).max(80) }).parse(input))
   .handler(async ({ data }) => setDefaultAddressForSession(data.id));
 
-export const wishlistStateFn = createServerFn({ method: "GET" }).handler(async () => wishlistForSession());
+export const wishlistStateFn = createServerFn({ method: "GET" }).handler(async () =>
+  wishlistForSession(),
+);
 
 export const toggleWishlistFn = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ productId: z.string().min(2).max(80) }).parse(input))
   .handler(async ({ data }) => toggleWishlistForSession(data.productId));
 
 export const mergeWishlistFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ productIds: z.array(z.string().min(2).max(80)).max(40) }).parse(input))
+  .validator((input: unknown) =>
+    z.object({ productIds: z.array(z.string().min(2).max(80)).max(40) }).parse(input),
+  )
   .handler(async ({ data }) => mergeWishlistForSession(data.productIds));

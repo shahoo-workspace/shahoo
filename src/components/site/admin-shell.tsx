@@ -4,18 +4,77 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { AdminSession } from "@/lib/session-types";
 import { logoutAdminFn } from "@/server/auth/api";
 
-const LINKS: Array<{ href: string; label: string; group: string; allow: (permissions: string[]) => boolean }> = [
+const LINKS: Array<{
+  href: string;
+  label: string;
+  group: string;
+  allow: (permissions: string[]) => boolean;
+}> = [
   { href: "/admin", label: "نمای کلی", group: "مدیریت روزانه", allow: () => true },
-  { href: "/admin/orders", label: "سفارش‌ها", group: "مدیریت روزانه", allow: (permissions) => permissions.includes("orders.read") },
-  { href: "/admin/customers", label: "مشتریان", group: "مدیریت روزانه", allow: (permissions) => permissions.includes("customers.read") },
-  { href: "/admin/catalog", label: "کاتالوگ", group: "کالا و فروش", allow: (permissions) => permissions.includes("catalog.read") },
-  { href: "/admin/content", label: "محتوا و برند", group: "سایت و محتوا", allow: (permissions) => permissions.includes("content.write") },
-  { href: "/admin/inventory", label: "موجودی", group: "کالا و فروش", allow: (permissions) => permissions.includes("inventory.read") || permissions.includes("inventory.write") },
-  { href: "/admin/offers", label: "تخفیف و ارسال", group: "کالا و فروش", allow: (permissions) => permissions.includes("settings.read") || permissions.includes("settings.write") },
-  { href: "/admin/support", label: "پشتیبانی", group: "مدیریت روزانه", allow: (permissions) => permissions.includes("customers.read") || permissions.includes("support.write") },
-  { href: "/admin/reviews", label: "نظرها", group: "کالا و فروش", allow: (permissions) => permissions.includes("catalog.read") },
-  { href: "/admin/reports", label: "گزارش‌ها", group: "کنترل و دسترسی", allow: (permissions) => permissions.includes("reports.read") },
-  { href: "/admin/staff", label: "مدیران", group: "کنترل و دسترسی", allow: (permissions) => permissions.includes("admins.read") || permissions.includes("admins.write") },
+  {
+    href: "/admin/orders",
+    label: "سفارش‌ها",
+    group: "مدیریت روزانه",
+    allow: (permissions) => permissions.includes("orders.read"),
+  },
+  {
+    href: "/admin/customers",
+    label: "مشتریان",
+    group: "مدیریت روزانه",
+    allow: (permissions) => permissions.includes("customers.read"),
+  },
+  {
+    href: "/admin/catalog",
+    label: "کاتالوگ",
+    group: "کالا و فروش",
+    allow: (permissions) => permissions.includes("catalog.read"),
+  },
+  {
+    href: "/admin/content",
+    label: "محتوا و برند",
+    group: "سایت و محتوا",
+    allow: (permissions) => permissions.includes("content.write"),
+  },
+  {
+    href: "/admin/inventory",
+    label: "موجودی",
+    group: "کالا و فروش",
+    allow: (permissions) =>
+      permissions.includes("inventory.read") || permissions.includes("inventory.write"),
+  },
+  {
+    href: "/admin/offers",
+    label: "تخفیف و ارسال",
+    group: "کالا و فروش",
+    allow: (permissions) =>
+      permissions.includes("settings.read") || permissions.includes("settings.write"),
+  },
+  {
+    href: "/admin/support",
+    label: "پشتیبانی",
+    group: "مدیریت روزانه",
+    allow: (permissions) =>
+      permissions.includes("customers.read") || permissions.includes("support.write"),
+  },
+  {
+    href: "/admin/reviews",
+    label: "نظرها",
+    group: "کالا و فروش",
+    allow: (permissions) => permissions.includes("catalog.read"),
+  },
+  {
+    href: "/admin/reports",
+    label: "گزارش‌ها",
+    group: "کنترل و دسترسی",
+    allow: (permissions) => permissions.includes("reports.read"),
+  },
+  {
+    href: "/admin/staff",
+    label: "مدیران",
+    group: "کنترل و دسترسی",
+    allow: (permissions) =>
+      permissions.includes("admins.read") || permissions.includes("admins.write"),
+  },
 ];
 
 export function AdminDenied({ message }: { message: string }) {
@@ -26,7 +85,13 @@ export function AdminDenied({ message }: { message: string }) {
   );
 }
 
-export function AdminShell({ session, children }: { session: Extract<AdminSession, { authenticated: true }>; children: ReactNode }) {
+export function AdminShell({
+  session,
+  children,
+}: {
+  session: Extract<AdminSession, { authenticated: true }>;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
   const pathname = useRouterState({ select: (state) => state.location.pathname });
@@ -55,10 +120,21 @@ export function AdminShell({ session, children }: { session: Extract<AdminSessio
           >
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
-          <img src="/assets/brand/shahoo-logo-minimal.png" alt="شاهو" className="h-11 w-auto" />
+          <img
+            src="/assets/brand/shahoo-logo-minimal-h160.webp"
+            width={140}
+            height={160}
+            alt="شاهو"
+            className="h-11 w-auto"
+          />
           <div className="ms-auto text-end">
             <p className="text-sm font-bold text-forest">{session.fullName}</p>
-            <button type="button" className="text-xs font-bold text-gold" disabled={pending} onClick={() => void logout()}>
+            <button
+              type="button"
+              className="text-xs font-bold text-gold"
+              disabled={pending}
+              onClick={() => void logout()}
+            >
               خروج
             </button>
           </div>
@@ -70,7 +146,12 @@ export function AdminShell({ session, children }: { session: Extract<AdminSessio
         </aside>
         {open ? (
           <div className="fixed inset-0 z-50 lg:hidden">
-            <button type="button" className="absolute inset-0 bg-deep/40" aria-label="بستن منو" onClick={() => setOpen(false)} />
+            <button
+              type="button"
+              className="absolute inset-0 bg-deep/40"
+              aria-label="بستن منو"
+              onClick={() => setOpen(false)}
+            />
             <aside className="absolute inset-y-0 start-0 w-72 overflow-y-auto bg-cream p-4 shadow-xl">
               <Nav items={items} pathname={pathname} />
             </aside>
@@ -82,25 +163,36 @@ export function AdminShell({ session, children }: { session: Extract<AdminSessio
   );
 }
 
-function Nav({ items, pathname }: { items: Array<{ href: string; label: string; group: string }>; pathname: string }) {
+function Nav({
+  items,
+  pathname,
+}: {
+  items: Array<{ href: string; label: string; group: string }>;
+  pathname: string;
+}) {
   const groups = [...new Set(items.map((item) => item.group))];
   return (
     <nav className="space-y-4" aria-label="بخش‌های مدیریت">
       {groups.map((group) => (
         <section key={group} className="space-y-1">
           <p className="px-3 pt-2 text-[11px] font-bold text-muted">{group}</p>
-          {items.filter((item) => item.group === group).map((item) => {
-            const active = item.href === "/admin" ? pathname === "/admin" : pathname === item.href || pathname.startsWith(`${item.href}/`);
-            return (
-              <a
-                key={item.href}
-                href={item.href}
-                className={`flex min-h-11 items-center rounded-2xl px-3 text-sm font-bold ${active ? "bg-forest text-ivory" : "text-forest hover:bg-ivory"}`}
-              >
-                {item.label}
-              </a>
-            );
-          })}
+          {items
+            .filter((item) => item.group === group)
+            .map((item) => {
+              const active =
+                item.href === "/admin"
+                  ? pathname === "/admin"
+                  : pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <a
+                  key={item.href}
+                  href={item.href}
+                  className={`flex min-h-11 items-center rounded-2xl px-3 text-sm font-bold ${active ? "bg-forest text-ivory" : "text-forest hover:bg-ivory"}`}
+                >
+                  {item.label}
+                </a>
+              );
+            })}
         </section>
       ))}
     </nav>

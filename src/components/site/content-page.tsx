@@ -8,7 +8,9 @@ export function ContentPage({ page, path = `/${page.slug}` }: { page: SitePage; 
   const title = page.seoTitle || page.title;
   return (
     <article className="mx-auto max-w-3xl px-4 py-10">
-      <JsonLd data={webPageLd({ origin: page.origin, path, title, description: page.seoDescription })} />
+      <JsonLd
+        data={webPageLd({ origin: page.origin, path, title, description: page.seoDescription })}
+      />
       <p className={pageKicker}>SHAHOO</p>
       <h1 className={pageTitle}>{page.title}</h1>
       <div className="mt-6 space-y-4 text-sm leading-8">

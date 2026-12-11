@@ -1,7 +1,19 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { bannerIsVisible, imageMimeFromUrl, isOfficialBrandAsset, isPublicHomeSection, normalizeSectionConfig, parseExternalMediaUrl, parsePublicHref, parseSchedule, parseSlug, permutationOrder, safeBannerImage } from "./cms-rules.ts";
+import {
+  bannerIsVisible,
+  imageMimeFromUrl,
+  isOfficialBrandAsset,
+  isPublicHomeSection,
+  normalizeSectionConfig,
+  parseExternalMediaUrl,
+  parsePublicHref,
+  parseSchedule,
+  parseSlug,
+  permutationOrder,
+  safeBannerImage,
+} from "./cms-rules.ts";
 import { carouselIndex, carouselIndicatorTargets } from "./home-carousel.ts";
 
 test("section order must be a complete permutation", () => {
@@ -17,7 +29,9 @@ test("product sections keep a bounded limit and known flags", () => {
   if (ok.ok) assert.deepEqual(ok.config.flags, ["best"]);
   assert.equal(normalizeSectionConfig("best_sellers", { limit: 0, flags: [] }).ok, false);
   assert.equal(normalizeSectionConfig("brand_benefits", { items: [] }).ok, false);
-  const benefits = normalizeSectionConfig("brand_benefits", { items: [{ title: "خلوص", text: "بدون افزودنی" }] });
+  const benefits = normalizeSectionConfig("brand_benefits", {
+    items: [{ title: "خلوص", text: "بدون افزودنی" }],
+  });
   assert.equal(benefits.ok, true);
 });
 
@@ -30,13 +44,19 @@ test("links are site paths or https, never a script", () => {
   assert.equal(parsePublicHref("/../secret"), null);
   assert.equal(safeBannerImage("https://cdn.example/a.jpg"), "https://cdn.example/a.jpg");
   assert.equal(safeBannerImage("/media/file/med-aaaaaaaa"), "/media/file/med-aaaaaaaa");
-  assert.equal(safeBannerImage("/assets/brand/shahoo-logo-primary.png"), "/assets/brand/shahoo-logo-primary.png");
+  assert.equal(
+    safeBannerImage("/assets/brand/shahoo-logo-primary.png"),
+    "/assets/brand/shahoo-logo-primary.png",
+  );
   assert.equal(safeBannerImage("javascript:alert(1)"), "");
   assert.equal(safeBannerImage("../etc/passwd"), "");
 });
 
 test("external media is an https image and brand files stay official", () => {
-  assert.equal(parseExternalMediaUrl("https://cdn.example/oils/sesame.png?v=1"), "https://cdn.example/oils/sesame.png?v=1");
+  assert.equal(
+    parseExternalMediaUrl("https://cdn.example/oils/sesame.png?v=1"),
+    "https://cdn.example/oils/sesame.png?v=1",
+  );
   assert.equal(imageMimeFromUrl("https://cdn.example/oils/sesame.png"), "image/png");
   assert.equal(parseExternalMediaUrl("https://cdn.example/file.txt"), null);
   assert.equal(parseExternalMediaUrl("http://cdn.example/a.png"), null);
@@ -50,7 +70,10 @@ test("banner schedule rejects an end before the start and hides a future slide",
   const open = parseSchedule("", "");
   assert.equal(open.ok, true);
   if (!open.ok) return;
-  assert.equal(bannerIsVisible(open.startsAt, open.endsAt, Date.parse("2026-01-01T00:00:00Z")), true);
+  assert.equal(
+    bannerIsVisible(open.startsAt, open.endsAt, Date.parse("2026-01-01T00:00:00Z")),
+    true,
+  );
   const future = parseSchedule("2026-12-01", "");
   assert.equal(future.ok, true);
   if (!future.ok || !future.startsAt) return;
@@ -69,11 +92,30 @@ test("the homepage hero still uses the official primary logo", () => {
 });
 
 test("the removed legacy section is excluded without hiding unrelated sections", () => {
-  assert.equal(isPublicHomeSection({ id: "sec-featured", sectionType: "featured_products", title: "نام ویرایش‌شده" }), false);
-  assert.equal(isPublicHomeSection({ id: "other-featured", sectionType: "featured_products", title: "انتخاب مدیر" }), true);
+  assert.equal(
+    isPublicHomeSection({
+      id: "sec-featured",
+      sectionType: "featured_products",
+      title: "نام ویرایش‌شده",
+    }),
+    false,
+  );
+  assert.equal(
+    isPublicHomeSection({
+      id: "other-featured",
+      sectionType: "featured_products",
+      title: "انتخاب مدیر",
+    }),
+    true,
+  );
   assert.equal(isPublicHomeSection({ sectionType: "best_sellers", title: " برگزیده‌ها " }), false);
   assert.equal(isPublicHomeSection({ sectionType: "hero", title: "برگزیده‌ها" }), true);
-  for (const sectionType of ["best_sellers", "new_arrivals", "special_offers", "featured_categories"]) {
+  for (const sectionType of [
+    "best_sellers",
+    "new_arrivals",
+    "special_offers",
+    "featured_categories",
+  ]) {
     assert.equal(isPublicHomeSection({ sectionType, title: "نام مدیر" }), true);
   }
 });

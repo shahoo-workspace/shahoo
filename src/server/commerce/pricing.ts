@@ -1,10 +1,8 @@
+import { latinDigit } from "../../lib/digits.ts";
 import { hasUnsafeText } from "../../lib/text-safety.ts";
 
 export const MAX_LINE_QTY = 20;
 export const STOCK_HOLD_MS = 24 * 60 * 60 * 1000;
-
-const PERSIAN = "۰۱۲۳۴۵۶۷۸۹";
-const ARABIC = "٠١٢٣٤٥٦٧٨٩";
 
 import { IRAN_PROVINCES } from "../../lib/iran-provinces.ts";
 
@@ -74,16 +72,20 @@ export function evaluateCoupon(
   now: number,
 ): { ok: true; discountIrr: number } | { ok: false; message: string } {
   if (!coupon.isActive) return { ok: false, message: "این کد فعال نیست." };
-  if (coupon.startsAt !== null && coupon.startsAt > now) return { ok: false, message: "این کد هنوز شروع نشده است." };
-  if (coupon.endsAt !== null && coupon.endsAt < now) return { ok: false, message: "مهلت این کد تمام شده است." };
+  if (coupon.startsAt !== null && coupon.startsAt > now)
+    return { ok: false, message: "این کد هنوز شروع نشده است." };
+  if (coupon.endsAt !== null && coupon.endsAt < now)
+    return { ok: false, message: "مهلت این کد تمام شده است." };
   if (coupon.usageLimit !== null && coupon.usedCount >= coupon.usageLimit) {
     return { ok: false, message: "ظرفیت این کد تمام شده است." };
   }
-  if (subtotalIrr < coupon.minSubtotalIrr) return { ok: false, message: "مبلغ سبد به حداقل این کد نرسیده است." };
+  if (subtotalIrr < coupon.minSubtotalIrr)
+    return { ok: false, message: "مبلغ سبد به حداقل این کد نرسیده است." };
   let discount = 0;
   if (coupon.percentOff && coupon.percentOff > 0) {
     const percent = Math.min(100, Math.floor(coupon.percentOff));
-    discount = Math.floor((subtotalIrr * percent) / 100);
+    // Round down to a whole Toman so totals stay payable on Toman-based gateways (PayPing).
+    discount = Math.floor((subtotalIrr * percent) / 1000) * 10;
   } else if (coupon.amountOffIrr && coupon.amountOffIrr > 0) {
     discount = coupon.amountOffIrr;
   }
@@ -127,11 +129,8 @@ export function normalizeCouponCode(input: string): string | null {
 export function normalizePostalCode(input: string): string | null {
   let digits = "";
   for (const char of input.trim()) {
-    const persian = PERSIAN.indexOf(char);
-    const arabic = ARABIC.indexOf(char);
-    if (persian >= 0) digits += String(persian);
-    else if (arabic >= 0) digits += String(arabic);
-    else if (char >= "0" && char <= "9") digits += char;
+    const digit = latinDigit(char);
+    if (digit !== null) digits += digit;
     else if (char === " " || char === "-") continue;
     else return null;
   }

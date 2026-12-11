@@ -30,7 +30,12 @@ export type BrandLogos = {
   footerPng: string;
 };
 
-export type StoreLayoutSettings = { stickyHeader: boolean; headerLogoHeight: number; footerLogoHeight: number; footerAlignment: "start" | "center" };
+export type StoreLayoutSettings = {
+  stickyHeader: boolean;
+  headerLogoHeight: number;
+  footerLogoHeight: number;
+  footerAlignment: "start" | "center";
+};
 
 export type TrustMarkItem = {
   id: string;
@@ -57,6 +62,8 @@ export type ShellData = {
   nav: NavLink[];
   footer: FooterColumn[];
   trustMarks?: TrustMarkItem[];
+  /** Public origin for absolute share URLs; empty when unknown. */
+  origin?: string;
 };
 
 export type CategoryCard = {

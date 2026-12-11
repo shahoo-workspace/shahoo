@@ -37,12 +37,18 @@ const productSchema = z.object({
   storageInstructions: z.string().max(800).default(""),
   seoTitle: z.string().max(120).default(""),
   seoDescription: z.string().max(240).default(""),
-  oilFinder: z.object({
-    intendedUse: z.array(z.enum(["skin", "hair", "cooking", "general"])).max(4),
-    texture: z.enum(["", "light", "rich"]),
-    scent: z.enum(["", "mild", "herbal"]),
-  }).nullable().default(null),
-  specs: z.array(z.object({ label: z.string().max(40), value: z.string().max(160) })).max(12).default([]),
+  oilFinder: z
+    .object({
+      intendedUse: z.array(z.enum(["skin", "hair", "cooking", "general"])).max(4),
+      texture: z.enum(["", "light", "rich"]),
+      scent: z.enum(["", "mild", "herbal"]),
+    })
+    .nullable()
+    .default(null),
+  specs: z
+    .array(z.object({ label: z.string().max(40), value: z.string().max(160) }))
+    .max(12)
+    .default([]),
   isOrganic: z.boolean(),
   isBestSeller: z.boolean(),
   isFeatured: z.boolean(),
@@ -62,44 +68,78 @@ const categorySchema = z.object({
   sortOrder: z.number().int(),
 });
 
-export const getAdminCatalog = createServerFn({ method: "GET" }).handler(async (): Promise<AdminCatalog> => loadAdminCatalog());
+export const getAdminCatalog = createServerFn({ method: "GET" }).handler(
+  async (): Promise<AdminCatalog> => loadAdminCatalog(),
+);
 
-function parseAdminInput<T>(schema: z.ZodType<T>, input: unknown, labels: Record<string, string>): T {
+function parseAdminInput<T>(
+  schema: z.ZodType<T>,
+  input: unknown,
+  labels: Record<string, string>,
+): T {
   const parsed = schema.safeParse(input);
   if (parsed.success) return parsed.data;
   const issue = parsed.error.issues[0];
   const field = labels[String(issue?.path[0] ?? "")] ?? "اطلاعات فرم";
-  const guidance = issue?.code === "too_small"
-    ? "این فیلد اجباری است یا کوتاه‌تر از حد مجاز وارد شده است."
-    : issue?.code === "too_big"
-      ? "طول مقدار واردشده بیش از حد مجاز است."
-      : "مقدار واردشده معتبر نیست؛ قالب آن را بررسی کنید.";
+  const guidance =
+    issue?.code === "too_small"
+      ? "این فیلد اجباری است یا کوتاه‌تر از حد مجاز وارد شده است."
+      : issue?.code === "too_big"
+        ? "طول مقدار واردشده بیش از حد مجاز است."
+        : "مقدار واردشده معتبر نیست؛ قالب آن را بررسی کنید.";
   throw new Error(`${field}: ${guidance}`);
 }
 
 export const saveCategoryFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => parseAdminInput(categorySchema, input, {
-    name: "نام دسته", shortName: "نام کوتاه", slug: "شناسه انگلیسی",
-    sortOrder: "ترتیب نمایش", iconType: "نشان دسته",
-  }))
-  .handler(async ({ data }): Promise<CatalogResult> => runCatalogMutation(() => saveCategory(data)));
+  .validator((input: unknown) =>
+    parseAdminInput(categorySchema, input, {
+      name: "نام دسته",
+      shortName: "نام کوتاه",
+      slug: "شناسه انگلیسی",
+      sortOrder: "ترتیب نمایش",
+      iconType: "نشان دسته",
+    }),
+  )
+  .handler(async ({ data }): Promise<CatalogResult> =>
+    runCatalogMutation(() => saveCategory(data)),
+  );
 
 export const saveProductFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => parseAdminInput(productSchema, input, {
-    categoryId: "دسته محصول", name: "نام محصول", slug: "شناسه انگلیسی",
-    sku: "کد محصول", variants: "بسته‌ها", imageUrl: "نشانی تصویر",
-  }))
+  .validator((input: unknown) =>
+    parseAdminInput(productSchema, input, {
+      categoryId: "دسته محصول",
+      name: "نام محصول",
+      slug: "شناسه انگلیسی",
+      sku: "کد محصول",
+      variants: "بسته‌ها",
+      imageUrl: "نشانی تصویر",
+    }),
+  )
   .handler(async ({ data }): Promise<CatalogResult> => runCatalogMutation(() => saveProduct(data)));
 
 export const adjustInventoryFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
-    z.object({ variantId: z.string().min(2).max(80), delta: z.number().int(), note: z.string().min(2).max(200) }).parse(input),
+    z
+      .object({
+        variantId: z.string().min(2).max(80),
+        delta: z.number().int(),
+        note: z.string().min(2).max(200),
+      })
+      .parse(input),
   )
-  .handler(async ({ data }): Promise<CatalogResult> => adjustInventory(data.variantId, data.delta, data.note));
+  .handler(async ({ data }): Promise<CatalogResult> =>
+    adjustInventory(data.variantId, data.delta, data.note),
+  );
 
 export const attachProductMediaFn = createServerFn({ method: "POST" })
   .validator((input: unknown) =>
-    z.object({ productId: z.string().min(2).max(80), mediaId: z.string().min(2).max(80), primary: z.boolean() }).parse(input),
+    z
+      .object({
+        productId: z.string().min(2).max(80),
+        mediaId: z.string().min(2).max(80),
+        primary: z.boolean(),
+      })
+      .parse(input),
   )
   .handler(async ({ data }) => attachForAdmin(data.productId, data.mediaId, data.primary));
 
@@ -108,5 +148,12 @@ export const detachProductImageFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => detachForAdmin(data.imageId));
 
 export const reorderProductImagesFn = createServerFn({ method: "POST" })
-  .validator((input: unknown) => z.object({ productId: z.string().min(2).max(80), ids: z.array(z.string().min(2).max(80)).max(20) }).parse(input))
+  .validator((input: unknown) =>
+    z
+      .object({
+        productId: z.string().min(2).max(80),
+        ids: z.array(z.string().min(2).max(80)).max(20),
+      })
+      .parse(input),
+  )
   .handler(async ({ data }) => reorderForAdmin(data.productId, data.ids));

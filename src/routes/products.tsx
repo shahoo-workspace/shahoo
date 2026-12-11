@@ -24,7 +24,13 @@ export const Route = createFileRoute("/products")({
     const sort = search.sort;
     const parsed: Search = {};
     if (typeof search.category === "string") parsed.category = search.category;
-    if (sort === "price-asc" || sort === "price-desc" || sort === "newest" || sort === "rating" || sort === "popular") {
+    if (
+      sort === "price-asc" ||
+      sort === "price-desc" ||
+      sort === "newest" ||
+      sort === "rating" ||
+      sort === "popular"
+    ) {
       parsed.sort = sort;
     }
     if (typeof search.q === "string") parsed.q = search.q;

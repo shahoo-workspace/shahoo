@@ -50,7 +50,8 @@ export function demoSeedAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
 export function otpEchoAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
   if (isProductionEnv(env)) return false;
   if (env.ECHO_OTP !== "1") return false;
-  if (env.SMS_MODE?.trim().toLowerCase() && env.SMS_MODE.trim().toLowerCase() !== "disabled") return false;
+  if (env.SMS_MODE?.trim().toLowerCase() && env.SMS_MODE.trim().toLowerCase() !== "disabled")
+    return false;
   return !(env.SMS_PROVIDER?.trim() || env.SMS_API_KEY?.trim() || env.SMS_IR_API_KEY?.trim());
 }
 
@@ -69,15 +70,21 @@ export function mockSmsAllowed(env: NodeJS.ProcessEnv = process.env): boolean {
   return env.ALLOW_MOCK_SMS === "1" && env.SMS_PROVIDER?.trim().toLowerCase() === "mock";
 }
 
-export function migrationGuard(env: NodeJS.ProcessEnv = process.env): { ok: true; databaseUrl: string } | { ok: false; message: string } {
+export function migrationGuard(
+  env: NodeJS.ProcessEnv = process.env,
+): { ok: true; databaseUrl: string } | { ok: false; message: string } {
   const databaseUrl = env.DATABASE_URL?.trim() ?? "";
   if (!databaseUrl) {
-    return { ok: false, message: "DATABASE_URL is required to migrate. Refusing to skip or fall back to PGlite." };
+    return {
+      ok: false,
+      message: "DATABASE_URL is required to migrate. Refusing to skip or fall back to PGlite.",
+    };
   }
   if (isProductionEnv(env) && env.SHAHOO_ALLOW_PRODUCTION_MIGRATE !== "1") {
     return {
       ok: false,
-      message: "Production migration requires SHAHOO_ALLOW_PRODUCTION_MIGRATE=1 in addition to DATABASE_URL.",
+      message:
+        "Production migration requires SHAHOO_ALLOW_PRODUCTION_MIGRATE=1 in addition to DATABASE_URL.",
     };
   }
   return { ok: true, databaseUrl };
@@ -86,7 +93,9 @@ export function migrationGuard(env: NodeJS.ProcessEnv = process.env): { ok: true
 /** Names checked at production startup. Values are never included in errors. */
 export const PRODUCTION_REQUIRED_ENV = ["DATABASE_URL"] as const;
 
-export function validateProductionEnv(env: NodeJS.ProcessEnv = process.env): { ok: true } | { ok: false; message: string } {
+export function validateProductionEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): { ok: true } | { ok: false; message: string } {
   if (!isProductionEnv(env)) return { ok: true };
   const plan = resolveDatabasePlan(env);
   if (!plan.ok) return plan;

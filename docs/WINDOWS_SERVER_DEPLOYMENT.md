@@ -1,182 +1,199 @@
+# SHAHOO — Windows VPS Deployment Guide
 
+**Target:** dedicated Windows Server 2022/2025 (or Windows 10/11 Pro) VPS. **Supported path:** Node.js under NSSM behind Caddy, PostgreSQL 16 on the same host. Alternative: Docker/Linux ([VPS_DEPLOYMENT.md](VPS_DEPLOYMENT.md)). See also [architecture/env reference](SELF_HOSTING_ARCHITECTURE.md), [backup/restore](BACKUP_RESTORE_RUNBOOK.md), [go-live checklist](RELEASE_CHECKLIST.md).
 
-## Optional IIS trust prerequisite — 2026-12-03
+**Status:** the identity/service/task/recovery harness (`scripts/windows/test-host.ps1`) runs on disposable Windows CI. `create-database.ps1`, `migrate-db.ps1` and the worker key copy in `prepare-identities.ps1` have **not been executed on Windows yet**, and nothing here is verified on the owner's VPS ([section 11](#11-not-yet-verified-on-a-real-host)).
 
-The supported Caddy path remains unchanged. If an operator chooses the legacy IIS/ARR web.config, first review [the proxy/IP contract and delegated-variable prerequisites](SECURITY_HARDENING.md#proxy-trust-and-ip-identity--2026-12-03). Allow only the four documented forwarding variables, verify direct TLS termination/loopback Node binding and spoofed HTTP/TLS requests on the authorized host, then enable SHAHOO_TRUST_PROXY. The template now replaces incoming IP/scheme/Forwarded values; it does not install IIS, configure TLS bindings, response headers or a trusted outer CDN. Existing IIS installations need that explicit preparation before adopting the new template. Agent tests parse XML and execute real loopback Caddy only; actual IIS/ARR/owner-VPS acceptance remains unverified. No host configuration was changed.
+## 0. Next owner-VPS campaign — private laboratory first
 
-# SHAHOO — Native Windows Server Deployment Guide
+Use the merged integration commit from GitHub, not the old `7d8f419` lab checkout. Record `git rev-parse HEAD`, clean worktree, OS edition, UTC and each command's exit code. The earlier Windows 11 host campaign is historical evidence (#95/#96): app/migration groups passed, the original full suite failed, and focused URL/CRLF and Git Bash checks passed later. It does not verify this new snapshot. Windows 11 client evidence must stay labeled separately from Server-specific acceptance.
 
-**Target:** Windows Server 2022/2025 or Windows 10/11 Pro on a dedicated VPS.  
-**Status:** the merged baseline passed disposable native Windows CI. The Issue #23 identity changes below require their own exact-head Windows CI; owner-host installation/reboot remains unverified.
+1. Verify the **agent's actual child PowerShell token**, not merely the terminal title: `[Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)`. It must be true for protected bootstrap. Inspect `Get-ExecutionPolicy -List` in that same process. Stop if scripts are denied: no Bypass, policy changes, spoofed CI markers or elevation-guard edits.
+2. Inventory existing workloads/services/tasks/listeners and recovery access. Use an isolated physical release directory, private config/media/evidence paths and unused loopback ports. Do not register services, open firewall rules or reboot as part of prerequisite detection.
+3. Verify Node 22.x (>=22.12), lockfile install, PostgreSQL 16 binaries, NSSM/Caddy provenance and available Bash. Never install Docker merely to bypass a missing supported container environment. `npm ci`; run focused checks while fixing; one final full prescribed suite before handoff. Preserve failures instead of reclassifying them as passes. Symlink privilege failures, PowerShell policy and #94 browser-output restrictions are distinct boundaries.
+4. Use only a newly created disposable `shahoo_test` DB bound to loopback with synthetic data. Review protected admin config, run `protect-admin-env.ps1`, then `bootstrap-db.ps1` with typed confirmation and **without `-Force`**. Keep runtime DML login separate from the NOLOGIN migration owner. Never use the cluster administrator as app runtime. No Production URLs or credentials.
+5. Apply existing migrations under the migration owner, then repeat for idempotency; compare the ledger against all 25 root files (`0002`–`0026`). Run the guarded PostgreSQL smoke only against its permitted loopback `shahoo_test` target. Verify runtime DML/sequence grants and DDL denial. Docker-dependent contention/backup harness remains unavailable without its full supported environment; never set `GITHUB_ACTIONS=true` to run a CI-only script.
+6. Build `npm run build:windows`, prepare the private runtime configuration with the DML role and all providers disabled, then start only on loopback. Verify readiness plus synthetic storefront/admin/checkout/media flows before considering domain access. Browser-output guard #94 must be respected. A health response alone is not functional acceptance.
+7. In a separate reviewed host phase, use unique lab-owned service/task names for ACL, worker heartbeat/deadline, upgrade/rollback and scratch restore checks. Review every side effect of `setup-server.ps1`; its default public firewall rules are unsuitable for a private lab. Native restore uses its separate isolated fixture, never an existing DB. Reboot needs a recovery path and a scheduled owner-confirmed window.
 
-## 1. Required components
+Post sanitized results to the existing Issues #16/#23/#26/#27/#28 and #94 as applicable. Keep actual provider/Sandbox, operator alert receipt, WAF and Production acceptance separate. This guide is preparation; no owner-host procedure was executed by the integration agent.
 
-- Node.js 22 LTS (x64)
-- PostgreSQL 16 (local or a separately managed PostgreSQL host)
-- Caddy for Windows, used as the reverse proxy and HTTPS certificate manager
-- NSSM, installed and verified separately if the Node process must run as a Windows service
+## 1. Fast path — fresh VPS, in this order
 
-Do not expose PostgreSQL port 5432 to the public internet. Allow inbound 80/443 for Caddy and restrict SSH/RDP to trusted administrator addresses.
+Elevated PowerShell in the project directory. **The service must never start before the schema exists.**
 
-## 2. Prepare the application
+1. **Install prerequisites:** Node.js 22 LTS x64 (22.12 or later; `package.json` `engines`), PostgreSQL 16 (listening on `127.0.0.1` only), Caddy for Windows and NSSM; put them on `PATH`. Inbound firewall: allow 80/443, keep 5432 closed, restrict RDP/SSH to administrator addresses.
+2. **Copy the project** to a dedicated physical directory such as `C:\shahoo` (not a junction, shared development tree or system directory). Never ship a filled `.env` inside the project archive.
+3. **Create and edit the environment files** (section 3):
+   ```powershell
+   Copy-Item .env.windows.example .env
+   Copy-Item .env.windows.admin.example .env.admin
+   Copy-Item .env.windows.monitor.example .env.monitor
+   notepad .env; notepad .env.admin
+   ```
+   In `.env` set `DATABASE_URL`, `APP_URL`, `APP_DOMAIN`, `STORAGE_LOCAL_DIR` and the first administrator `SHAHOO_ADMIN_EMAIL` + `SHAHOO_ADMIN_PASSWORD_HASH` (hash: `node scripts/hash-admin-password.mjs --stdin`; never put the password on the command line). Optional: `SHAHOO_MAX_OPEN_ORDERS` (1..20, blank = 3). Leave payment/SMS keys blank. In `.env.admin` set real hex passwords (32+ characters) in both URLs and `APP_DB_PASSWORD`.
+4. **Protect operator files:**
+   ```powershell
+   powershell -File scripts\windows\protect-admin-env.ps1 -EnvFile .env.admin
+   powershell -File scripts\windows\protect-admin-env.ps1 -EnvFile .env.monitor
+   ```
+5. **Create the admin role and database** (fresh PostgreSQL only; prompts for the `postgres` password chosen in the PostgreSQL installer): `powershell -File scripts\windows\create-database.ps1`
+6. **Create the migration owner and runtime roles** (type `BOOTSTRAP` when asked): `powershell -File scripts\windows\bootstrap-db.ps1 -EnvFile .env.admin`
+7. **Apply migrations** (currently through `0026`): `powershell -File scripts\windows\migrate-db.ps1`
+8. **Build** (always rebuild after updating code):
+   ```powershell
+   Remove-Item -Recurse -Force .output -ErrorAction SilentlyContinue
+   npm ci
+   npm run build:windows
+   if ($LASTEXITCODE -ne 0) { throw "Build failed." }
+   ```
+9. **Identities, services and tasks:**
+   ```powershell
+   powershell -File scripts\windows\prepare-identities.ps1 -Apply
+   powershell -File scripts\windows\install-service.ps1
+   powershell -File scripts\windows\install-caddy-service.ps1 -CaddyPath "C:\caddy\caddy.exe"
+   powershell -File scripts\windows\setup-server.ps1
+   ```
+10. **DNS and acceptance:** point `@` and `www` to the VPS IP. Check `http://127.0.0.1:3000/api/health?type=ready` on the host, then `https://<domain>/api/health?type=ready`, then sign in at `/admin`. A root-page response alone is not a database readiness check.
+11. **Backups:** copy `C:\shahoo-backups` off the machine regularly and run a restore drill ([runbook](BACKUP_RESTORE_RUNBOOK.md)).
 
-Copy the complete project to a stable directory such as `C:\shahoo`. Open an elevated PowerShell window in that directory:
+After any change to a payment/SMS/ops-alert key in `.env`: stop the services, disable the `SHAHOO_*` tasks, re-run `prepare-identities.ps1 -Apply`, then start/enable again — the worker reads `.env.worker`, which is only regenerated by that script.
 
-```powershell
-Copy-Item .env.windows.example .env
-Copy-Item .env.windows.admin.example .env.admin
-Copy-Item .env.windows.monitor.example .env.monitor
-notepad .env
-notepad .env.admin
-powershell -File scripts\windows\protect-admin-env.ps1 -EnvFile .env.admin
-powershell -File scripts\windows\protect-admin-env.ps1 -EnvFile .env.monitor
-```
+## 2. Host requirements and runtime rules
 
-Set at minimum:
-- `DATABASE_URL` to the intended PostgreSQL 16 database using the non-superuser application role.
-- Keep `RESTORE_DATABASE_URL`, `APP_DB_USER`, `APP_DB_PASSWORD` and `MIGRATION_DB_USER=shahoo_migrator` in a separate administrator-only file such as `.env.admin`. Include the matching runtime `DATABASE_URL` there for restore destination validation. Bootstrap/restore read it with `-EnvFile .env.admin`; service/worker runtime must receive only the application `DATABASE_URL` and runtime settings.
-- `APP_URL` to the public HTTPS origin and `APP_DOMAIN` to the matching hostname (for example, `https://shop.example.com` and `shop.example.com`).
-- `STORAGE_PROVIDER=local`, `ALLOW_LOCAL_STORAGE=true`, and a persistent writable `STORAGE_LOCAL_DIR` such as `C:\shahoo-data\media`. Create that persistent directory before starting the service; the template uses `C:/shahoo-data/media`.
-- `SHAHOO_TRUST_PROXY=1` when using the supplied Caddy reverse proxy.
-- A strong PostgreSQL password in the connection string. Use a hex-generated password to avoid URL-encoding ambiguity.
+- Keep `package-lock.json` unchanged (`npm ci`). `build:windows` produces the Nitro `node-server` entry `.output/server/index.mjs`. Production refuses to start without `DATABASE_URL` (PGlite is dev/test only).
+- Keep the clock synchronized (Windows Time service). Payment and OTP expiry, cooldowns and the five-minute settlement lease use server time.
+- Keep outbound TLS validation on; allow outbound HTTPS to the selected providers (reachability from the VPS is unverified).
+- All payment and SMS providers stay **disabled** until merchant account, approved templates, callback URL and sandbox tests are verified ([PAYMENT_AND_SMS_INTEGRATION.md](PAYMENT_AND_SMS_INTEGRATION.md)). Callback URLs: PayPing `<APP_URL>/api/payment/payping/callback` (must equal `PAYPING_RETURN_URL` exactly); Zarinpal/Zibal/sandbox `<APP_URL>/api/payment/gateway/<provider>/callback`.
 
-The [Windows runtime template](../.env.windows.example) deliberately excludes database-administrator, migration and host-monitor credentials. The [operator template](../.env.windows.admin.example) contains explicit runtime/admin URLs for the same database with distinct users. Protect `.env.admin` before bootstrap or restore. Scheduled backup uses only the runtime database credential in `.env.backup`. Keep optional host-alert credentials in the separate protected [monitor template](../.env.windows.monitor.example), copied to `.env.monitor`; it contains no database credentials. The operator-file helper removes inherited ACLs and permits only SYSTEM and built-in Administrators. Identity preparation additionally gives the dedicated monitor account read-only access to `.env.monitor`; readers verify the protected ACL/administrator owner before reading values. Missing/unprotected files, duplicate keys, conflicting targets and a combined runtime/operator file fail closed. Runtime media must use a fully qualified drive or UNC path; Docker `/app/storage/media` and relative paths are rejected by the native media tools.
+## 3. Environment files
 
-For an existing installation, privately split the existing approved values and verify destinations before upgrading scripts. This procedure does not rotate provider/database credentials. Do not copy the Docker template into the Windows runtime file. Bootstrap/restore default to `.env.admin`; web uses `.env`; monitor uses `.env.monitor`. The explicit identity preparation below generates `.env.worker` and `.env.backup` with only the runtime `DATABASE_URL`, and `.env.media` with only the local-media selection/path. Re-run preparation with services stopped and tasks disabled after changing those source values; task copies do not refresh themselves. Do not print their contents or commit them.
+| File | Read by | Contents | Created by |
+| --- | --- | --- | --- |
+| `.env` | web service (`NT SERVICE\ShahooStore`), Caddy installer (`APP_DOMAIN` only) | runtime settings | operator, from `.env.windows.example` |
+| `.env.admin` | operator scripts only (`create-database`, `bootstrap-db`, `migrate-db`, `restore-db`) | `RESTORE_DATABASE_URL` (admin), matching runtime `DATABASE_URL`, `APP_DB_USER`, `APP_DB_PASSWORD`, `MIGRATION_DB_USER` | operator, from `.env.windows.admin.example` |
+| `.env.monitor` | `ShahooMonitor` | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `BALE_WEBHOOK_URL` only; blank disables alerts | operator, from `.env.windows.monitor.example` |
+| `.env.worker` | `ShahooWorker` | runtime `DATABASE_URL` + non-empty `APP_URL`, gateway (`PAYMENT_*`, `ZARINPAL_*`, `ZIBAL_MERCHANT`), SMS (`SMS_*`, `MELIPAYAMAK_*`) and `SHAHOO_OPS_ALERT_WEBHOOK_*` keys; no PayPing keys | `prepare-identities.ps1` |
+| `.env.backup` | `ShahooDbBackup` | runtime `DATABASE_URL` only | `prepare-identities.ps1` |
+| `.env.media` | `ShahooMediaBackup` | `STORAGE_PROVIDER`, `STORAGE_LOCAL_DIR` | `prepare-identities.ps1` |
+| `.env.tasks` | provisioning administrator only | DPAPI (CurrentUser) encrypted task-registration passwords | `prepare-identities.ps1` |
 
-### Dedicated identities and ACL preparation (Issue #23)
+Rules enforced by the scripts:
 
-Build first, then prepare a dedicated **physical** release directory from an elevated administrator session on an authorized host. Review/save the existing ACLs and service/task bindings for recovery first. Stop the application and Caddy and disable/drain all SHAHOO scheduled tasks. Stop any manually launched SHAHOO processes too. The script refuses running services, non-disabled tasks, reparse points, drive roots, overlapping release/media/backup roots and unrelated private `.env*` files. Do not run it against a shared development tree, a `current` junction, a system directory or a live host without its approved maintenance window.
+- `.env` minimum: `DATABASE_URL` (non-superuser runtime role), `APP_URL` (public HTTPS origin) and matching `APP_DOMAIN` hostname, `STORAGE_PROVIDER=local`, `ALLOW_LOCAL_STORAGE=true`, `STORAGE_LOCAL_DIR` as an absolute drive path (template: `C:/shahoo-data/media`; relative paths and Docker's `/app/storage/media` are rejected), `SHAHOO_TRUST_PROXY=1` behind the supplied Caddy. Use hex passwords to avoid URL-encoding problems.
+- The runtime reader passes only an allowlist of keys to the service and **rejects** `.env` if it contains administrator/monitor keys (`POSTGRES_*`, `APP_DB_*`, `RESTORE_DATABASE_URL`, `MIGRATION_DB_*`, `SHAHOO_ALLOW_PRODUCTION_MIGRATE`, `TELEGRAM_*`, `BALE_WEBHOOK_URL`). Other keys are silently not passed ([reference](SELF_HOSTING_ARCHITECTURE.md#7-environment-variable-reference)).
+- Protected files must be owned by Administrators with inherited ACLs removed; missing/unprotected files, duplicate keys, conflicting targets and a combined runtime/operator file fail closed. Never print, copy or commit the generated files.
+- Older installation: privately split existing values into `.env` / `.env.admin` / `.env.monitor` and check both `.env.admin` URLs name the same database before using newer scripts. Never copy the Docker template into `.env`.
 
-```powershell
-powershell -File scripts\windows\prepare-identities.ps1 -Apply
-powershell -File scripts\windows\install-service.ps1
-powershell -File scripts\windows\install-caddy-service.ps1 -CaddyPath "C:\caddy\caddy.exe"
-powershell -File scripts\windows\setup-server.ps1
-```
+## 4. Database roles and migrations
 
-If using a different service name, pass the same `-AppService`/`-ProxyService` to preparation and `-ServiceName` to its installer. Existing service/task accounts are not silently adopted: dedicated task accounts must have the expected provisioning marker, be enabled and have no local group memberships other than optional Users. Preparation creates four local batch accounts with random, undisclosed passwords. It stores only DPAPI CurrentUser-encrypted registration credentials in administrator-only `.env.tasks` (never commit/copy its contents). Microsoft requires a password when an administrator registers a different user's S4U task: the COM registration call receives it only in process memory; Task Scheduler does not retain it. Re-registration must use the original provisioning administrator/DPAPI profile; a lost profile, changed account password or missing credential store requires an explicit reviewed recovery/reprovisioning plan, never SYSTEM fallback. See [Microsoft task security contexts](https://learn.microsoft.com/en-us/windows/win32/taskschd/security-contexts-for-running-tasks). Tasks use S4U, Limited run level and their own identity. Preparation grants each dedicated account batch logon and denies interactive/RDP/inbound Windows network logon using per-account LSA rights; it does not replace group/domain policy. Canonical local account names are supplied to Task Scheduler and registered SIDs are checked in CI. Domain policy can still deny batch logon; resolve that explicitly on the authorized host, never fall back to SYSTEM/Highest. S4U does not provide Windows-integrated remote/UNC credentials. Local NTFS media is supported; UNC media requires a separate identity/ACL review. S3 web configuration remains supported, but local media backup/restore still refuses S3; use the approved object-storage recovery path instead.
+**`create-database.ps1`** (fresh install only): takes the admin role, password and database from `RESTORE_DATABASE_URL` in `.env.admin`, prompts once for the `postgres` password (not stored) and idempotently creates that role (`LOGIN SUPERUSER`) and the UTF8 database. Local host only, lowercase identifiers, password 16+ characters; `-PsqlPath` if `psql.exe` is not found.
+
+**`bootstrap-db.ps1 -EnvFile .env.admin`** runs `scripts/init-db.sql` as the administrator. It creates the unprivileged **NOLOGIN** schema owner (`MIGRATION_DB_USER`, default `shahoo_migrator`) and the runtime login (`APP_DB_USER`) with table DML and sequence usage only — `audit_logs` gets SELECT, INSERT and `_migrations` SELECT only — and transfers database/schema ownership to the NOLOGIN owner. It asks for `BOOTSTRAP` (`-Force` skips the prompt). On an existing database first back up, stop writers and review ownership/memberships; unsupported ownership is rejected atomically. Roles are cluster-wide: use distinct names per installation. Role model: [SELF_HOSTING_ARCHITECTURE.md §5](SELF_HOSTING_ARCHITECTURE.md#5-database-role-separation).
+
+**`migrate-db.ps1`** (default `-EnvFile .env.admin`) connects with `RESTORE_DATABASE_URL`, sets `MIGRATION_DB_ROLE` to the NOLOGIN owner, sets `NODE_ENV=production` and `SHAHOO_ALLOW_PRODUCTION_MIGRATE=1` only inside its own process, runs `scripts/migrate.mjs` and removes the credentials afterwards. Each pending root `migrations/*.sql` file runs in its own transaction and is recorded in `_migrations`; a failure rolls back that file only and stops. Take a validated backup (`backup-db.ps1`) and stop writers before an upgrade. Close the operator shell afterwards; runtime/worker roles must never be members of the owner role.
+
+Migrations with operational impact:
+
+- `0023_sms_outbox.sql` — transactional outbox for order SMS, delivered by the worker.
+- `0024_integrity_indexes.sql` — foreign-key and open-order indexes (ordinary, non-concurrent locks: use a writer-stopped window) and CHECKs `orders_status_known`, `orders_payment_status_known`, `orders_stock_state_known`, `inventory_reserved_within_on_hand`. A **preflight** raises SQLSTATE 23514 `0024 preflight blocked: …` (naming the constraint) if any existing row has an unknown status/payment status/stock state or `reserved > on_hand`; nothing is rewritten. That is a stop condition: keep writers down, have the owner review/repair the rows, then re-run. Never edit the migration to make it pass. Count-only preflight queries: [runbook §8](BACKUP_RESTORE_RUNBOOK.md#8-migration-and-ledger-checks).
+- `0025_audit_logs_append_only.sql` — triggers reject UPDATE/DELETE/TRUNCATE on `audit_logs` for every role and revoke those privileges from non-owner roles. A retention purge needs a separately reviewed migration that drops the trigger.
+- `0026_coupon_per_customer_limit.sql` — adds the optional `coupons.per_customer_limit` (1–1000, NULL = no cap) and an index on `orders.coupon_id`. Additive; no data change.
+
+## 5. Services and scheduled tasks
+
+**Web service** — `install-service.ps1` (defaults `-ServiceName ShahooStore`, `-Port 3000`, `-EnvFile .env`) requires NSSM already installed (it downloads nothing). It runs the service as `NT SERVICE\<ServiceName>` (never SYSTEM), passes the allowlisted runtime settings plus `NODE_ENV=production`, `HOST=127.0.0.1`, `PORT` and `TZ=Asia/Tehran` through NSSM, seals the NSSM Parameters registry key, and logs to `logs\app\service-stdout.log` / `service-stderr.log`. Run `prepare-identities.ps1 -Apply` first. `start-shahoo.ps1` starts the built server in the foreground for manual checks only.
+
+**Scheduled tasks** — `setup-server.ps1` opens inbound 80/443 in Windows Firewall and registers:
+
+| Task | Account | Schedule | Action |
+| --- | --- | --- | --- |
+| `SHAHOO_Release_Expired_Holds` | `ShahooWorker` | every 5 min, 4-min limit, no overlap | `release-expired-holds.ps1`: expired holds, PayPing deadlines, gateway reconciliation, ops alerts, `sms_outbox` SMS; heartbeat `logs\worker\worker-heartbeat` on success |
+| `SHAHOO_Daily_Database_Backup` | `ShahooDbBackup` | daily 03:00 | `backup-db.ps1 -EnvFile .env.backup -PostgresBin <dir>` |
+| `SHAHOO_Daily_Media_Backup` | `ShahooMediaBackup` | daily 04:00 | `backup-media.ps1 -EnvFile .env.media` |
+| `SHAHOO_Health_Monitor_5min` | `ShahooMonitor` | every 5 min | `monitor-health.ps1 -EnvFile .env.monitor` |
+
+- `-PostgresBin` (default `C:\Program Files\PostgreSQL\16\bin`) must contain `pg_dump.exe`/`pg_restore.exe`; the backup task does not use the administrator's `PATH`.
+- `-DatabaseRunsOutsideWindowsService` for a managed database or a `pg_ctl` process: skips only the Windows DB-service probe; readiness/DB checks stay mandatory.
+- The monitor reports a missing heartbeat or one older than 14 minutes (two intervals plus one timeout). A missing heartbeat is expected until the first successful worker run.
+- The repeating triggers expire after 3,650 days; re-register before then.
+
+## 6. Identities and ACLs
+
+`prepare-identities.ps1 -Apply` (optional `-AppService`, `-ProxyService`; pass the same names as `-ServiceName` to the installers) prepares a **dedicated physical release directory**. On an existing host, in a maintenance window: record current ACLs and service/task bindings, stop the app, Caddy and any manual SHAHOO process, and disable all `SHAHOO_*` tasks. It refuses running services, enabled tasks, reparse points, drive roots, overlapping release/media/backup roots and unrelated private `.env*` files. It creates the media directory and `C:\shahoo-backups\{database,media}` if missing.
+
+It creates four local batch accounts (`ShahooWorker`, `ShahooDbBackup`, `ShahooMediaBackup`, `ShahooMonitor`) with random undisclosed passwords, stored only DPAPI-encrypted in administrator-only `.env.tasks`. Tasks run with S4U, Limited run level and their own identity; each account gets batch logon and is denied interactive/RDP/network logon via per-account LSA rights (this does not override group/domain policy). Re-registration needs the original provisioning administrator's DPAPI profile; a lost profile, changed password or missing `.env.tasks` requires a reviewed reprovisioning plan — **never** fall back to SYSTEM/Highest. See [Microsoft task security contexts](https://learn.microsoft.com/en-us/windows/win32/taskschd/security-contexts-for-running-tasks).
 
 | Identity | Configuration readable | Write scope |
 | --- | --- | --- |
-| `NT SERVICE\ShahooStore` | `.env` and its protected NSSM Parameters key | `logs/app`, local media |
-| `NT SERVICE\Caddy` | no private env file; installer injects hostname and state paths only | `logs/caddy`, including certificate/config state |
-| `ShahooWorker` | `.env.worker` (runtime DB only) | `logs/worker` |
-| `ShahooDbBackup` | `.env.backup` (runtime DB only, no owner/admin role) | `logs/db-backup`, `C:\shahoo-backups\database` |
-| `ShahooMediaBackup` | `.env.media` (media selection/path only) | `logs/media-backup`, `C:\shahoo-backups\media`; media itself is read-only |
-| `ShahooMonitor` | `.env.monitor` (alert credentials only) | `logs/monitor`; worker heartbeat is readable; backups expose directory metadata, not content |
+| `NT SERVICE\ShahooStore` | `.env` and its NSSM Parameters key | `logs\app`, local media |
+| `NT SERVICE\Caddy` | no private env file; installer injects hostname and state paths only | `logs\caddy` (incl. certificate/config state) |
+| `ShahooWorker` | `.env.worker` | `logs\worker` |
+| `ShahooDbBackup` | `.env.backup` | `logs\db-backup`, `C:\shahoo-backups\database` |
+| `ShahooMediaBackup` | `.env.media` | `logs\media-backup`, `C:\shahoo-backups\media`; media read-only |
+| `ShahooMonitor` | `.env.monitor` | `logs\monitor`; reads worker heartbeat; lists backup names/timestamps only |
 
-SYSTEM and built-in Administrators retain control. Code/dependencies are read/execute only for these identities. `.env.admin` and legacy log files stay administrator-only. NSSM Parameters registry ACLs exclude the other runtime/task accounts. Protect the release/data ancestors and external Node, PowerShell, NSSM, PostgreSQL and Caddy binaries against non-administrator replacement too; sealing child ACLs does not establish parent/binary integrity or full host isolation. Record target-host policy, ACL and access checks before approving release.
+SYSTEM and Administrators keep control; code is read/execute only; `.env.admin` stays administrator-only. Local NTFS media only (UNC needs a separate review; S4U has no network credentials). With S3 media the local media backup/restore scripts refuse to run — back up the bucket separately. Also protect parent directories and the Node, PowerShell, NSSM, PostgreSQL and Caddy binaries against replacement by non-administrators.
 
-The native CI harness now runs actual virtual-service/S4U tokens, checks denied unrelated-secret/code/registry access and allowed scoped writes, runs the real worker/backup/monitor tasks and restarts the service. This does not prove a real reboot, target VPS access, DNS/ACME renewal or external alert delivery. Keep [#23](https://github.com/shahoo-workspace/shahoo/issues/23) open until its remaining host acceptance is independently verified.
+## 7. Reverse proxy and HTTPS
 
-PayPing and SMS.ir remain disabled. Do not enable them until the merchant account, approved SMS template, callback URL and sandbox tests are verified.
+**Caddy (supported).** Use `Caddyfile.windows`, not the Docker `Caddyfile` (which proxies to the Compose host `app`). It serves `APP_DOMAIN` and `www.APP_DOMAIN`, proxies to `127.0.0.1:3000`, overwrites the forwarding headers and adds HSTS. `install-caddy-service.ps1 -CaddyPath <caddy.exe>` reads `APP_DOMAIN` from `.env`, validates the config, sets restart/log rotation, runs as `NT SERVICE\Caddy`, and replaces an existing service only with `-Force` (review it first). Certificates are issued only after both hostnames resolve to the VPS and 80/443 are open.
 
-## 3. Bootstrap roles and apply database migrations
+**IIS/ARR (legacy, optional).** `web.config` rewrites HTTPS requests to `127.0.0.1:3000`, replaces `X-Forwarded-For`, `X-Real-IP`, `X-Forwarded-Proto` and clears `Forwarded`, permanently redirects HTTP to HTTPS (except `/.well-known/acme-challenge/`), and adds HSTS on TLS responses only. It does not install IIS, TLS bindings or certificates. Before enabling `SHAHOO_TRUST_PROXY=1` behind IIS: allow exactly those four server variables in IIS, bind Node to loopback only, and test spoofed headers over HTTP and HTTPS on the real host ([proxy trust contract](SECURITY_HARDENING.md#proxy-trust-and-ip-identity--2026-12-03)).
 
-The shared SQL creates an unprivileged NOLOGIN database/schema owner (`MIGRATION_DB_USER`, default `shahoo_migrator`) and a separate DML-only runtime login. Bootstrap authenticates through the administrator-only file's `RESTORE_DATABASE_URL`. This changes ownership and grants and requires explicit confirmation:
-
-```powershell
-powershell -File scripts\windows\bootstrap-db.ps1 -EnvFile .env.admin
-```
-
-For existing databases, validate a recoverable backup, quiesce writers and review ownership, memberships, custom objects and additional consumers before using the same conversion. Unsupported custom ownership rejects atomically. Use distinct role names for independent installations. See [the role boundary](SELF_HOSTING_ARCHITECTURE.md#5-database-role-separation).
-
-For migration, securely inject the **administrative** connection into this operator process's `DATABASE_URL` (never the service configuration), and select the NOLOGIN owner. Do not echo credentials. The example assumes that protected injection and exact-destination approval have already occurred:
+## 8. Backup, restore and monitoring
 
 ```powershell
-$env:NODE_ENV = "production"
-$env:MIGRATION_DB_ROLE = "shahoo_migrator" # match the reviewed MIGRATION_DB_USER
-$env:SHAHOO_ALLOW_PRODUCTION_MIGRATE = "1"
-try {
-    node scripts/migrate.mjs
-    if ($LASTEXITCODE -ne 0) { throw "Migration failed." }
-} finally {
-    Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
-    Remove-Item Env:MIGRATION_DB_ROLE -ErrorAction SilentlyContinue
-    Remove-Item Env:SHAHOO_ALLOW_PRODUCTION_MIGRATE -ErrorAction SilentlyContinue
-}
-```
-
-Use a dedicated operator shell and close it afterwards. Application/worker credentials must never be given membership in the owner role. The production guard and separate owner do not authorize a Production operation. Native Windows execution of the environment-file changes is pending their PR's disposable Windows CI; local Linux PostgreSQL evidence does not prove a Windows/VPS rollout.
-
-## 4. Build and run
-
-```powershell
-npm ci
-npm run build:windows
-if ($LASTEXITCODE -ne 0) { throw "Build failed." }
-powershell -File scripts\windows\start-shahoo.ps1
-```
-
-The build script sets Nitro's `node-server` preset. The app should answer on `http://127.0.0.1:3000/api/health?type=ready`; a successful root-page response alone is not a database readiness check.
-
-## 5. Run as a Windows service
-
-The service installer expects NSSM to be installed separately; it no longer downloads an unverified executable. After configuring `.env` and building:
-
-```powershell
-powershell -File scripts\windows\install-service.ps1
-```
-
-The installer explicitly selects `NT SERVICE\<ServiceName>`, passes runtime settings to NSSM, and seals the Parameters registry key. Run identity preparation first. Only the application identity can read `.env`; its writes are limited to `logs/app` and configured local media. The service must not run as SYSTEM.
-
-## 6. Caddy reverse proxy and HTTPS
-
-Use the Windows-specific Caddyfile, not the Docker Caddyfile:
-
-`Caddyfile.windows` uses the `APP_DOMAIN` process environment variable and proxies to `127.0.0.1:3000`. Install Caddy as a persistent service (NSSM must be installed separately) using the same hostname from `.env`:
-
-```powershell
-powershell -File scripts\windows\install-caddy-service.ps1 -CaddyPath "C:\caddy\caddy.exe"
-```
-
-The script reads `APP_DOMAIN` from `.env`, validates the Caddyfile, configures automatic restart and log rotation, and refuses to replace an existing service unless `-Force` is supplied. Review an existing Caddy service before using `-Force`. The Docker `Caddyfile` instead proxies to the Compose service name `app`; it is not suitable for native Windows execution.
-
-Before expecting certificate issuance, point both the hostname in `APP_DOMAIN` and `www.` plus that hostname to the server's public IP; allow inbound TCP 80/443. HTTPS issuance and renewal were not tested in this source-only audit.
-
-## 7. Backup, restore and monitoring
-
-```powershell
-powershell -File scripts\windows\backup-db.ps1
+powershell -File scripts\windows\backup-db.ps1          # .env.backup, C:\shahoo-backups\database, 30-day retention
+powershell -File scripts\windows\backup-media.ps1       # .env.media,  C:\shahoo-backups\media
 powershell -File scripts\windows\monitor-health.ps1
-```
-
-Scheduled backup selects an explicit `-PostgresBin` (default `C:\Program Files\PostgreSQL\16\bin`); it does not inherit the administrator shell's PATH. Pass the compatible client directory to `setup-server.ps1` and direct backup calls when different. For a managed database or pg_ctl process with no applicable Windows DB service, use `setup-server.ps1 -DatabaseRunsOutsideWindowsService`; application readiness/DB checks remain mandatory, while the unrelated Windows DB-service probe is inapplicable. The local-service probe remains the default.
-
-The backup script validates its dump with `pg_restore --list`. Media restore preserves the prepared destination ACL, makes the retained pre-restore tree administrator-only and rejects reparse points; a missing/unprepared media destination fails closed. Database recovery now uses the snapshot/scratch/retained-database procedure in [the backup/restore runbook](BACKUP_RESTORE_RUNBOOK.md#windows-controlled-database-recovery-issue-28). It requires a trusted archive, a separately approved maintenance window, explicit destination matching and typing `RESTORE`:
-
-```powershell
 powershell -File scripts\windows\restore-db.ps1 -ExpectedDatabase shahoo_db -ExpectedHost 127.0.0.1 -ExpectedPort 5432
+powershell -File scripts\windows\restore-media.ps1
 ```
 
-Use `-Force` only when an operator deliberately chooses to bypass the interactive confirmation. The monitor can send alerts if `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` or `BALE_WEBHOOK_URL` are configured in `.env.monitor`. Never test with live alert credentials in the disposable harness.
+Dumps are validated with `pg_restore --list`. Database restore (snapshot → scratch → rename, never drops the original) needs a trusted archive, a maintenance window, matching `-Expected*` values and typing `RESTORE`. Afterwards re-tighten `audit_logs` grants (known gap) and run the post-restore checks: [runbook](BACKUP_RESTORE_RUNBOOK.md#4-windows-controlled-database-recovery).
 
-### Versioned upgrades and rollback on a rehearsal host
+## 9. Upgrade and rollback
 
-Use this procedure on a disposable Windows host with synthetic data before requesting a target-host window. Record the results in [#27](https://github.com/shahoo-workspace/shahoo/issues/27) and [#16](https://github.com/shahoo-workspace/shahoo/issues/16).
+Rehearse on a disposable host with synthetic data first.
 
-1. Stage each reviewed commit in its own directory, for example `C:\Shahoo\releases\<commit>`. Keep the prior directory intact. A `C:\Shahoo\current` junction may identify the selected release, but run ACL preparation against its physical release directory; validate all resolved service/task bindings. Keep media, backups and protected operator settings outside both releases. Provision runtime-only settings at the location the candidate scripts read. Preserve ACLs and persistent log/heartbeat paths across the switch.
-2. Build the candidate before taking the old service offline. Check its server entry, Node version and migration file list. Record old/new SHAs, current junction target, migration ledger and expected schema compatibility. Inventory custom command-line flags before upgrading: the three installer-owned fields are replaced in full, not merged with unknown prior arguments. Both installers now preflight paths/config, stop and wait for an existing service, rewrite and read back NSSM `Application`, `AppDirectory` and `AppParameters`, then restart with the same virtual identity. They write argument strings directly as NSSM registry values so Windows PowerShell 5.1 cannot strip literal quotes from paths containing spaces. Binding values must resolve to physical absolute local drive paths without `%` environment expansion or control characters; UNC bindings fail closed. The selected Caddy command is resolved to its absolute executable path before validation. The Caddy installer still requires explicit `-Force` for an existing service. Custom service names receive unique default display labels; explicit `-DisplayName` overrides must also be unique. Preflight rejects a key used as another display name, a desired label belonging to another service or an existing ambiguous label. Some NSSM builds canonicalize through display names even when passed a key. Labels are therefore set/read back through exact-key SCM before NSSM configuration; repair an ambiguous existing installation only through a separately reviewed SCM procedure, never by guessing with NSSM. Use one operator at a time; the stopped-service check and registry writes are not a cross-process transaction. A partial write/readback failure leaves the service stopped; inspect settings and explicitly reapply a known compatible release, never start a partly changed service.
-3. Quiesce writes and disable and drain the inventory worker before the final backup. Stop the web service. Capture database and media together, record file sizes and checksums, and validate both in independent scratch destinations. Verify migration ledger, representative synthetic orders, inventory and media reads. An archive listing alone is insufficient. Preserve the originals and both release directories.
-4. With all writers stopped, apply only the approved forward migration plan to the intended rehearsal database. Verify the resulting ledger before switching code. On an error, keep the service and worker stopped, retain the previous junction target and record which migrations actually committed. Never infer schema state from the exit status alone.
-5. Select the prepared candidate while the site is quiescent. A junction switch alone does not rewrite NSSM or scheduled tasks. After the approved migration/ledger checks, rerun `install-service.ps1` from the selected physical release with the same reviewed `-ServiceName`, runtime env and port; rerun `install-caddy-service.ps1` with the same proxy name, explicit selected `-CaddyPath` and `-Force`. These commands start their services; do not invoke them before the database/schema/media are ready. Verify all three registry bindings, virtual identities, runtime env isolation, HTTPS readiness and a synthetic order read. Rebind scheduled-task actions through the reviewed setup procedure using the original provisioning administrator/DPAPI credential store; keep the worker disabled until its release path/settings/credentials are verified, then enable and observe a successful run. Record downtime and retain prior binaries, data and recovery artifacts. Keep external providers disabled throughout the rehearsal.
-6. Rehearse a failed health check as well as a successful upgrade. If the prior binary is verified compatible with the current schema, quiesce writers, return the junction to the prior directory, verify bindings, then repeat readiness and worker checks. Switching code leaves the database ledger unchanged. If compatibility is unknown or data recovery is required, keep writers stopped and validate the saved database and media in scratch. Replacing a live destination or losing writes since backup requires a separate owner decision and recovery plan. See the [backup and restore runbook](BACKUP_RESTORE_RUNBOOK.md).
+1. **Stage** each reviewed commit in its own directory (e.g. `C:\Shahoo\releases\<commit>`), keeping the previous one. A `current` junction may select the release, but run `prepare-identities.ps1` on the physical directory. Keep media, backups and operator files outside releases.
+2. **Build the candidate before downtime**; record old/new commits, junction target and the migration ledger. Installers replace NSSM `Application`, `AppDirectory`, `AppParameters` in full, so note any custom arguments.
+3. **Quiesce and back up:** disable/drain the worker task, stop the web service, back up database and media together, record sizes/checksums and validate both in scratch destinations.
+4. **Migrate** with `migrate-db.ps1` while all writers are stopped. A `0024` preflight abort is a stop condition, not a retry. After `0025`, confirm runtime has only SELECT/INSERT on `audit_logs`. On any error keep services/worker stopped, keep the old junction target and record which files actually committed (`SELECT name FROM _migrations`); never infer schema state from the exit code alone.
+5. **Switch:** a junction switch does not rewrite NSSM or tasks. Re-run `install-service.ps1` from the selected physical release with the same `-ServiceName`, env file and port, and `install-caddy-service.ps1` with the same name, explicit `-CaddyPath` and `-Force`. Both start their services, so run them only after schema and media are ready. Verify bindings, identities, HTTPS readiness and a synthetic order read. Re-bind tasks with `setup-server.ps1` under the original provisioning administrator; enable the worker only after its paths/settings are verified and watch one successful run.
+6. **Rollback:** if the previous build is known compatible with the current schema, quiesce, switch back and re-run the installers from the previous directory (code rollback leaves the ledger unchanged). If compatibility is unknown or data recovery is needed, keep writers stopped and follow the runbook; losing writes since the backup needs an owner decision.
 
-The #27 candidate adds a disposable native CI binding rehearsal in `scripts/windows/test-release-bindings.ps1`, invoked by the existing host harness. It creates fresh random virtual services and three tiny synthetic Node/Caddy HTTP releases in paths with spaces, bound only to loopback ephemeral ports. It verifies A→B bindings and response markers, rejects an invalid proxy candidate without stopping B, detects a 503 candidate and explicitly reapplies A for code rollback. Twelve portable registry/name-isolation controls cover write/readback failure, invalid state/input and ambiguous service labels. The native fixture also verifies original store bindings and readiness remain intact. Initial native CI exposed shared-label misselection; the next run proved A→B bindings but exposed an incorrectly constructed negative config. The final negative case inserts an unknown global option while retaining admin-off, automatic-HTTPS-off and loopback limits; matching Caddy 2.11.9 validation locally accepted the valid config and rejected that option. Final exact-head results must be checked in #27/the linked PR. This validates installer/service binding behavior only: no shop schema/data is migrated, no provider or certificate service is called, no task/reboot/full release is rehearsed on the owner host. Native results must be verified on the exact candidate head; local PowerShell syntax/mocked registry tests alone are insufficient. Successful and failed owner-VPS upgrades remain #27/#16 acceptance gates.
+Installers stop the existing service, write and read back the NSSM values, then restart it. Paths must be absolute local drive paths (no UNC or `%` expansion); display names must be unique (repair an ambiguous label via a reviewed SCM procedure). Run one operator at a time. A failed write/readback leaves the service **stopped**: reapply a known release; never start a partly changed service.
 
-## 8. External acceptance still required
+## 10. Troubleshooting
 
-Merged main `297fe9a` passed build, virtual/S4U identity and database/media recovery checks on disposable Windows CI, including #72 controlled database restore. The #27 release-binding candidate requires its own exact-head native result; consult its linked Issue/PR. Regardless of CI results, the following remain unverified on the owner host:
+| Symptom | Cause / action |
+| --- | --- |
+| `Runtime configuration contains administrator-only settings; split the environment files.` | `.env` contains admin/monitor keys; move them to `.env.admin`/`.env.monitor`. |
+| `Remove unrelated private environment files…` | Move any `.env*` other than the seven in section 3 (`*.example` is fine). |
+| `Run prepare-identities.ps1 for this service name before installation.` | Run section 1 step 9 in order; pass the same service name to both scripts. |
+| `Stop SHAHOO services…` / `Disable SHAHOO tasks before changing ACLs.` | Stop `ShahooStore` and `Caddy`, disable all `SHAHOO_*` tasks, re-run `prepare-identities.ps1 -Apply`. |
+| `Release, media and backup roots must be disjoint.` / `Never apply project ACLs to a drive root.` | Put media (e.g. `C:\shahoo-data\media`) outside the project and not on a drive root. |
+| `psql.exe not found` | Install PostgreSQL 16 or pass `-PsqlPath` (create-database). |
+| `Set a real administrator password (16+ characters)…` | Replace the `replace_with_…` placeholder in `RESTORE_DATABASE_URL`. |
+| `Migration failed … The failing file was rolled back.` with `0024 preflight blocked` | Legacy rows violate a new CHECK; keep writers stopped and follow section 4. |
+| Readiness fails | Read `logs\app\service-stderr.log`; check `DATABASE_URL`, migrations, media access. |
+| Worker still uses old provider keys | `.env.worker` is stale: stop/disable, re-run `prepare-identities.ps1 -Apply`. |
+| Monitor: `worker has no successful heartbeat` / `heartbeat is stale` | Expected before the first run; otherwise check the task's last result and `logs\worker`. |
+| Task logon error | Policy denies batch logon; fix the policy, never switch to SYSTEM. |
+| No certificate | DNS for both `@` and `www` must point to the VPS; ports 80/443 open; check `logs\caddy`. |
+| Media restore refuses | Destination missing/unprepared, a reparse point, an unsafe archive path, or `STORAGE_PROVIDER=s3`. |
 
-- Installation, local/domain policy, least-privilege ACLs and actual reboot
-- Service/task restart, DB/media/log access after reboot and external executable/ancestor integrity
-- Public DNS, HTTPS certificate issuance and renewal
-- Target-host database workload and independently validated backup/restore recovery
-- Real PayPing, SMS.ir, shipping-provider and Torob integrations
+## 11. Not yet verified on a real host
 
-### Windows operator settings
+- Native execution of `create-database.ps1`, `migrate-db.ps1` and the worker provider-key copy in `prepare-identities.ps1`.
+- Owner-VPS installation: domain/local policy, ACLs, binary/ancestor integrity, a real reboot and service/task recovery after it.
+- Public DNS, HTTPS certificate issuance and renewal; IIS/ARR behaviour on a real IIS host.
+- Target-host database workload, an upgrade of real legacy data through `0024`/`0025`, and an independently validated backup/restore drill.
+- A successful and a failed upgrade/rollback on the owner host (CI uses synthetic releases only).
+- Real payment/SMS/shipping providers, Torob, provider reachability from the VPS and external alert delivery.
 
-Keep the app account limited to its database, logs and media directory. Put restore/bootstrap credentials in an administrator-only file and pass its name with `-EnvFile` to the corresponding scripts. The web service imports only runtime settings. Set the local media path to an absolute Windows directory. Run `scripts/windows/setup-server.ps1` to schedule the independent inventory worker. Its five-minute task ignores overlapping runs, allows missed starts, and limits each invocation to four minutes. The trigger repeats for 3,650 days from registration, like the monitor trigger. Re-register both before that period expires. The worker account needs write access to `logs/worker/worker-heartbeat`. Only a successful invocation refreshes it. The host monitor reports a missing heartbeat or one older than fourteen minutes (two intervals plus one task timeout). A missing heartbeat is expected until the first successful run. A database failure before cutover attempts to restore the prior service/worker state. Once cutover is attempted, a failure or ambiguous acknowledgment leaves writers stopped/disabled for operator inspection; the original database and protective dump are retained. See the controlled recovery runbook.
+## 12. Store settings after first sign-in
 
-In the content panel enter public contact details, support hours, order follow-up and telephone return instructions when known. Empty details are valid. In the offers panel set delivery methods, charges and delivery estimates (method description). Publish the shipping, terms, returns and privacy pages from the content panel. Online return submissions and online return processing are disabled. Product specifications can hold verified ingredients, allergens, origin, lot information and shelf-life details from the actual label. Use the natural-product filter only for the corresponding catalog classification.
+Content panel: contact details, support hours, return instructions; publish shipping, terms, returns and privacy pages. Offers panel: delivery methods, charges, estimates. Online returns are disabled. Take product label data (ingredients, allergens, origin, lot, shelf life) only from the actual label.

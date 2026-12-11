@@ -15,13 +15,26 @@ export type AccountView =
     };
 
 export type OtpRequestResult =
-  | { ok: true; sms: "accepted" | "preview"; previewCode?: string; retryAfterSec: number; expiresInSec: number }
+  | {
+      ok: true;
+      sms: "accepted" | "preview";
+      previewCode?: string;
+      retryAfterSec: number;
+      expiresInSec: number;
+    }
   | { ok: false; message: string; retryAfterSec?: number };
 
 export type ActionResult = { ok: true } | { ok: false; message: string };
 
 export type ProfileResult =
-  | { ok: true; firstName: string; lastName: string; fullName: string; gender: string | null; ageGroup: string | null }
+  | {
+      ok: true;
+      firstName: string;
+      lastName: string;
+      fullName: string;
+      gender: string | null;
+      ageGroup: string | null;
+    }
   | { ok: false; message: string };
 
 export type AuditRow = {

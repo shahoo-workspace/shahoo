@@ -49,10 +49,7 @@ export async function readOilGuideCommerceAvailability(
     )
     .leftJoin(inventory, eq(inventory.variantId, productVariants.id))
     .where(
-      and(
-        inArray(oilProductLinks.oilId, uniqueIds),
-        eq(oilProductLinks.mappingStatus, "approved"),
-      ),
+      and(inArray(oilProductLinks.oilId, uniqueIds), eq(oilProductLinks.mappingStatus, "approved")),
     );
 
   for (const row of rows) {

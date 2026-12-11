@@ -12,12 +12,20 @@ test("registered health GET coalesces a bounded loopback burst and redacts faile
   const globals = globalThis as typeof globalThis & { __pgSqlPromise__?: Promise<Sql> };
   const oldSql = globals.__pgSqlPromise__;
   t.after(() => {
-    names.forEach((key, i) => { if (previous[i] === undefined) delete process.env[key]; else process.env[key] = previous[i]; });
-    if (oldSql === undefined) delete globals.__pgSqlPromise__; else globals.__pgSqlPromise__ = oldSql;
+    names.forEach((key, i) => {
+      if (previous[i] === undefined) delete process.env[key];
+      else process.env[key] = previous[i];
+    });
+    if (oldSql === undefined) delete globals.__pgSqlPromise__;
+    else globals.__pgSqlPromise__ = oldSql;
   });
   let release!: () => void;
-  const pending = new Promise<void>((done) => { release = done; });
-  let fail = false, probes = 0, arrivals = 0;
+  const pending = new Promise<void>((done) => {
+    release = done;
+  });
+  let fail = false,
+    probes = 0,
+    arrivals = 0;
   const run: Sql["query"] = async () => {
     probes++;
     await pending;
@@ -31,23 +39,33 @@ test("registered health GET coalesces a bounded loopback burst and redacts faile
   assert.ok(handlers && typeof handlers === "object" && typeof handlers.GET === "function");
   const GET = handlers.GET;
   let allArrived!: () => void;
-  const arrived = new Promise<void>((done) => { allArrived = done; });
+  const arrived = new Promise<void>((done) => {
+    allArrived = done;
+  });
   const count = 10;
   const server = createServer(async (req, res) => {
-    arrivals++; if (arrivals === count) allArrived();
+    arrivals++;
+    if (arrivals === count) allArrived();
     try {
       const result = await GET({ request: new Request("http://127.0.0.1" + req.url) } as never);
       assert.ok(result instanceof Response);
-      res.writeHead(result.status, Object.fromEntries(result.headers)); res.end(await result.text());
-    } catch { res.writeHead(500); res.end("fixture_failure"); }
+      res.writeHead(result.status, Object.fromEntries(result.headers));
+      res.end(await result.text());
+    } catch {
+      res.writeHead(500);
+      res.end("fixture_failure");
+    }
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
-  const address = server.address(); assert.ok(address && typeof address === "object");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
   const origin = `http://127.0.0.1:${address.port}`;
   const warn = t.mock.method(console, "warn", () => {});
   let burst: Promise<Response[]> | undefined;
   try {
-    burst = Promise.all(Array.from({ length: count }, () => fetch(origin + "/api/health?type=ready")));
+    burst = Promise.all(
+      Array.from({ length: count }, () => fetch(origin + "/api/health?type=ready")),
+    );
     await arrived;
     // Let each accepted request enter its handler, without sleeping or flooding.
     await new Promise<void>((done) => setImmediate(done));
@@ -63,8 +81,13 @@ test("registered health GET coalesces a bounded loopback burst and redacts faile
     assert.equal(bad.headers.get("cache-control"), "no-store, no-cache, must-revalidate");
     const before = probes;
     const live = await fetch(origin + "/api/health?type=live");
-    assert.equal(live.status, 200); assert.equal((await live.json()).check, "liveness"); assert.equal(probes, before);
-    assert.deepEqual(warn.mock.calls.map((call) => call.arguments), [["[Healthcheck] Database probe unavailable."]]);
+    assert.equal(live.status, 200);
+    assert.equal((await live.json()).check, "liveness");
+    assert.equal(probes, before);
+    assert.deepEqual(
+      warn.mock.calls.map((call) => call.arguments),
+      [["[Healthcheck] Database probe unavailable."]],
+    );
   } finally {
     release();
     if (burst) await Promise.allSettled([burst]);

@@ -95,6 +95,10 @@ assert_denied shahoo_legacy_test 'TRUNCATE legacy_preserved'
 assert_denied shahoo_legacy_test 'DELETE FROM _migrations'
 migrate_as_owner shahoo_legacy_test
 configure_roles shahoo_legacy_test
+[[ "$(admin_sql -d shahoo_legacy_test -c "SELECT pg_get_userbyid(proowner) FROM pg_proc WHERE oid='public.shahoo_audit_logs_append_only()'::regprocedure")" == shahoo_migrator ]]
+assert_denied shahoo_legacy_test 'UPDATE public.audit_logs SET action=action'
+assert_denied shahoo_legacy_test 'DELETE FROM public.audit_logs'
+assert_denied shahoo_legacy_test 'TRUNCATE public.audit_logs'
 echo 'PASS: existing-owner upgrade, retained data/history, idempotent reconfiguration and unrelated database ownership'
 
 # Same restore identity used by the self-hosted runbooks, then reapply grants.
@@ -128,3 +132,12 @@ fi
 admin_sql -d postgres -c 'ALTER ROLE shahoo_migrator NOLOGIN;' >/dev/null
 configure_roles shahoo_legacy_test
 echo 'PASS: inherited runtime privileges and an unsafe existing migration owner reject before conversion'
+
+# A function with the known name but a different body must never be trusted.
+admin_sql -d postgres -c 'CREATE DATABASE shahoo_tampered_test OWNER shahoo_app;' >/dev/null
+app_sql -d shahoo_tampered_test -c 'CREATE FUNCTION public.shahoo_audit_logs_append_only() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NEW; END; $$;' >/dev/null
+if configure_roles shahoo_tampered_test >/dev/null 2>&1; then
+  echo "Altered audit function was silently accepted" >&2; exit 1
+fi
+[[ "$(admin_sql -d postgres -c "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='shahoo_tampered_test'")" == shahoo_app ]]
+echo 'PASS: altered known-name audit function rejects atomically'

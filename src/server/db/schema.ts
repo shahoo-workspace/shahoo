@@ -30,23 +30,33 @@ const timestamps = {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 };
 
-export const customers = pgTable("customers", {
-  id: text("id").primaryKey(),
-  mobile: text("mobile").unique(),
-  fullName: text("full_name").notNull().default(""),
-  firstName: text("first_name").notNull().default(""),
-  lastName: text("last_name").notNull().default(""),
-  gender: text("gender"),
-  ageGroup: text("age_group"),
-  email: text("email"),
-  passwordHash: text("password_hash"),
-  status: text("status").notNull().default("active"),
-  ...timestamps,
-  deletedAt: timestamp("deleted_at", { withTimezone: true }),
-}, (table) => [
-  check("customers_gender_check", sql`${table.gender} IS NULL OR ${table.gender} IN ('female', 'male', 'prefer_not_to_say')`),
-  check("customers_age_group_check", sql`${table.ageGroup} IS NULL OR ${table.ageGroup} IN ('under_18', '18_24', '25_34', '35_44', '45_54', '55_plus', 'prefer_not_to_say')`),
-]);
+export const customers = pgTable(
+  "customers",
+  {
+    id: text("id").primaryKey(),
+    mobile: text("mobile").unique(),
+    fullName: text("full_name").notNull().default(""),
+    firstName: text("first_name").notNull().default(""),
+    lastName: text("last_name").notNull().default(""),
+    gender: text("gender"),
+    ageGroup: text("age_group"),
+    email: text("email"),
+    passwordHash: text("password_hash"),
+    status: text("status").notNull().default("active"),
+    ...timestamps,
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (table) => [
+    check(
+      "customers_gender_check",
+      sql`${table.gender} IS NULL OR ${table.gender} IN ('female', 'male', 'prefer_not_to_say')`,
+    ),
+    check(
+      "customers_age_group_check",
+      sql`${table.ageGroup} IS NULL OR ${table.ageGroup} IN ('under_18', '18_24', '25_34', '35_44', '45_54', '55_plus', 'prefer_not_to_say')`,
+    ),
+  ],
+);
 
 export const customerAddresses = pgTable(
   "customer_addresses",
@@ -287,7 +297,11 @@ export const productImages = pgTable(
     isPrimary: boolean("is_primary").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [uniqueIndex("product_images_one_primary_idx").on(table.productId).where(sql`${table.isPrimary} = true`)],
+  (table) => [
+    uniqueIndex("product_images_one_primary_idx")
+      .on(table.productId)
+      .where(sql`${table.isPrimary} = true`),
+  ],
 );
 
 export const productSpecs = pgTable("product_specs", {
@@ -315,7 +329,10 @@ export const oilProductLinks = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
-    check("oil_product_links_mapping_status_check", sql`${table.mappingStatus} IN ('pending', 'approved', 'disabled')`),
+    check(
+      "oil_product_links_mapping_status_check",
+      sql`${table.mappingStatus} IN ('pending', 'approved', 'disabled')`,
+    ),
     check(
       "oil_product_links_approval_check",
       sql`${table.mappingStatus} <> 'approved' OR (${table.verifiedBy} IS NOT NULL AND ${table.verifiedAt} IS NOT NULL)`,
@@ -327,15 +344,23 @@ export const oilProductLinks = pgTable(
   ],
 );
 
-export const inventory = pgTable("inventory", {
-  variantId: text("variant_id")
-    .primaryKey()
-    .references(() => productVariants.id, { onDelete: "cascade" }),
-  onHand: integer("on_hand").notNull().default(0),
-  reserved: integer("reserved").notNull().default(0),
-  lowStockThreshold: integer("low_stock_threshold").notNull().default(5),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const inventory = pgTable(
+  "inventory",
+  {
+    variantId: text("variant_id")
+      .primaryKey()
+      .references(() => productVariants.id, { onDelete: "cascade" }),
+    onHand: integer("on_hand").notNull().default(0),
+    reserved: integer("reserved").notNull().default(0),
+    lowStockThreshold: integer("low_stock_threshold").notNull().default(5),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("inventory_on_hand_nonnegative", sql`${table.onHand} >= 0`),
+    check("inventory_reserved_nonnegative", sql`${table.reserved} >= 0`),
+    check("inventory_reserved_within_on_hand", sql`${table.reserved} <= ${table.onHand}`),
+  ],
+);
 
 export const inventoryLogs = pgTable("inventory_logs", {
   id: text("id").primaryKey(),
@@ -362,7 +387,11 @@ export const carts = pgTable(
     guestTokenHash: text("guest_token_hash").unique(),
     ...timestamps,
   },
-  (table) => [uniqueIndex("carts_customer_unique_idx").on(table.customerId).where(sql`${table.customerId} is not null`)],
+  (table) => [
+    uniqueIndex("carts_customer_unique_idx")
+      .on(table.customerId)
+      .where(sql`${table.customerId} is not null`),
+  ],
 );
 
 export const cartItems = pgTable(
@@ -391,6 +420,7 @@ export const coupons = pgTable("coupons", {
   startsAt: timestamp("starts_at", { withTimezone: true }),
   endsAt: timestamp("ends_at", { withTimezone: true }),
   usageLimit: integer("usage_limit"),
+  perCustomerLimit: integer("per_customer_limit"),
   usedCount: integer("used_count").notNull().default(0),
   ...timestamps,
 });
@@ -408,57 +438,83 @@ export const shippingMethods = pgTable("shipping_methods", {
   ...timestamps,
 });
 
-export const orders = pgTable("orders", {
-  id: text("id").primaryKey(),
-  publicCode: text("public_code").notNull().unique(),
-  customerId: text("customer_id").references(() => customers.id),
-  status: text("status").notNull().default("pending"),
-  fullName: text("full_name").notNull(),
-  mobile: text("mobile").notNull(),
-  province: text("province").notNull(),
-  city: text("city").notNull(),
-  addressLine: text("address_line").notNull(),
-  postalCode: text("postal_code").notNull().default(""),
-  plaque: text("plaque").notNull().default(""),
-  unit: text("unit").notNull().default(""),
-  customerNote: text("customer_note").notNull().default(""),
-  shippingMethodId: text("shipping_method_id").references(() => shippingMethods.id),
-  shippingTitle: text("shipping_title").notNull().default(""),
-  trackingCode: text("tracking_code"),
-  subtotalIrr: bigint("subtotal_irr", { mode: "number" }).notNull(),
-  discountIrr: bigint("discount_irr", { mode: "number" }).notNull().default(0),
-  shippingIrr: bigint("shipping_irr", { mode: "number" }).notNull().default(0),
-  totalIrr: bigint("total_irr", { mode: "number" }).notNull(),
-  couponCode: text("coupon_code"),
-  couponId: text("coupon_id").references(() => coupons.id, { onDelete: "set null" }),
-  idempotencyKey: text("idempotency_key").unique(),
-  buyerKey: text("buyer_key").notNull().default(""),
-  accessTokenHash: text("access_token_hash"),
-  stockHoldUntil: timestamp("stock_hold_until", { withTimezone: true }),
-  paymentStatus: text("payment_status").notNull().default("unpaid"),
-  addressId: text("address_id").references(() => customerAddresses.id, { onDelete: "set null" }),
-  stockState: text("stock_state").notNull().default("held"),
-  ...timestamps,
-}, (table) => [
-  check("orders_money_nonnegative", sql`${table.subtotalIrr} >= 0 AND ${table.discountIrr} >= 0 AND ${table.shippingIrr} >= 0 AND ${table.totalIrr} >= 0`),
-]);
+export const orders = pgTable(
+  "orders",
+  {
+    id: text("id").primaryKey(),
+    publicCode: text("public_code").notNull().unique(),
+    customerId: text("customer_id").references(() => customers.id),
+    status: text("status").notNull().default("pending"),
+    fullName: text("full_name").notNull(),
+    mobile: text("mobile").notNull(),
+    province: text("province").notNull(),
+    city: text("city").notNull(),
+    addressLine: text("address_line").notNull(),
+    postalCode: text("postal_code").notNull().default(""),
+    plaque: text("plaque").notNull().default(""),
+    unit: text("unit").notNull().default(""),
+    customerNote: text("customer_note").notNull().default(""),
+    shippingMethodId: text("shipping_method_id").references(() => shippingMethods.id),
+    shippingTitle: text("shipping_title").notNull().default(""),
+    trackingCode: text("tracking_code"),
+    subtotalIrr: bigint("subtotal_irr", { mode: "number" }).notNull(),
+    discountIrr: bigint("discount_irr", { mode: "number" }).notNull().default(0),
+    shippingIrr: bigint("shipping_irr", { mode: "number" }).notNull().default(0),
+    totalIrr: bigint("total_irr", { mode: "number" }).notNull(),
+    couponCode: text("coupon_code"),
+    couponId: text("coupon_id").references(() => coupons.id, { onDelete: "set null" }),
+    idempotencyKey: text("idempotency_key").unique(),
+    buyerKey: text("buyer_key").notNull().default(""),
+    accessTokenHash: text("access_token_hash"),
+    stockHoldUntil: timestamp("stock_hold_until", { withTimezone: true }),
+    paymentStatus: text("payment_status").notNull().default("unpaid"),
+    addressId: text("address_id").references(() => customerAddresses.id, { onDelete: "set null" }),
+    stockState: text("stock_state").notNull().default("held"),
+    ...timestamps,
+  },
+  (table) => [
+    check(
+      "orders_money_nonnegative",
+      sql`${table.subtotalIrr} >= 0 AND ${table.discountIrr} >= 0 AND ${table.shippingIrr} >= 0 AND ${table.totalIrr} >= 0`,
+    ),
+    check(
+      "orders_status_known",
+      sql`${table.status} IN ('pending','awaiting_payment','pending_payment','paid','processing','ready_to_ship','shipped','handed_to_carrier','delivered','cancelled','returned','refunded','refund_recorded','partially_refunded','partial_refund_recorded','expired')`,
+    ),
+    check(
+      "orders_payment_status_known",
+      sql`${table.paymentStatus} IN ('unpaid','pending','pending_payment','verified','paid','failed','expired','refund_recorded','partial_refund_recorded','refunded','partially_refunded')`,
+    ),
+    check(
+      "orders_stock_state_known",
+      sql`${table.stockState} IN ('held','captured','released','restocked')`,
+    ),
+  ],
+);
 
-export const orderItems = pgTable("order_items", {
-  id: text("id").primaryKey(),
-  orderId: text("order_id")
-    .notNull()
-    .references(() => orders.id, { onDelete: "cascade" }),
-  variantId: text("variant_id").references(() => productVariants.id),
-  productName: text("product_name").notNull(),
-  variantLabel: text("variant_label").notNull(),
-  sku: text("sku").notNull(),
-  quantity: integer("quantity").notNull(),
-  unitPriceIrr: bigint("unit_price_irr", { mode: "number" }).notNull(),
-  lineTotalIrr: bigint("line_total_irr", { mode: "number" }).notNull(),
-}, (table) => [
-  check("order_items_quantity_positive", sql`${table.quantity} > 0`),
-  check("order_items_money_nonnegative", sql`${table.unitPriceIrr} >= 0 AND ${table.lineTotalIrr} >= 0`),
-]);
+export const orderItems = pgTable(
+  "order_items",
+  {
+    id: text("id").primaryKey(),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    variantId: text("variant_id").references(() => productVariants.id),
+    productName: text("product_name").notNull(),
+    variantLabel: text("variant_label").notNull(),
+    sku: text("sku").notNull(),
+    quantity: integer("quantity").notNull(),
+    unitPriceIrr: bigint("unit_price_irr", { mode: "number" }).notNull(),
+    lineTotalIrr: bigint("line_total_irr", { mode: "number" }).notNull(),
+  },
+  (table) => [
+    check("order_items_quantity_positive", sql`${table.quantity} > 0`),
+    check(
+      "order_items_money_nonnegative",
+      sql`${table.unitPriceIrr} >= 0 AND ${table.lineTotalIrr} >= 0`,
+    ),
+  ],
+);
 
 export const orderEvents = pgTable("order_events", {
   id: text("id").primaryKey(),
@@ -471,51 +527,64 @@ export const orderEvents = pgTable("order_events", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const payments = pgTable("payments", {
-  id: text("id").primaryKey(),
-  orderId: text("order_id")
-    .notNull()
-    .references(() => orders.id),
-  provider: text("provider").notNull(),
-  status: text("status").notNull(),
-  amountIrr: bigint("amount_irr", { mode: "number" }).notNull(),
-  authority: text("authority"),
-  referenceId: text("reference_id"),
-  idempotencyKey: text("idempotency_key").notNull().unique(),
-  currency: text("currency").notNull().default("IRR"),
-  refundOfPaymentId: text("refund_of_payment_id"),
-  ...timestamps,
-}, (table) => [
-  check("payments_amount_nonnegative", sql`${table.amountIrr} >= 0`),
-]);
+export const payments = pgTable(
+  "payments",
+  {
+    id: text("id").primaryKey(),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id),
+    provider: text("provider").notNull(),
+    status: text("status").notNull(),
+    amountIrr: bigint("amount_irr", { mode: "number" }).notNull(),
+    authority: text("authority"),
+    referenceId: text("reference_id"),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    currency: text("currency").notNull().default("IRR"),
+    refundOfPaymentId: text("refund_of_payment_id"),
+    ...timestamps,
+  },
+  (table) => [check("payments_amount_nonnegative", sql`${table.amountIrr} >= 0`)],
+);
 
-export const paymentAttempts = pgTable("payment_attempts", {
-  id: text("id").primaryKey(),
-  orderId: text("order_id")
-    .notNull()
-    .references(() => orders.id, { onDelete: "cascade" }),
-  provider: text("provider").notNull(),
-  amountIrr: bigint("amount_irr", { mode: "number" }).notNull(),
-  providerAmountToman: bigint("provider_amount_toman", { mode: "number" }).notNull(),
-  currency: text("currency").notNull().default("IRR"),
-  idempotencyKey: text("idempotency_key").notNull().unique(),
-  providerRequestRef: text("provider_request_ref"),
-  providerPaymentCode: text("provider_payment_code").unique(),
-  verificationPaymentRefId: bigint("verification_payment_ref_id", { mode: "number" }),
-  providerReferenceId: text("provider_reference_id").unique(),
-  state: text("state").notNull().default("initiated"),
-  verifiedAmountIrr: bigint("verified_amount_irr", { mode: "number" }),
-  verifiedAt: timestamp("verified_at", { withTimezone: true }),
-  settlementError: text("settlement_error"),
-  reconciliationRequired: boolean("reconciliation_required").notNull().default(false),
-  expiresAt: timestamp("expires_at", { withTimezone: true }),
-  ...timestamps,
-}, (table) => [
-  check("payment_attempts_money_nonnegative", sql`${table.amountIrr} >= 0 AND ${table.providerAmountToman} >= 0 AND (${table.verifiedAmountIrr} IS NULL OR ${table.verifiedAmountIrr} >= 0)`),
-  index("payment_attempts_order_idx").on(table.orderId),
-  index("payment_attempts_state_idx").on(table.state),
-  uniqueIndex("payment_attempts_one_active_order_idx").on(table.orderId).where(sql`state IN ('initiated', 'redirect_pending', 'provider_outcome_unknown', 'provider_verified', 'local_settlement_pending', 'settling', 'manual_review')`),
-]);
+export const paymentAttempts = pgTable(
+  "payment_attempts",
+  {
+    id: text("id").primaryKey(),
+    orderId: text("order_id")
+      .notNull()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    amountIrr: bigint("amount_irr", { mode: "number" }).notNull(),
+    providerAmountToman: bigint("provider_amount_toman", { mode: "number" }).notNull(),
+    currency: text("currency").notNull().default("IRR"),
+    idempotencyKey: text("idempotency_key").notNull().unique(),
+    providerRequestRef: text("provider_request_ref"),
+    providerPaymentCode: text("provider_payment_code").unique(),
+    verificationPaymentRefId: bigint("verification_payment_ref_id", { mode: "number" }),
+    providerReferenceId: text("provider_reference_id").unique(),
+    state: text("state").notNull().default("initiated"),
+    verifiedAmountIrr: bigint("verified_amount_irr", { mode: "number" }),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    settlementError: text("settlement_error"),
+    reconciliationRequired: boolean("reconciliation_required").notNull().default(false),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => [
+    check(
+      "payment_attempts_money_nonnegative",
+      sql`${table.amountIrr} >= 0 AND ${table.providerAmountToman} >= 0 AND (${table.verifiedAmountIrr} IS NULL OR ${table.verifiedAmountIrr} >= 0)`,
+    ),
+    index("payment_attempts_order_idx").on(table.orderId),
+    index("payment_attempts_state_idx").on(table.state),
+    uniqueIndex("payment_attempts_one_active_order_idx")
+      .on(table.orderId)
+      .where(
+        sql`state IN ('initiated', 'redirect_pending', 'provider_outcome_unknown', 'provider_verified', 'local_settlement_pending', 'settling', 'manual_review')`,
+      ),
+  ],
+);
 
 export const paymentLogs = pgTable("payment_logs", {
   id: text("id").primaryKey(),
@@ -543,11 +612,18 @@ export const shippingLogs = pgTable("shipping_logs", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-
 export const orderFulfillmentWork = pgTable("order_fulfillment_work", {
   id: text("id").primaryKey(),
-  orderId: text("order_id").notNull().unique().references(() => orders.id, { onDelete: "cascade" }),
-  pickedItems: jsonb("picked_items").$type<Array<{ orderItemId: string; pickedQuantity: number; lot?: string; expiresOn?: string }>>().notNull().default([]),
+  orderId: text("order_id")
+    .notNull()
+    .unique()
+    .references(() => orders.id, { onDelete: "cascade" }),
+  pickedItems: jsonb("picked_items")
+    .$type<
+      Array<{ orderItemId: string; pickedQuantity: number; lot?: string; expiresOn?: string }>
+    >()
+    .notNull()
+    .default([]),
   pickerName: text("picker_name").notNull().default(""),
   checkerName: text("checker_name").notNull().default(""),
   packageCount: integer("package_count").notNull().default(1),
@@ -706,8 +782,16 @@ export const contentRevisions = pgTable(
   },
   (table) => [
     check("content_revisions_entity_type_check", sql`${table.entityType} IN ('page', 'article')`),
-    uniqueIndex("content_revisions_entity_version_idx").on(table.entityType, table.entityId, table.version),
-    index("content_revisions_entity_created_idx").on(table.entityType, table.entityId, table.createdAt),
+    uniqueIndex("content_revisions_entity_version_idx").on(
+      table.entityType,
+      table.entityId,
+      table.version,
+    ),
+    index("content_revisions_entity_created_idx").on(
+      table.entityType,
+      table.entityId,
+      table.createdAt,
+    ),
   ],
 );
 
@@ -745,23 +829,73 @@ export const notifications = pgTable("notifications", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
-export const notificationDeliveries = pgTable("notification_deliveries", {
-  notificationId: text("notification_id").primaryKey().references(() => notifications.id, { onDelete: "cascade" }),
-  diagnosticId: text("diagnostic_id").notNull().unique().references(() => opsDiagnostics.id),
-  state: text("state").notNull().default("pending"),
-  attemptCount: integer("attempt_count").notNull().default(0),
-  nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
-  leaseToken: text("lease_token"),
-  leaseUntil: timestamp("lease_until", { withTimezone: true }),
-  deliveredAt: timestamp("delivered_at", { withTimezone: true }),
-  lastErrorCode: text("last_error_code"),
-}, (table) => [
-  check("notification_delivery_state", sql`${table.state} IN ('pending','sending','retry','delivered','dead','cancelled')`),
-  check("notification_delivery_attempts", sql`${table.attemptCount} BETWEEN 0 AND 5`),
-  check("notification_delivery_lease", sql`(${table.state}='sending' AND ${table.leaseToken} IS NOT NULL AND ${table.leaseUntil} IS NOT NULL) OR (${table.state}<>'sending' AND ${table.leaseToken} IS NULL AND ${table.leaseUntil} IS NULL)`),
-  index("notification_deliveries_ready_idx").on(table.state, table.nextAttemptAt),
-  index("notification_deliveries_lease_idx").on(table.leaseUntil).where(sql`${table.state}='sending'`),
-]);
+export const notificationDeliveries = pgTable(
+  "notification_deliveries",
+  {
+    notificationId: text("notification_id")
+      .primaryKey()
+      .references(() => notifications.id, { onDelete: "cascade" }),
+    diagnosticId: text("diagnostic_id")
+      .notNull()
+      .unique()
+      .references(() => opsDiagnostics.id),
+    state: text("state").notNull().default("pending"),
+    attemptCount: integer("attempt_count").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    leaseToken: text("lease_token"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    lastErrorCode: text("last_error_code"),
+  },
+  (table) => [
+    check(
+      "notification_delivery_state",
+      sql`${table.state} IN ('pending','sending','retry','delivered','dead','cancelled')`,
+    ),
+    check("notification_delivery_attempts", sql`${table.attemptCount} BETWEEN 0 AND 5`),
+    check(
+      "notification_delivery_lease",
+      sql`(${table.state}='sending' AND ${table.leaseToken} IS NOT NULL AND ${table.leaseUntil} IS NOT NULL) OR (${table.state}<>'sending' AND ${table.leaseToken} IS NULL AND ${table.leaseUntil} IS NULL)`,
+    ),
+    index("notification_deliveries_ready_idx").on(table.state, table.nextAttemptAt),
+    index("notification_deliveries_lease_idx")
+      .on(table.leaseUntil)
+      .where(sql`${table.state}='sending'`),
+  ],
+);
+
+export const smsOutbox = pgTable(
+  "sms_outbox",
+  {
+    id: text("id").primaryKey(),
+    dedupeKey: text("dedupe_key").notNull().unique("sms_outbox_dedupe_key_unique"),
+    eventKey: text("event_key").notNull(),
+    recipient: text("recipient").notNull(),
+    params: jsonb("params").$type<Array<[string, string]>>().notNull().default([]),
+    orderId: text("order_id").references(() => orders.id, { onDelete: "cascade" }),
+    customerId: text("customer_id").references(() => customers.id, { onDelete: "set null" }),
+    state: text("state").notNull().default("pending"),
+    attemptCount: integer("attempt_count").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    leaseToken: text("lease_token"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    provider: text("provider"),
+    providerMessageId: text("provider_message_id"),
+    lastError: text("last_error"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "sms_outbox_state",
+      sql`${table.state} IN ('pending','sending','retry','sent','unknown','dead','skipped')`,
+    ),
+    check("sms_outbox_attempts", sql`${table.attemptCount} BETWEEN 0 AND 10`),
+    index("sms_outbox_ready_idx").on(table.state, table.nextAttemptAt),
+    index("sms_outbox_order_idx").on(table.orderId),
+  ],
+);
 
 export const auditLogs = pgTable("audit_logs", {
   id: text("id").primaryKey(),

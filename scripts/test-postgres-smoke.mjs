@@ -52,13 +52,17 @@ const requiredTables = [
   "order_fulfillment_work",
   "shipping_logs",
 ];
-const expectedMigrations = pendingMigrations(readdirSync(new URL("../migrations/", import.meta.url)), [])
-  .map(({ name }) => name);
+const expectedMigrations = pendingMigrations(
+  readdirSync(new URL("../migrations/", import.meta.url)),
+  [],
+).map(({ name }) => name);
 
 async function main() {
   const client = await pool.connect();
   try {
-    const version = await client.query("SELECT current_setting('server_version_num')::int AS version_num");
+    const version = await client.query(
+      "SELECT current_setting('server_version_num')::int AS version_num",
+    );
     if (version.rows[0].version_num < 140000) {
       throw new Error("PostgreSQL 14 or newer is required");
     }
@@ -69,8 +73,10 @@ async function main() {
     const unexpectedMigrations = applied.filter((name) => !expectedMigrations.includes(name));
     if (missingMigrations.length || unexpectedMigrations.length) {
       throw new Error(
-        "Migration history differs from this checkout. Missing: " + (missingMigrations.join(", ") || "none") +
-        ". Unexpected: " + (unexpectedMigrations.join(", ") || "none"),
+        "Migration history differs from this checkout. Missing: " +
+          (missingMigrations.join(", ") || "none") +
+          ". Unexpected: " +
+          (unexpectedMigrations.join(", ") || "none"),
       );
     }
 
@@ -85,8 +91,8 @@ async function main() {
 
     const snapshotColumns = await client.query(
       "SELECT count(*)::int AS count FROM information_schema.columns " +
-      "WHERE table_schema = current_schema() AND table_name = 'shipping_logs' " +
-      "AND column_name IN ('sender_snapshot', 'recipient_snapshot') AND data_type = 'jsonb'",
+        "WHERE table_schema = current_schema() AND table_name = 'shipping_logs' " +
+        "AND column_name IN ('sender_snapshot', 'recipient_snapshot') AND data_type = 'jsonb'",
     );
     if (snapshotColumns.rows[0].count !== 2) {
       throw new Error("Shipping logs require both JSONB address snapshot columns");

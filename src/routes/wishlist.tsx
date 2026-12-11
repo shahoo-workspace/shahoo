@@ -40,7 +40,9 @@ function WishlistPage() {
         const wish = loaded.server;
         if (wish.mode === "account") {
           setAccountIds(wish.items.map((item) => item.id));
-          setInactive(wish.items.filter((item) => item.active === false).map((item) => item.name ?? ""));
+          setInactive(
+            wish.items.filter((item) => item.active === false).map((item) => item.name ?? ""),
+          );
         } else {
           setAccountIds(null);
           setInactive([]);
@@ -65,7 +67,9 @@ function WishlistPage() {
       <p className={pageKicker}>SHAHOO</p>
       <h1 className={pageTitle}>علاقه‌مندی‌ها</h1>
       <p className="mt-2 max-w-xl text-sm leading-7 text-muted">
-        {accountIds ? "این فهرست به حساب شما وصل است و روی دستگاه‌های دیگر همین حساب هم دیده می‌شود." : "تا وقتی وارد نشده‌اید، فهرست فقط روی همین مرورگر می‌ماند."}
+        {accountIds
+          ? "این فهرست به حساب شما وصل است و روی دستگاه‌های دیگر همین حساب هم دیده می‌شود."
+          : "تا وقتی وارد نشده‌اید، فهرست فقط روی همین مرورگر می‌ماند."}
       </p>
       {loading ? (
         <p className="mt-6 text-sm" role="status">
@@ -75,13 +79,21 @@ function WishlistPage() {
       {failed ? (
         <div className="mt-6 text-sm" role="alert">
           <p>علاقه‌مندی‌ها خوانده نشد. اتصال را بررسی کنید.</p>
-          <button type="button" className={`mt-3 ${buttonGhost}`} onClick={() => setAttempt((count) => count + 1)}>
+          <button
+            type="button"
+            className={`mt-3 ${buttonGhost}`}
+            onClick={() => setAttempt((count) => count + 1)}
+          >
             تلاش دوباره
           </button>
         </div>
       ) : null}
-      {inactive.length > 0 ? <p className="mt-3 text-sm text-forest">دیگر در فروش نیست: {inactive.join("، ")}</p> : null}
-      {!loading && !failed && picked.length === 0 && inactive.length === 0 ? <p className="mt-6 text-sm">هنوز محصولی نشان نشده است.</p> : null}
+      {inactive.length > 0 ? (
+        <p className="mt-3 text-sm text-forest">دیگر در فروش نیست: {inactive.join("، ")}</p>
+      ) : null}
+      {!loading && !failed && picked.length === 0 && inactive.length === 0 ? (
+        <p className="mt-6 text-sm">هنوز محصولی نشان نشده است.</p>
+      ) : null}
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {picked.map((product) => (
           <ProductCardView key={product.id} product={product} />

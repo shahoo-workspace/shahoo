@@ -10,7 +10,12 @@ export const Route = createFileRoute("/oil-guide/oils/$oilSlug")({
   },
   head: ({ loaderData }) => ({
     meta: [
-      { title: loaderData?.data.profile ? String(loaderData.data.profile.name_fa || loaderData.data.profile.name_en) + " | دانشنامه روغن شاهو" : "پروفایل روغن | شاهو" },
+      {
+        title: loaderData?.data.profile
+          ? String(loaderData.data.profile.name_fa || loaderData.data.profile.name_en) +
+            " | دانشنامه روغن شاهو"
+          : "پروفایل روغن | شاهو",
+      },
       { name: "description", content: "اطلاعات تأییدشده و قابل انتشار دانشنامه روغن شاهو." },
     ],
   }),

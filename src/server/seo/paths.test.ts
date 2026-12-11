@@ -11,13 +11,17 @@ test("publicPaths queries published CMS fixtures using their registered root/cus
   const pg = await getPglite();
   t.after(() => pg.close());
   const migrations = new URL("../../../migrations/", import.meta.url);
-  for (const name of readdirSync(migrations).filter(n => n.endsWith(".sql")).sort()) {
+  for (const name of readdirSync(migrations)
+    .filter((n) => n.endsWith(".sql"))
+    .sort()) {
     await pg.exec(readFileSync(new URL(name, migrations), "utf8"));
   }
   const roots = ["about", "contact", "shipping", "returns", "privacy", "terms"];
   for (const slug of [...roots, "release-example", "draft-only"]) {
-    await pg.query("insert into site_pages(id,slug,title,body,is_published) values($1,$2,$3,$4,$5)",
-      [`fixture-${slug}`, slug, "Synthetic page", "Synthetic content", slug !== "draft-only"]);
+    await pg.query(
+      "insert into site_pages(id,slug,title,body,is_published) values($1,$2,$3,$4,$5)",
+      [`fixture-${slug}`, slug, "Synthetic page", "Synthetic content", slug !== "draft-only"],
+    );
   }
   const { publicPaths } = await import("./paths.ts");
   const paths = await publicPaths();
@@ -27,7 +31,7 @@ test("publicPaths queries published CMS fixtures using their registered root/cus
   }
   assert.ok(paths.includes("/pages/release-example"));
   assert.ok(!paths.includes("/release-example"));
-  assert.ok(!paths.some(path => path.includes("draft-only")));
+  assert.ok(!paths.some((path) => path.includes("draft-only")));
   const origin = "https://synthetic.invalid";
   const xml = sitemapXml(origin, paths);
   const canonical = canonicalLink(origin, "/pages/release-example")[0].href;

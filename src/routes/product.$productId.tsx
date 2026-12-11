@@ -4,7 +4,7 @@ import { ProductView } from "@/components/site/product-view";
 import { ProductFaq } from "@/components/site/product-faq";
 import { ReviewsPanel } from "@/components/site/reviews-panel";
 import { getProductReviewsFn } from "@/server/catalog/review-api";
-import { breadcrumbLd, canonicalLink, productLd } from "@/lib/seo";
+import { breadcrumbLd, canonicalLink, productLd, socialMeta } from "@/lib/seo";
 import type { VariantChoice } from "@/lib/store-types";
 import { getProduct, getProductFaqs } from "@/server/storefront/api";
 import { getSeoOrigin } from "@/server/seo/api";
@@ -29,6 +29,16 @@ export const Route = createFileRoute("/product/$productId")({
       meta: [
         { title: product?.seoTitle || "محصول شاهو" },
         { name: "description", content: product?.seoDescription || "" },
+        ...(product
+          ? socialMeta({
+              origin,
+              path: `/product/${product.slug}`,
+              title: product.seoTitle || product.name,
+              description: product.seoDescription || product.shortDescription || "",
+              image: product.imageUrl,
+              type: "product",
+            })
+          : []),
       ],
       links: product ? canonicalLink(origin, `/product/${product.slug}`) : [],
     };
@@ -39,7 +49,10 @@ export const Route = createFileRoute("/product/$productId")({
 function ProductPage() {
   const { product, origin, reviews, faqs } = Route.useLoaderData();
   const { sku } = Route.useSearch();
-  const variant = product.variants.find((item) => item.sku === sku) ?? product.variants.find((item: VariantChoice) => item.isDefault) ?? product.variants[0];
+  const variant =
+    product.variants.find((item) => item.sku === sku) ??
+    product.variants.find((item: VariantChoice) => item.isDefault) ??
+    product.variants[0];
   return (
     <>
       <JsonLd

@@ -42,14 +42,8 @@ export const dbSource: DbSource = databasePlan.source === "postgres" ? "neon" : 
  *   const rows2 = await sql.query("select * from todos where id = $1", [id]);
  */
 export interface Sql {
-  <T = Record<string, unknown>>(
-    strings: TemplateStringsArray,
-    ...values: unknown[]
-  ): Promise<T[]>;
-  query<T = Record<string, unknown>>(
-    text: string,
-    params?: unknown[],
-  ): Promise<T[]>;
+  <T = Record<string, unknown>>(strings: TemplateStringsArray, ...values: unknown[]): Promise<T[]>;
+  query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]>;
 }
 
 /**
@@ -103,13 +97,18 @@ function toSql(run: Run): Sql {
 
 /** One node-postgres pool shared by raw SQL and Drizzle for this process. */
 export async function getPgPool(): Promise<import("pg").Pool> {
-  if (dbSource !== "neon" || !databaseUrl) throw new Error("PostgreSQL pool is unavailable on the PGlite backend");
+  if (dbSource !== "neon" || !databaseUrl)
+    throw new Error("PostgreSQL pool is unavailable on the PGlite backend");
   globalRef.__pgPoolPromise__ ??= (async () => {
     const { Pool, types } = await import("pg");
     types.setTypeParser(OID_INT8, Number);
     types.setTypeParser(OID_DATE, identity);
     types.setTypeParser(OID_INTERVAL, identity);
-    const pool = new Pool({ connectionString: databaseUrl, max: 5, connectionTimeoutMillis: 10_000 });
+    const pool = new Pool({
+      connectionString: databaseUrl,
+      max: 5,
+      connectionTimeoutMillis: 10_000,
+    });
     attachIdlePgPoolErrorHandler(pool);
     return pool;
   })().catch((err) => {
@@ -120,14 +119,18 @@ export async function getPgPool(): Promise<import("pg").Pool> {
 }
 
 function createNeonSql(): Promise<Sql> {
-  globalRef.__pgSqlPromise__ ??= getPgPool().then((pool) => toSql(async <T>(text: string, params: unknown[]) => {
-    const res = await pool.query(text, params);
-    return res.rows as T[];
-  })).catch((err) => {
-    globalRef.__pgSqlPromise__ = undefined;
-    // A Postgres failure must not be reinterpreted as permission to open PGlite.
-    throw err;
-  });
+  globalRef.__pgSqlPromise__ ??= getPgPool()
+    .then((pool) =>
+      toSql(async <T>(text: string, params: unknown[]) => {
+        const res = await pool.query(text, params);
+        return res.rows as T[];
+      }),
+    )
+    .catch((err) => {
+      globalRef.__pgSqlPromise__ = undefined;
+      // A Postgres failure must not be reinterpreted as permission to open PGlite.
+      throw err;
+    });
   return globalRef.__pgSqlPromise__;
 }
 
@@ -157,8 +160,8 @@ async function createPgliteSql(): Promise<Sql> {
 
   // Apply migrations/ (the single schema source) so preview matches production.
   // SQL is inlined by the bundler via import.meta.glob (no runtime fs); applied
-  // files are tracked in _migrations. The glob does not descend, so the opt-in
-  // auth schema under migrations/auth/ stays out. Runs once per module instance
+  // files are tracked in _migrations. The glob does not descend into
+  // subdirectories. Runs once per module instance
   // — so an HMR reload after adding a migration file applies it live — with
   // passes serialized on a global chain so concurrent callers never
   // double-apply.
@@ -173,9 +176,7 @@ async function createPgliteSql(): Promise<Sql> {
     } catch {
       return;
     }
-    const doneRows = await pg.query<{ name: string }>(
-      "select name from _migrations",
-    );
+    const doneRows = await pg.query<{ name: string }>("select name from _migrations");
     const done = doneRows.rows.map((r) => r.name);
     for (const { name, path } of pendingMigrations(Object.keys(migrations), done)) {
       // Apply + record atomically (parity with scripts/migrate.mjs) so a failed
@@ -227,8 +228,8 @@ export function getSql(): Promise<Sql> {
 
 /**
  * The shared PGLite instance (preview only), with `migrations/*.sql` applied.
- * Lets Better Auth persist to the SAME embedded DB as app data in preview (via a
- * Kysely dialect). Throws when `DATABASE_URL` is set (that path uses Neon).
+ * Used by `src/server/db/client.ts` and DB tests. Throws when `DATABASE_URL` is
+ * set (that path uses Postgres).
  */
 export async function getPglite(): Promise<import("@electric-sql/pglite").PGlite> {
   if (dbSource !== "pglite") {

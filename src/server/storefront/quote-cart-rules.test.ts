@@ -50,6 +50,7 @@ const migrationFiles = [
   "0010_batch_04_home_sections.sql",
   "0011_batch_05_customer_account.sql",
   "0012_batch_07_inventory_audit.sql",
+  "0026_coupon_per_customer_limit.sql",
 ];
 
 let integrationReady: Promise<void> | null = null;
@@ -96,7 +97,10 @@ async function invokeQuote(items: Array<{ variantId: string; quantity: number }>
 test("quoteCart uses the database query path and keeps valid lines", async () => {
   await prepareQuoteDatabase();
   const result = await invokeQuote([{ variantId: "quote-test-variant", quantity: 2 }]);
-  assert.deepEqual(result.lines.map((line) => [line.variantId, line.quantity]), [["quote-test-variant", 2]]);
+  assert.deepEqual(
+    result.lines.map((line) => [line.variantId, line.quantity]),
+    [["quote-test-variant", 2]],
+  );
   assert.equal(result.subtotalIrr, 2000);
 });
 
@@ -106,24 +110,60 @@ test("quoteCart rejects missing variants and lines whose state changes after ins
   const missing = await invokeQuote([{ variantId: "does-not-exist", quantity: 1 }]);
   assert.deepEqual(missing.lines, []);
 
-  await db.update(productVariants).set({ status: "inactive" }).where(eq(productVariants.id, "quote-test-variant"));
-  assert.deepEqual((await invokeQuote([{ variantId: "quote-test-variant", quantity: 1 }])).lines, []);
-  await db.update(productVariants).set({ status: "active", deletedAt: new Date() }).where(eq(productVariants.id, "quote-test-variant"));
-  assert.deepEqual((await invokeQuote([{ variantId: "quote-test-variant", quantity: 1 }])).lines, []);
-  await db.update(productVariants).set({ deletedAt: null }).where(eq(productVariants.id, "quote-test-variant"));
-  await db.update(products).set({ deletedAt: new Date() }).where(eq(products.id, "quote-test-product"));
-  assert.deepEqual((await invokeQuote([{ variantId: "quote-test-variant", quantity: 1 }])).lines, []);
+  await db
+    .update(productVariants)
+    .set({ status: "inactive" })
+    .where(eq(productVariants.id, "quote-test-variant"));
+  assert.deepEqual(
+    (await invokeQuote([{ variantId: "quote-test-variant", quantity: 1 }])).lines,
+    [],
+  );
+  await db
+    .update(productVariants)
+    .set({ status: "active", deletedAt: new Date() })
+    .where(eq(productVariants.id, "quote-test-variant"));
+  assert.deepEqual(
+    (await invokeQuote([{ variantId: "quote-test-variant", quantity: 1 }])).lines,
+    [],
+  );
+  await db
+    .update(productVariants)
+    .set({ deletedAt: null })
+    .where(eq(productVariants.id, "quote-test-variant"));
+  await db
+    .update(products)
+    .set({ deletedAt: new Date() })
+    .where(eq(products.id, "quote-test-product"));
+  assert.deepEqual(
+    (await invokeQuote([{ variantId: "quote-test-variant", quantity: 1 }])).lines,
+    [],
+  );
 });
 
 test("quoteCart rejects inactive and deleted categories without exposing database details", async () => {
   await prepareQuoteDatabase();
   const db = await getDb();
   await db.update(products).set({ deletedAt: null }).where(eq(products.id, "quote-test-product"));
-  await db.update(productCategories).set({ isActive: false }).where(eq(productCategories.id, "quote-test-category"));
-  assert.deepEqual((await invokeQuote([{ variantId: "quote-test-variant", quantity: 1 }])).lines, []);
-  await db.update(productCategories).set({ isActive: true, deletedAt: new Date() }).where(eq(productCategories.id, "quote-test-category"));
-  assert.deepEqual((await invokeQuote([{ variantId: "quote-test-variant", quantity: 1 }])).lines, []);
-  await db.update(productCategories).set({ deletedAt: null }).where(eq(productCategories.id, "quote-test-category"));
+  await db
+    .update(productCategories)
+    .set({ isActive: false })
+    .where(eq(productCategories.id, "quote-test-category"));
+  assert.deepEqual(
+    (await invokeQuote([{ variantId: "quote-test-variant", quantity: 1 }])).lines,
+    [],
+  );
+  await db
+    .update(productCategories)
+    .set({ isActive: true, deletedAt: new Date() })
+    .where(eq(productCategories.id, "quote-test-category"));
+  assert.deepEqual(
+    (await invokeQuote([{ variantId: "quote-test-variant", quantity: 1 }])).lines,
+    [],
+  );
+  await db
+    .update(productCategories)
+    .set({ deletedAt: null })
+    .where(eq(productCategories.id, "quote-test-category"));
   const result = await invokeQuote([{ variantId: "quote-test-variant", quantity: 1 }]);
   assert.equal(result.lines.length, 1);
   assert.doesNotMatch(JSON.stringify(result), /select|relation|password|database/i);

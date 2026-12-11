@@ -172,6 +172,7 @@ REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 GRANT USAGE ON SCHEMA public TO :"runtime";
 REVOKE ALL ON ALL TABLES IN SCHEMA public FROM :"runtime";
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO :"runtime";
+REVOKE UPDATE, DELETE, TRUNCATE ON public.audit_logs FROM :"runtime";
 REVOKE ALL ON public._migrations FROM :"runtime";
 GRANT SELECT ON public._migrations TO :"runtime";
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO :"runtime";
@@ -214,6 +215,7 @@ COMMIT;
         if ($resumeWorker) { Enable-ScheduledTask -TaskName $workerName | Out-Null }
         $quiescing = $false
         Write-Host "Validated restore complete. Retained database: $retained; protected recovery directory: $work. Verify application readiness and media before reopening traffic."
+        Write-Host "Run the post-restore checks in docs/BACKUP_RESTORE_RUNBOOK.md (section 6)."
     } catch {
         $recovered = -not $cutoverAttempted
         if ($recovered -and $fenced) {

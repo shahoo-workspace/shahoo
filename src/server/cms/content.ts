@@ -37,7 +37,12 @@ import {
 import { parseProfileContact } from "../../lib/public-profile.ts";
 import { writeAudit } from "../auth/audit.ts";
 import { objectNameForStorageKey, openStorage } from "../media/disk.ts";
-import { lockLiveMediaAsset, mediaInUse, removeFileOrRecord, retryPendingMediaCleanup } from "../media/lock.ts";
+import {
+  lockLiveMediaAsset,
+  mediaInUse,
+  removeFileOrRecord,
+  retryPendingMediaCleanup,
+} from "../media/lock.ts";
 import * as schema from "../db/schema.ts";
 import {
   articleCategories,
@@ -62,10 +67,14 @@ function readConfig(value: unknown): SectionConfigDraft {
   if (!value || typeof value !== "object") return {};
   const record = value as SectionConfigDraft;
   const flags = Array.isArray(record.flags)
-    ? record.flags.filter((flag) => flag === "featured" || flag === "best" || flag === "offer" || flag === "newest")
+    ? record.flags.filter(
+        (flag) => flag === "featured" || flag === "best" || flag === "offer" || flag === "newest",
+      )
     : undefined;
   const items = Array.isArray(record.items)
-    ? record.items.filter((item) => item && typeof item.title === "string" && typeof item.text === "string")
+    ? record.items.filter(
+        (item) => item && typeof item.title === "string" && typeof item.text === "string",
+      )
     : undefined;
   return {
     limit: typeof record.limit === "number" ? record.limit : undefined,
@@ -109,15 +118,40 @@ async function transactionResult(
 }
 
 async function lockTable(tx: Database, table: "homepage_sections" | "banners"): Promise<void> {
-  if (table === "homepage_sections") await tx.execute(sql`select id from homepage_sections for update`);
+  if (table === "homepage_sections")
+    await tx.execute(sql`select id from homepage_sections for update`);
   else await tx.execute(sql`select id from banners for update`);
 }
 
 export type CmsContentPreview =
-  | { kind: "page"; title: string; body: string; slug: string; status: "draft" | "published"; seoTitle: string; seoDescription: string }
-  | { kind: "article"; title: string; body: string; slug: string; status: "draft" | "published"; excerpt: string; authorName: string; readMinutes: number; categoryName: string; coverUrl: string | null; coverAlt: string };
+  | {
+      kind: "page";
+      title: string;
+      body: string;
+      slug: string;
+      status: "draft" | "published";
+      seoTitle: string;
+      seoDescription: string;
+    }
+  | {
+      kind: "article";
+      title: string;
+      body: string;
+      slug: string;
+      status: "draft" | "published";
+      excerpt: string;
+      authorName: string;
+      readMinutes: number;
+      categoryName: string;
+      coverUrl: string | null;
+      coverAlt: string;
+    };
 
-export async function loadContentPreview(db: Database, entityType: "page" | "article", entityId: string): Promise<CmsContentPreview | null> {
+export async function loadContentPreview(
+  db: Database,
+  entityType: "page" | "article",
+  entityId: string,
+): Promise<CmsContentPreview | null> {
   if (entityType === "page") {
     const [page] = await db.select().from(sitePages).where(eq(sitePages.id, entityId)).limit(1);
     if (!page) return null;
@@ -131,18 +165,25 @@ export async function loadContentPreview(db: Database, entityType: "page" | "art
       seoDescription: page.seoDescription,
     };
   }
-  const [article] = await db.select().from(articles)
+  const [article] = await db
+    .select()
+    .from(articles)
     .where(and(eq(articles.id, entityId), isNull(articles.deletedAt)))
     .limit(1);
   if (!article) return null;
   const [category] = article.categoryId
-    ? await db.select({ name: articleCategories.name }).from(articleCategories).where(eq(articleCategories.id, article.categoryId)).limit(1)
+    ? await db
+        .select({ name: articleCategories.name })
+        .from(articleCategories)
+        .where(eq(articleCategories.id, article.categoryId))
+        .limit(1)
     : [];
   const [cover] = article.coverMediaId
-    ? await db.select({ publicUrl: mediaAssets.publicUrl, alt: mediaAssets.alt })
-      .from(mediaAssets)
-      .where(and(eq(mediaAssets.id, article.coverMediaId), isNull(mediaAssets.deletedAt)))
-      .limit(1)
+    ? await db
+        .select({ publicUrl: mediaAssets.publicUrl, alt: mediaAssets.alt })
+        .from(mediaAssets)
+        .where(and(eq(mediaAssets.id, article.coverMediaId), isNull(mediaAssets.deletedAt)))
+        .limit(1)
     : [];
   return {
     kind: "article",
@@ -162,22 +203,55 @@ export async function loadContentPreview(db: Database, entityType: "page" | "art
 export { DEFAULT_PRODUCT_FAQS, DEFAULT_TRUST_MARKS } from "../../lib/cms-defaults.ts";
 
 export async function loadCmsDesk(db: Database): Promise<CmsDesk> {
-  const [sectionRows, bannerRows, menuRows, itemRows, pageRows, articleRows, categoryRows, productRows, mediaRows, settingRows, links] =
-    await Promise.all([
-      db.select().from(homepageSections).orderBy(asc(homepageSections.sortOrder)),
-      db.select().from(banners).where(eq(banners.placement, "home-hero")).orderBy(asc(banners.sortOrder)),
-      db.select().from(navigationMenus),
-      db.select().from(navigationItems).orderBy(asc(navigationItems.sortOrder)),
-      db.select().from(sitePages).orderBy(asc(sitePages.slug)),
-      db.select().from(articles).where(isNull(articles.deletedAt)).orderBy(desc(articles.updatedAt)).limit(100),
-      db.select().from(articleCategories).orderBy(asc(articleCategories.sortOrder)),
-      db.select({ id: products.id, name: products.name }).from(products).where(isNull(products.deletedAt)).orderBy(asc(products.name)),
-      db.select().from(mediaAssets).where(isNull(mediaAssets.deletedAt)).orderBy(desc(mediaAssets.createdAt)).limit(100),
-      db.select().from(settings),
-      db.select().from(articleProducts),
-    ]);
+  const [
+    sectionRows,
+    bannerRows,
+    menuRows,
+    itemRows,
+    pageRows,
+    articleRows,
+    categoryRows,
+    productRows,
+    mediaRows,
+    settingRows,
+    links,
+  ] = await Promise.all([
+    db.select().from(homepageSections).orderBy(asc(homepageSections.sortOrder)),
+    db
+      .select()
+      .from(banners)
+      .where(eq(banners.placement, "home-hero"))
+      .orderBy(asc(banners.sortOrder)),
+    db.select().from(navigationMenus),
+    db.select().from(navigationItems).orderBy(asc(navigationItems.sortOrder)),
+    db.select().from(sitePages).orderBy(asc(sitePages.slug)),
+    db
+      .select()
+      .from(articles)
+      .where(isNull(articles.deletedAt))
+      .orderBy(desc(articles.updatedAt))
+      .limit(100),
+    db.select().from(articleCategories).orderBy(asc(articleCategories.sortOrder)),
+    db
+      .select({ id: products.id, name: products.name })
+      .from(products)
+      .where(isNull(products.deletedAt))
+      .orderBy(asc(products.name)),
+    db
+      .select()
+      .from(mediaAssets)
+      .where(isNull(mediaAssets.deletedAt))
+      .orderBy(desc(mediaAssets.createdAt))
+      .limit(100),
+    db.select().from(settings),
+    db.select().from(articleProducts),
+  ]);
   const settingsMap = new Map(settingRows.map((row) => [row.key, row.value]));
-  const story = (settingsMap.get("store.story") ?? {}) as { title?: string; about?: string; philosophy?: string };
+  const story = (settingsMap.get("store.story") ?? {}) as {
+    title?: string;
+    about?: string;
+    philosophy?: string;
+  };
   const promo = (settingsMap.get("header.promo") ?? {}) as { text?: string };
   const profile = (settingsMap.get("store.profile") ?? {}) as {
     brandName?: string;
@@ -230,19 +304,26 @@ export async function loadCmsDesk(db: Database): Promise<CmsDesk> {
     layout: (() => {
       const value = settingsMap.get("store.layout");
       const config = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
-      const clamp = (n: unknown, fallback: number, min: number, max: number) => typeof n === "number" && Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
+      const clamp = (n: unknown, fallback: number, min: number, max: number) =>
+        typeof n === "number" && Number.isFinite(n)
+          ? Math.min(max, Math.max(min, Math.round(n)))
+          : fallback;
       return {
         stickyHeader: config.stickyHeader !== false,
         headerLogoHeight: clamp(config.headerLogoHeight, 56, 40, 80),
         footerLogoHeight: clamp(config.footerLogoHeight, 112, 64, 144),
-        footerAlignment: config.footerAlignment === "center" ? "center" as const : "start" as const,
+        footerAlignment:
+          config.footerAlignment === "center" ? ("center" as const) : ("start" as const),
       };
     })(),
     carousel: (() => {
       const value = settingsMap.get("home.carousel");
       const config = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
       const interval = typeof config.intervalMs === "number" ? config.intervalMs : 6500;
-      return { autoPlay: config.autoPlay !== false, intervalMs: Math.min(15000, Math.max(3000, interval)) };
+      return {
+        autoPlay: config.autoPlay !== false,
+        intervalMs: Math.min(15000, Math.max(3000, interval)),
+      };
     })(),
     storyTitle: story.title ?? "",
     storyAbout: story.about ?? "",
@@ -333,28 +414,53 @@ export async function loadCmsDesk(db: Database): Promise<CmsDesk> {
   };
 }
 
-export async function applySiteCopy(db: Database, actorId: string, input: CopyDraft): Promise<CmsResult> {
+export async function applySiteCopy(
+  db: Database,
+  actorId: string,
+  input: CopyDraft,
+): Promise<CmsResult> {
   const storyTitle = cleanInline(input.storyTitle, 2, 80);
   const storyAbout = cleanBody(input.storyAbout, 2, 2000);
   const storyPhilosophy = cleanBody(input.storyPhilosophy, 2, 2000);
   const promo = cleanInline(input.promo, 2, 180);
   if (!storyTitle || !storyAbout || !storyPhilosophy || !promo) {
-    return { ok: false, message: "عنوان، معرفی، فلسفه و نوار بالای سایت باید متن امن و کوتاه باشند." };
+    return {
+      ok: false,
+      message: "عنوان، معرفی، فلسفه و نوار بالای سایت باید متن امن و کوتاه باشند.",
+    };
   }
   return transactionResult(db, async (tx, deny) => {
-    await tx.execute(sql`select key from settings where key in ('store.story', 'header.promo', 'brand.logos') for update`);
+    await tx.execute(
+      sql`select key from settings where key in ('store.story', 'header.promo', 'brand.logos') for update`,
+    );
     const rows = await tx
       .select()
       .from(settings)
-      .where(or(eq(settings.key, "store.story"), eq(settings.key, "header.promo"), eq(settings.key, "brand.logos"))).for("update");
-    if (!rows.some((row) => row.key === "store.story") || !rows.some((row) => row.key === "header.promo")) {
+      .where(
+        or(
+          eq(settings.key, "store.story"),
+          eq(settings.key, "header.promo"),
+          eq(settings.key, "brand.logos"),
+        ),
+      )
+      .for("update");
+    if (
+      !rows.some((row) => row.key === "store.story") ||
+      !rows.some((row) => row.key === "header.promo")
+    ) {
       deny("متن معرفی فروشگاه پیدا نشد.");
     }
     await tx
       .update(settings)
-      .set({ value: { title: storyTitle, about: storyAbout, philosophy: storyPhilosophy }, updatedAt: new Date() })
+      .set({
+        value: { title: storyTitle, about: storyAbout, philosophy: storyPhilosophy },
+        updatedAt: new Date(),
+      })
       .where(eq(settings.key, "store.story"));
-    await tx.update(settings).set({ value: { text: promo }, updatedAt: new Date() }).where(eq(settings.key, "header.promo"));
+    await tx
+      .update(settings)
+      .set({ value: { text: promo }, updatedAt: new Date() })
+      .where(eq(settings.key, "header.promo"));
     await writeAudit(tx, {
       actorType: "admin",
       actorId,
@@ -365,33 +471,86 @@ export async function applySiteCopy(db: Database, actorId: string, input: CopyDr
   });
 }
 
-export async function applyCarouselSettings(db: Database, actorId: string, input: { autoPlay: boolean; intervalMs: number }): Promise<CmsResult> {
+export async function applyCarouselSettings(
+  db: Database,
+  actorId: string,
+  input: { autoPlay: boolean; intervalMs: number },
+): Promise<CmsResult> {
   if (!Number.isInteger(input.intervalMs) || input.intervalMs < 3000 || input.intervalMs > 15000) {
     return { ok: false, message: "فاصله نمایش باید بین ۳۰۰۰ تا ۱۵۰۰۰ میلی‌ثانیه باشد." };
   }
   return transactionResult(db, async (tx) => {
-    const [row] = await tx.select().from(settings).where(eq(settings.key, "home.carousel")).for("update");
+    const [row] = await tx
+      .select()
+      .from(settings)
+      .where(eq(settings.key, "home.carousel"))
+      .for("update");
     const value = { autoPlay: input.autoPlay, intervalMs: input.intervalMs };
-    if (row) await tx.update(settings).set({ value, updatedAt: new Date() }).where(eq(settings.key, "home.carousel"));
+    if (row)
+      await tx
+        .update(settings)
+        .set({ value, updatedAt: new Date() })
+        .where(eq(settings.key, "home.carousel"));
     else await tx.insert(settings).values({ key: "home.carousel", value, updatedAt: new Date() });
-    await writeAudit(tx, { actorType: "admin", actorId, action: "content.carousel_settings_updated", entityType: "settings", entityId: "home.carousel" });
+    await writeAudit(tx, {
+      actorType: "admin",
+      actorId,
+      action: "content.carousel_settings_updated",
+      entityType: "settings",
+      entityId: "home.carousel",
+    });
   });
 }
 
-export async function applyStoreLayout(db: Database, actorId: string, input: StoreLayoutDraft): Promise<CmsResult> {
-  if (typeof input.stickyHeader !== "boolean" || !Number.isInteger(input.headerLogoHeight) || input.headerLogoHeight < 40 || input.headerLogoHeight > 80 || !Number.isInteger(input.footerLogoHeight) || input.footerLogoHeight < 64 || input.footerLogoHeight > 144 || !["start", "center"].includes(input.footerAlignment)) {
-    return { ok: false, message: "تنظیمات چیدمان معتبر نیست؛ اندازه لوگوی هدر باید ۴۰ تا ۸۰ و فوتر ۶۴ تا ۱۴۴ پیکسل باشد." };
+export async function applyStoreLayout(
+  db: Database,
+  actorId: string,
+  input: StoreLayoutDraft,
+): Promise<CmsResult> {
+  if (
+    typeof input.stickyHeader !== "boolean" ||
+    !Number.isInteger(input.headerLogoHeight) ||
+    input.headerLogoHeight < 40 ||
+    input.headerLogoHeight > 80 ||
+    !Number.isInteger(input.footerLogoHeight) ||
+    input.footerLogoHeight < 64 ||
+    input.footerLogoHeight > 144 ||
+    !["start", "center"].includes(input.footerAlignment)
+  ) {
+    return {
+      ok: false,
+      message:
+        "تنظیمات چیدمان معتبر نیست؛ اندازه لوگوی هدر باید ۴۰ تا ۸۰ و فوتر ۶۴ تا ۱۴۴ پیکسل باشد.",
+    };
   }
   return transactionResult(db, async (tx) => {
-    const [row] = await tx.select().from(settings).where(eq(settings.key, "store.layout")).for("update");
+    const [row] = await tx
+      .select()
+      .from(settings)
+      .where(eq(settings.key, "store.layout"))
+      .for("update");
     const value = { ...input };
-    if (row) await tx.update(settings).set({ value, updatedAt: new Date() }).where(eq(settings.key, "store.layout"));
+    if (row)
+      await tx
+        .update(settings)
+        .set({ value, updatedAt: new Date() })
+        .where(eq(settings.key, "store.layout"));
     else await tx.insert(settings).values({ key: "store.layout", value, updatedAt: new Date() });
-    await writeAudit(tx, { actorType: "admin", actorId, action: "store.layout_updated", entityType: "settings", entityId: "store.layout" });
+    await writeAudit(tx, {
+      actorType: "admin",
+      actorId,
+      action: "store.layout_updated",
+      entityType: "settings",
+      entityId: "store.layout",
+    });
   });
 }
 
-export async function applyProductFaqs(db: Database, actorId: string, faqs: FaqItemDraft[]): Promise<CmsResult> {
+export async function applyProductFaqs(
+  db: Database,
+  actorId: string,
+  faqs: FaqItemDraft[],
+): Promise<CmsResult> {
   if (!Array.isArray(faqs)) {
     return { ok: false, message: "داده‌های پرسش و پاسخ معتبر نیست." };
   }
@@ -405,11 +564,20 @@ export async function applyProductFaqs(db: Database, actorId: string, faqs: FaqI
   }
 
   return transactionResult(db, async (tx) => {
-    const [row] = await tx.select().from(settings).where(eq(settings.key, "store.product_faqs")).for("update");
+    const [row] = await tx
+      .select()
+      .from(settings)
+      .where(eq(settings.key, "store.product_faqs"))
+      .for("update");
     if (row) {
-      await tx.update(settings).set({ value: faqs, updatedAt: new Date() }).where(eq(settings.key, "store.product_faqs"));
+      await tx
+        .update(settings)
+        .set({ value: faqs, updatedAt: new Date() })
+        .where(eq(settings.key, "store.product_faqs"));
     } else {
-      await tx.insert(settings).values({ key: "store.product_faqs", value: faqs, updatedAt: new Date() });
+      await tx
+        .insert(settings)
+        .values({ key: "store.product_faqs", value: faqs, updatedAt: new Date() });
     }
     await writeAudit(tx, {
       actorType: "admin",
@@ -422,7 +590,11 @@ export async function applyProductFaqs(db: Database, actorId: string, faqs: FaqI
   });
 }
 
-export async function applyTrustMarks(db: Database, actorId: string, marks: TrustMarkDraft[]): Promise<CmsResult> {
+export async function applyTrustMarks(
+  db: Database,
+  actorId: string,
+  marks: TrustMarkDraft[],
+): Promise<CmsResult> {
   if (!Array.isArray(marks)) {
     return { ok: false, message: "داده‌های نماد اعتماد معتبر نیست." };
   }
@@ -436,11 +608,20 @@ export async function applyTrustMarks(db: Database, actorId: string, marks: Trus
   }
 
   return transactionResult(db, async (tx) => {
-    const [row] = await tx.select().from(settings).where(eq(settings.key, "store.trust_marks")).for("update");
+    const [row] = await tx
+      .select()
+      .from(settings)
+      .where(eq(settings.key, "store.trust_marks"))
+      .for("update");
     if (row) {
-      await tx.update(settings).set({ value: marks, updatedAt: new Date() }).where(eq(settings.key, "store.trust_marks"));
+      await tx
+        .update(settings)
+        .set({ value: marks, updatedAt: new Date() })
+        .where(eq(settings.key, "store.trust_marks"));
     } else {
-      await tx.insert(settings).values({ key: "store.trust_marks", value: marks, updatedAt: new Date() });
+      await tx
+        .insert(settings)
+        .values({ key: "store.trust_marks", value: marks, updatedAt: new Date() });
     }
     await writeAudit(tx, {
       actorType: "admin",
@@ -453,42 +634,79 @@ export async function applyTrustMarks(db: Database, actorId: string, marks: Trus
   });
 }
 
-export async function applyBrandSettings(db: Database, actorId: string, input: BrandSettingsDraft): Promise<CmsResult> {
+export async function applyBrandSettings(
+  db: Database,
+  actorId: string,
+  input: BrandSettingsDraft,
+): Promise<CmsResult> {
   const brandName = cleanInline(input.brandName, 2, 80);
   const tagline = cleanInline(input.tagline, 0, 180);
   const copyright = cleanInline(input.copyright, 0, 180);
   const parseLogo = (value: string): string | null => {
     const local = value.trim();
-    if (/^\/assets\/brand\/[A-Za-z0-9._/-]+\.(?:png|jpe?g|webp)$/i.test(local) && !local.includes("..")) return local;
+    if (
+      /^\/assets\/brand\/[A-Za-z0-9._/-]+\.(?:png|jpe?g|webp)$/i.test(local) &&
+      !local.includes("..")
+    )
+      return local;
     if (/^\/media\/file\/[A-Za-z0-9_-]{8,80}$/.test(local)) return local;
     return parseExternalMediaUrl(local);
   };
   const headerLogo = parseLogo(input.headerLogo);
   const footerLogo = parseLogo(input.footerLogo);
   if (!brandName || tagline === null || copyright === null || !headerLogo || !footerLogo) {
-    return { ok: false, message: "نام برند، شعار، کپی‌رایت یا نشانی لوگو معتبر نیست. لوگو باید PNG، JPG یا WebP از مسیر رسانه برند یا HTTPS باشد." };
+    return {
+      ok: false,
+      message:
+        "نام برند، شعار، کپی‌رایت یا نشانی لوگو معتبر نیست. لوگو باید PNG، JPG یا WebP از مسیر رسانه برند یا HTTPS باشد.",
+    };
   }
   return transactionResult(db, async (tx, deny) => {
-    const rows = await tx.select().from(settings).where(or(eq(settings.key, "store.profile"), eq(settings.key, "brand.logos"))).for("update");
+    const rows = await tx
+      .select()
+      .from(settings)
+      .where(or(eq(settings.key, "store.profile"), eq(settings.key, "brand.logos")))
+      .for("update");
     const profileRow = rows.find((row) => row.key === "store.profile");
     const logosRow = rows.find((row) => row.key === "brand.logos");
     if (!profileRow || !logosRow) deny("تنظیمات برند پیدا نشد.");
     for (const logoUrl of [headerLogo, footerLogo]) {
       if (logoUrl.startsWith("/media/file/")) {
-        const [asset] = await tx.select({ id: mediaAssets.id, mimeType: mediaAssets.mimeType }).from(mediaAssets)
-          .where(and(eq(mediaAssets.publicUrl, logoUrl), isNull(mediaAssets.deletedAt))).limit(1);
+        const [asset] = await tx
+          .select({ id: mediaAssets.id, mimeType: mediaAssets.mimeType })
+          .from(mediaAssets)
+          .where(and(eq(mediaAssets.publicUrl, logoUrl), isNull(mediaAssets.deletedAt)))
+          .limit(1);
         if (!asset || !["image/png", "image/jpeg", "image/webp"].includes(asset.mimeType)) {
           deny("لوگوی انتخاب‌شده باید رسانه فعال PNG، JPG یا WebP در کتابخانه باشد.");
         }
       }
     }
-    const profile = profileRow!.value && typeof profileRow!.value === "object" ? (profileRow!.value as Record<string, unknown>) : {};
-    const logos = logosRow!.value && typeof logosRow!.value === "object" ? (logosRow!.value as Record<string, unknown>) : {};
-    await tx.update(settings).set({ value: { ...profile, brandName, tagline, copyright }, updatedAt: new Date() }).where(eq(settings.key, "store.profile"));
-    await tx.update(settings).set({
-      value: { ...logos, header: headerLogo, footer: footerLogo, headerPng: headerLogo, footerPng: footerLogo },
-      updatedAt: new Date(),
-    }).where(eq(settings.key, "brand.logos"));
+    const profile =
+      profileRow!.value && typeof profileRow!.value === "object"
+        ? (profileRow!.value as Record<string, unknown>)
+        : {};
+    const logos =
+      logosRow!.value && typeof logosRow!.value === "object"
+        ? (logosRow!.value as Record<string, unknown>)
+        : {};
+    await tx
+      .update(settings)
+      .set({ value: { ...profile, brandName, tagline, copyright }, updatedAt: new Date() })
+      .where(eq(settings.key, "store.profile"));
+    await tx
+      .update(settings)
+      .set({
+        value: {
+          ...logos,
+          header: headerLogo,
+          footer: footerLogo,
+          headerPng: headerLogo,
+          footerPng: footerLogo,
+        },
+        updatedAt: new Date(),
+      })
+      .where(eq(settings.key, "brand.logos"));
     await writeAudit(tx, {
       actorType: "admin",
       actorId,
@@ -499,16 +717,26 @@ export async function applyBrandSettings(db: Database, actorId: string, input: B
   });
 }
 
-export async function applyStoreProfile(db: Database, actorId: string, input: ProfileDraft): Promise<CmsResult> {
+export async function applyStoreProfile(
+  db: Database,
+  actorId: string,
+  input: ProfileDraft,
+): Promise<CmsResult> {
   const parsed = parseProfileContact(input);
   if (!parsed.ok) return parsed;
   return transactionResult(db, async (tx, deny) => {
-    const [row] = await tx.select().from(settings).where(eq(settings.key, "store.profile")).for("update").limit(1);
+    const [row] = await tx
+      .select()
+      .from(settings)
+      .where(eq(settings.key, "store.profile"))
+      .for("update")
+      .limit(1);
     if (!row) {
       deny("اطلاعات فروشگاه پیدا نشد.");
       return;
     }
-    const current = row.value && typeof row.value === "object" ? (row.value as Record<string, unknown>) : {};
+    const current =
+      row.value && typeof row.value === "object" ? (row.value as Record<string, unknown>) : {};
     await tx
       .update(settings)
       .set({
@@ -518,7 +746,8 @@ export async function applyStoreProfile(db: Database, actorId: string, input: Pr
           copyright: typeof current.copyright === "string" ? current.copyright : "",
           phone: parsed.value.phone,
           supportHours: input.supportHours?.trim() ?? current.supportHours ?? "",
-          trackingInstructions: input.trackingInstructions?.trim() ?? current.trackingInstructions ?? "",
+          trackingInstructions:
+            input.trackingInstructions?.trim() ?? current.trackingInstructions ?? "",
           returnInstructions: input.returnInstructions?.trim() ?? current.returnInstructions ?? "",
           whatsapp: parsed.value.whatsapp,
           email: parsed.value.email,
@@ -539,7 +768,11 @@ export async function applyStoreProfile(db: Database, actorId: string, input: Pr
   });
 }
 
-export async function applySectionUpdate(db: Database, actorId: string, input: SectionDraft): Promise<CmsResult> {
+export async function applySectionUpdate(
+  db: Database,
+  actorId: string,
+  input: SectionDraft,
+): Promise<CmsResult> {
   return transactionResult(db, async (tx, deny) => {
     await lockTable(tx, "homepage_sections");
     const [row] = await tx.select().from(homepageSections).where(eq(homepageSections.id, input.id));
@@ -557,7 +790,10 @@ export async function applySectionUpdate(db: Database, actorId: string, input: S
       return;
     }
     if (!input.isActive) {
-      const active = await tx.select({ id: homepageSections.id }).from(homepageSections).where(eq(homepageSections.isActive, true));
+      const active = await tx
+        .select({ id: homepageSections.id })
+        .from(homepageSections)
+        .where(eq(homepageSections.isActive, true));
       if (row.isActive && active.length <= 1) {
         deny("حداقل یک بخش فعال باید بماند.");
         return;
@@ -585,11 +821,18 @@ export async function applySectionUpdate(db: Database, actorId: string, input: S
   });
 }
 
-export async function applySectionOrder(db: Database, actorId: string, ids: string[]): Promise<CmsResult> {
+export async function applySectionOrder(
+  db: Database,
+  actorId: string,
+  ids: string[],
+): Promise<CmsResult> {
   return transactionResult(db, async (tx, deny) => {
     await lockTable(tx, "homepage_sections");
     const rows = await tx.select({ id: homepageSections.id }).from(homepageSections);
-    const order = permutationOrder(rows.map((row) => row.id), ids);
+    const order = permutationOrder(
+      rows.map((row) => row.id),
+      ids,
+    );
     if (!order) {
       deny(ORDER_GAP);
       return;
@@ -611,7 +854,11 @@ export async function applySectionOrder(db: Database, actorId: string, ids: stri
   });
 }
 
-export async function applyBannerSave(db: Database, actorId: string, input: BannerDraft): Promise<CmsResult> {
+export async function applyBannerSave(
+  db: Database,
+  actorId: string,
+  input: BannerDraft,
+): Promise<CmsResult> {
   const title = cleanInline(input.title, 2, 120);
   const subtitle = cleanInline(input.subtitle, 0, 180);
   const body = cleanBody(input.body, 0, 500);
@@ -619,14 +866,20 @@ export async function applyBannerSave(db: Database, actorId: string, input: Bann
   const ctaHref = parsePublicHref(input.ctaHref);
   const schedule = parseSchedule(input.startsOn, input.endsOn);
   if (!title || subtitle === null || body === null || !ctaLabel || !ctaHref || !schedule.ok) {
-    return { ok: false, message: !schedule.ok ? schedule.message : "عنوان، دکمه و نشانی بنر لازم است." };
+    return {
+      ok: false,
+      message: !schedule.ok ? schedule.message : "عنوان، دکمه و نشانی بنر لازم است.",
+    };
   }
   return transactionResult(db, async (tx, deny) => {
     await lockTable(tx, "banners");
     const desktopMediaId = await bannerMediaId(tx, input.desktopMediaId, deny, "دسکتاپ");
     const mobileMediaId = await bannerMediaId(tx, input.mobileMediaId, deny, "موبایل");
     if (!input.id) {
-      const existing = await tx.select({ id: banners.id }).from(banners).where(eq(banners.placement, "home-hero"));
+      const existing = await tx
+        .select({ id: banners.id })
+        .from(banners)
+        .where(eq(banners.placement, "home-hero"));
       if (existing.length >= 8) deny("بیش از ۸ اسلاید برای صفحه اول پذیرفته نمی‌شود.");
       const id = `ban-${crypto.randomUUID()}`;
       await tx.insert(banners).values({
@@ -644,7 +897,13 @@ export async function applyBannerSave(db: Database, actorId: string, input: Bann
         startsAt: schedule.startsAt,
         endsAt: schedule.endsAt,
       });
-      await writeAudit(tx, { actorType: "admin", actorId, action: "content.banner_saved", entityType: "banner", entityId: id });
+      await writeAudit(tx, {
+        actorType: "admin",
+        actorId,
+        action: "content.banner_saved",
+        entityType: "banner",
+        entityId: id,
+      });
       return;
     }
     const [row] = await tx.select().from(banners).where(eq(banners.id, input.id));
@@ -665,7 +924,13 @@ export async function applyBannerSave(db: Database, actorId: string, input: Bann
         updatedAt: new Date(),
       })
       .where(eq(banners.id, row.id));
-    await writeAudit(tx, { actorType: "admin", actorId, action: "content.banner_saved", entityType: "banner", entityId: row.id });
+    await writeAudit(tx, {
+      actorType: "admin",
+      actorId,
+      action: "content.banner_saved",
+      entityType: "banner",
+      entityId: row.id,
+    });
   });
 }
 
@@ -682,17 +947,30 @@ async function bannerMediaId(
   return media.id;
 }
 
-export async function applyBannerOrder(db: Database, actorId: string, ids: string[]): Promise<CmsResult> {
+export async function applyBannerOrder(
+  db: Database,
+  actorId: string,
+  ids: string[],
+): Promise<CmsResult> {
   return transactionResult(db, async (tx, deny) => {
     await lockTable(tx, "banners");
-    const rows = await tx.select({ id: banners.id }).from(banners).where(eq(banners.placement, "home-hero"));
-    const order = permutationOrder(rows.map((row) => row.id), ids);
+    const rows = await tx
+      .select({ id: banners.id })
+      .from(banners)
+      .where(eq(banners.placement, "home-hero"));
+    const order = permutationOrder(
+      rows.map((row) => row.id),
+      ids,
+    );
     if (!order) {
       deny(ORDER_GAP);
       return;
     }
     for (let index = 0; index < order.length; index += 1) {
-      await tx.update(banners).set({ sortOrder: index + 1, updatedAt: new Date() }).where(eq(banners.id, order[index]));
+      await tx
+        .update(banners)
+        .set({ sortOrder: index + 1, updatedAt: new Date() })
+        .where(eq(banners.id, order[index]));
     }
     await writeAudit(tx, {
       actorType: "admin",
@@ -705,29 +983,47 @@ export async function applyBannerOrder(db: Database, actorId: string, ids: strin
   });
 }
 
-export async function applyNavSave(db: Database, actorId: string, input: NavDraft): Promise<CmsResult> {
+export async function applyNavSave(
+  db: Database,
+  actorId: string,
+  input: NavDraft,
+): Promise<CmsResult> {
   if (!isMenuKey(input.menuKey)) return { ok: false, message: "منو شناخته نشد." };
   const label = cleanInline(input.label, 2, 40);
   const href = parsePublicHref(input.href);
   if (!label || !href) return { ok: false, message: "برچسب و نشانی پیوند معتبر نیست." };
   return transactionResult(db, async (tx, deny) => {
-    const [menu] = await tx.select().from(navigationMenus).where(eq(navigationMenus.key, input.menuKey));
+    const [menu] = await tx
+      .select()
+      .from(navigationMenus)
+      .where(eq(navigationMenus.key, input.menuKey));
     if (!menu) deny("منو پیدا نشد.");
     await tx.execute(sql`select id from navigation_items where menu_id = ${menu.id} for update`);
-    const items = await tx.select().from(navigationItems).where(eq(navigationItems.menuId, menu.id));
+    const items = await tx
+      .select()
+      .from(navigationItems)
+      .where(eq(navigationItems.menuId, menu.id));
     if (input.id) {
       const row = items.find((item) => item.id === input.id);
       if (!row) {
         deny("پیوند پیدا نشد.");
         return;
       }
-      const activeAfter = items.filter((item) => (item.id === row.id ? input.isActive : item.isActive)).length;
+      const activeAfter = items.filter((item) =>
+        item.id === row.id ? input.isActive : item.isActive,
+      ).length;
       if (activeAfter < 1) deny("حداقل یک پیوند فعال در این منو باید بماند.");
       await tx
         .update(navigationItems)
         .set({ label, href, isActive: input.isActive })
         .where(eq(navigationItems.id, row.id));
-      await writeAudit(tx, { actorType: "admin", actorId, action: "content.nav_saved", entityType: "navigation_item", entityId: row.id });
+      await writeAudit(tx, {
+        actorType: "admin",
+        actorId,
+        action: "content.nav_saved",
+        entityType: "navigation_item",
+        entityId: row.id,
+      });
       return;
     }
     if (items.length >= 12) deny("این منو بیش از ۱۲ پیوند نمی‌پذیرد.");
@@ -743,24 +1039,44 @@ export async function applyNavSave(db: Database, actorId: string, input: NavDraf
       isActive: input.isActive,
       sortOrder: items.length + 1,
     });
-    await writeAudit(tx, { actorType: "admin", actorId, action: "content.nav_saved", entityType: "navigation_item", entityId: id });
+    await writeAudit(tx, {
+      actorType: "admin",
+      actorId,
+      action: "content.nav_saved",
+      entityType: "navigation_item",
+      entityId: id,
+    });
   });
 }
 
-export async function applyNavOrder(db: Database, actorId: string, menuKey: string, ids: string[]): Promise<CmsResult> {
+export async function applyNavOrder(
+  db: Database,
+  actorId: string,
+  menuKey: string,
+  ids: string[],
+): Promise<CmsResult> {
   if (!isMenuKey(menuKey)) return { ok: false, message: "منو شناخته نشد." };
   return transactionResult(db, async (tx, deny) => {
     const [menu] = await tx.select().from(navigationMenus).where(eq(navigationMenus.key, menuKey));
     if (!menu) deny("منو پیدا نشد.");
     await tx.execute(sql`select id from navigation_items where menu_id = ${menu.id} for update`);
-    const rows = await tx.select({ id: navigationItems.id }).from(navigationItems).where(eq(navigationItems.menuId, menu.id));
-    const order = permutationOrder(rows.map((row) => row.id), ids);
+    const rows = await tx
+      .select({ id: navigationItems.id })
+      .from(navigationItems)
+      .where(eq(navigationItems.menuId, menu.id));
+    const order = permutationOrder(
+      rows.map((row) => row.id),
+      ids,
+    );
     if (!order) {
       deny(ORDER_GAP);
       return;
     }
     for (let index = 0; index < order.length; index += 1) {
-      await tx.update(navigationItems).set({ sortOrder: index + 1 }).where(eq(navigationItems.id, order[index]));
+      await tx
+        .update(navigationItems)
+        .set({ sortOrder: index + 1 })
+        .where(eq(navigationItems.id, order[index]));
     }
     await writeAudit(tx, {
       actorType: "admin",
@@ -785,7 +1101,9 @@ async function appendContentRevision(
   const [latest] = await tx
     .select({ version: contentRevisions.version })
     .from(contentRevisions)
-    .where(and(eq(contentRevisions.entityType, entityType), eq(contentRevisions.entityId, entityId)))
+    .where(
+      and(eq(contentRevisions.entityType, entityType), eq(contentRevisions.entityId, entityId)),
+    )
     .orderBy(desc(contentRevisions.version))
     .limit(1);
   await tx.insert(contentRevisions).values({
@@ -802,11 +1120,15 @@ export async function loadContentHistory(
   db: Database,
   entityType: ContentEntityType,
   entityId: string,
-): Promise<Array<{ id: string; version: number; createdAt: string; title: string; status: string }>> {
+): Promise<
+  Array<{ id: string; version: number; createdAt: string; title: string; status: string }>
+> {
   const rows = await db
     .select()
     .from(contentRevisions)
-    .where(and(eq(contentRevisions.entityType, entityType), eq(contentRevisions.entityId, entityId)))
+    .where(
+      and(eq(contentRevisions.entityType, entityType), eq(contentRevisions.entityId, entityId)),
+    )
     .orderBy(desc(contentRevisions.version))
     .limit(30);
   return rows.map((row) => ({
@@ -814,57 +1136,144 @@ export async function loadContentHistory(
     version: row.version,
     createdAt: row.createdAt.toISOString(),
     title: typeof row.snapshot.title === "string" ? row.snapshot.title : "نسخه محتوا",
-    status: entityType === "page"
-      ? (row.snapshot.isPublished === true ? "published" : "draft")
-      : (row.snapshot.status === "published" ? "published" : "draft"),
+    status:
+      entityType === "page"
+        ? row.snapshot.isPublished === true
+          ? "published"
+          : "draft"
+        : row.snapshot.status === "published"
+          ? "published"
+          : "draft",
   }));
 }
 
-export async function restoreContentRevision(db: Database, actorId: string, revisionId: string): Promise<CmsResult> {
+export async function restoreContentRevision(
+  db: Database,
+  actorId: string,
+  revisionId: string,
+): Promise<CmsResult> {
   return transactionResult(db, async (tx, deny) => {
-    const [revision] = await tx.select().from(contentRevisions).where(eq(contentRevisions.id, revisionId));
+    const [revision] = await tx
+      .select()
+      .from(contentRevisions)
+      .where(eq(contentRevisions.id, revisionId));
     if (!revision) deny("نسخه موردنظر پیدا نشد.");
     const snapshot = revision.snapshot;
-    const snapshotText = (key: string): string => typeof snapshot[key] === "string" ? snapshot[key] as string : "";
+    const snapshotText = (key: string): string =>
+      typeof snapshot[key] === "string" ? (snapshot[key] as string) : "";
     if (revision.entityType === "page") {
-      const [row] = await tx.select().from(sitePages).where(eq(sitePages.id, revision.entityId)).for("update");
+      const [row] = await tx
+        .select()
+        .from(sitePages)
+        .where(eq(sitePages.id, revision.entityId))
+        .for("update");
       if (!row) deny("صفحه‌ای که این نسخه به آن تعلق دارد پیدا نشد.");
-      const title = cleanInline(snapshotText("title"), 2, 120) ?? deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
-      const body = cleanBody(snapshotText("body"), 2, 12000) ?? deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
-      const seoTitle = cleanInline(snapshotText("seoTitle"), 0, 120) ?? deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
-      const seoDescription = cleanInline(snapshotText("seoDescription"), 0, 240) ?? deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
-      const isPublished = typeof snapshot.isPublished === "boolean" ? snapshot.isPublished : deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
-      const next = { slug: row.slug, title, body, seoTitle: seoTitle || title, seoDescription, isPublished };
-      await tx.update(sitePages).set({ ...next, updatedAt: new Date() }).where(eq(sitePages.id, row.id));
+      const title =
+        cleanInline(snapshotText("title"), 2, 120) ??
+        deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const body =
+        cleanBody(snapshotText("body"), 2, 12000) ??
+        deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const seoTitle =
+        cleanInline(snapshotText("seoTitle"), 0, 120) ??
+        deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const seoDescription =
+        cleanInline(snapshotText("seoDescription"), 0, 240) ??
+        deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const isPublished =
+        typeof snapshot.isPublished === "boolean"
+          ? snapshot.isPublished
+          : deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const next = {
+        slug: row.slug,
+        title,
+        body,
+        seoTitle: seoTitle || title,
+        seoDescription,
+        isPublished,
+      };
+      await tx
+        .update(sitePages)
+        .set({ ...next, updatedAt: new Date() })
+        .where(eq(sitePages.id, row.id));
       await appendContentRevision(tx, actorId, "page", row.id, next);
-      await writeAudit(tx, { actorType: "admin", actorId, action: "content.page_revision_restored", entityType: "site_page", entityId: row.id, metadata: { revisionId, slug: row.slug } });
+      await writeAudit(tx, {
+        actorType: "admin",
+        actorId,
+        action: "content.page_revision_restored",
+        entityType: "site_page",
+        entityId: row.id,
+        metadata: { revisionId, slug: row.slug },
+      });
       return;
     }
     if (revision.entityType === "article") {
-      const [row] = await tx.select().from(articles).where(and(eq(articles.id, revision.entityId), isNull(articles.deletedAt))).for("update");
+      const [row] = await tx
+        .select()
+        .from(articles)
+        .where(and(eq(articles.id, revision.entityId), isNull(articles.deletedAt)))
+        .for("update");
       if (!row) deny("مقاله‌ای که این نسخه به آن تعلق دارد پیدا نشد.");
       const categoryId = snapshotText("categoryId");
-      const [category] = await tx.select({ id: articleCategories.id }).from(articleCategories).where(eq(articleCategories.id, categoryId));
+      const [category] = await tx
+        .select({ id: articleCategories.id })
+        .from(articleCategories)
+        .where(eq(articleCategories.id, categoryId));
       if (!category) deny("دسته این نسخه دیگر وجود ندارد.");
-      const title = cleanInline(snapshotText("title"), 2, 140) ?? deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
-      const excerpt = cleanBody(snapshotText("excerpt"), 0, 400) ?? deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
-      const content = cleanBody(snapshotText("content"), 0, 20000) ?? deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
-      const authorName = cleanInline(snapshotText("authorName"), 2, 80) ?? deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
-      const seoTitle = cleanInline(snapshotText("seoTitle"), 0, 120) ?? deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
-      const seoDescription = cleanInline(snapshotText("seoDescription"), 0, 240) ?? deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
-      const readMinutes = typeof snapshot.readMinutes === "number" && Number.isInteger(snapshot.readMinutes) && snapshot.readMinutes >= 1 && snapshot.readMinutes <= 60
-        ? snapshot.readMinutes : deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
-      const status = snapshot.status === "draft" || snapshot.status === "published" ? snapshot.status : deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
-      const slug = parseSlug(snapshotText("slug")) ?? deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const title =
+        cleanInline(snapshotText("title"), 2, 140) ??
+        deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const excerpt =
+        cleanBody(snapshotText("excerpt"), 0, 400) ??
+        deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const content =
+        cleanBody(snapshotText("content"), 0, 20000) ??
+        deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const authorName =
+        cleanInline(snapshotText("authorName"), 2, 80) ??
+        deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const seoTitle =
+        cleanInline(snapshotText("seoTitle"), 0, 120) ??
+        deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const seoDescription =
+        cleanInline(snapshotText("seoDescription"), 0, 240) ??
+        deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const readMinutes =
+        typeof snapshot.readMinutes === "number" &&
+        Number.isInteger(snapshot.readMinutes) &&
+        snapshot.readMinutes >= 1 &&
+        snapshot.readMinutes <= 60
+          ? snapshot.readMinutes
+          : deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const status =
+        snapshot.status === "draft" || snapshot.status === "published"
+          ? snapshot.status
+          : deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const slug =
+        parseSlug(snapshotText("slug")) ??
+        deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
       const coverMediaId = typeof snapshot.coverMediaId === "string" ? snapshot.coverMediaId : null;
-      const relatedProductIds = Array.isArray(snapshot.relatedProductIds) && snapshot.relatedProductIds.every((id: unknown): id is string => typeof id === "string")
-        ? snapshot.relatedProductIds : [];
-      if (status === "published" && (excerpt.length < 2 || content.length < 2)) deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
+      const relatedProductIds =
+        Array.isArray(snapshot.relatedProductIds) &&
+        snapshot.relatedProductIds.every((id: unknown): id is string => typeof id === "string")
+          ? snapshot.relatedProductIds
+          : [];
+      if (status === "published" && (excerpt.length < 2 || content.length < 2))
+        deny("اطلاعات این نسخه معتبر نیست و قابل بازگردانی نیست.");
       await assertCover(tx, coverMediaId, deny);
       const next = {
-        categoryId: category.id, slug, title, excerpt, content, authorName, readMinutes,
-        coverMediaId, status, seoTitle: seoTitle || title, seoDescription: seoDescription || excerpt,
-        publishedAt: status === "published" ? row.publishedAt ?? new Date() : row.publishedAt,
+        categoryId: category.id,
+        slug,
+        title,
+        excerpt,
+        content,
+        authorName,
+        readMinutes,
+        coverMediaId,
+        status,
+        seoTitle: seoTitle || title,
+        seoDescription: seoDescription || excerpt,
+        publishedAt: status === "published" ? (row.publishedAt ?? new Date()) : row.publishedAt,
         updatedAt: new Date(),
       };
       await tx.update(articles).set(next).where(eq(articles.id, row.id));
@@ -873,14 +1282,26 @@ export async function restoreContentRevision(db: Database, actorId: string, revi
         ...next,
         relatedProductIds: [...new Set(relatedProductIds)],
       });
-      await writeAudit(tx, { actorType: "admin", actorId, action: "content.article_revision_restored", entityType: "article", entityId: row.id, metadata: { revisionId, slug } });
+      await writeAudit(tx, {
+        actorType: "admin",
+        actorId,
+        action: "content.article_revision_restored",
+        entityType: "article",
+        entityId: row.id,
+        metadata: { revisionId, slug },
+      });
       return;
     }
     deny("نوع محتوای این نسخه پشتیبانی نمی‌شود.");
   });
 }
 
-export async function applyPagePublication(db: Database, actorId: string, id: string, published: boolean): Promise<CmsResult> {
+export async function applyPagePublication(
+  db: Database,
+  actorId: string,
+  id: string,
+  published: boolean,
+): Promise<CmsResult> {
   return transactionResult(db, async (tx, deny) => {
     const [row] = await tx.select().from(sitePages).where(eq(sitePages.id, id)).for("update");
     if (!row) deny("صفحه پیدا نشد.");
@@ -896,7 +1317,10 @@ export async function applyPagePublication(db: Database, actorId: string, id: st
       seoDescription: row.seoDescription,
       isPublished: published,
     };
-    await tx.update(sitePages).set({ isPublished: published, updatedAt: new Date() }).where(eq(sitePages.id, row.id));
+    await tx
+      .update(sitePages)
+      .set({ isPublished: published, updatedAt: new Date() })
+      .where(eq(sitePages.id, row.id));
     await appendContentRevision(tx, actorId, "page", row.id, snapshot);
     await writeAudit(tx, {
       actorType: "admin",
@@ -909,27 +1333,64 @@ export async function applyPagePublication(db: Database, actorId: string, id: st
   });
 }
 
-export async function applyPageUpdate(db: Database, actorId: string, input: PageDraft): Promise<CmsResult> {
+export async function applyPageUpdate(
+  db: Database,
+  actorId: string,
+  input: PageDraft,
+): Promise<CmsResult> {
   const slug = parseSlug(input.slug);
   const title = cleanInline(input.title, 2, 120);
   const body = cleanBody(input.body, 2, 12000);
   const seoTitle = cleanInline(input.seoTitle, 0, 120);
   const seoDescription = cleanInline(input.seoDescription, 0, 240);
-  if (!slug || !title || !body || seoTitle === null || seoDescription === null) return { ok: false, message: "شناسه انگلیسی، عنوان و متن صفحه لازم است." };
+  if (!slug || !title || !body || seoTitle === null || seoDescription === null)
+    return { ok: false, message: "شناسه انگلیسی، عنوان و متن صفحه لازم است." };
   return transactionResult(db, async (tx, deny) => {
     if (!input.id) {
       const id = `page-${crypto.randomUUID()}`;
-      const snapshot = { slug, title, body, seoTitle: seoTitle || title, seoDescription, isPublished: input.isPublished };
+      const snapshot = {
+        slug,
+        title,
+        body,
+        seoTitle: seoTitle || title,
+        seoDescription,
+        isPublished: input.isPublished,
+      };
       await tx.insert(sitePages).values({ id, ...snapshot, updatedAt: new Date() });
       await appendContentRevision(tx, actorId, "page", id, snapshot);
-      await writeAudit(tx, { actorType: "admin", actorId, action: "content.page_created", entityType: "site_page", entityId: id, metadata: { slug, published: input.isPublished } });
+      await writeAudit(tx, {
+        actorType: "admin",
+        actorId,
+        action: "content.page_created",
+        entityType: "site_page",
+        entityId: id,
+        metadata: { slug, published: input.isPublished },
+      });
       return;
     }
     const [row] = await tx.select().from(sitePages).where(eq(sitePages.id, input.id)).for("update");
     if (!row) deny("صفحه پیدا نشد.");
-    if (row.slug !== slug) deny("شناسه صفحه‌های موجود با مسیرهای سایت پیوند دارد و قابل تغییر نیست.");
-    const snapshot = { slug: row.slug, title, body, seoTitle: seoTitle || title, seoDescription, isPublished: input.isPublished };
-    await tx.update(sitePages).set({ title, body, seoTitle: seoTitle || title, seoDescription, isPublished: input.isPublished, updatedAt: new Date() }).where(eq(sitePages.id, row.id));
+    if (row.slug !== slug)
+      deny("شناسه صفحه‌های موجود با مسیرهای سایت پیوند دارد و قابل تغییر نیست.");
+    const snapshot = {
+      slug: row.slug,
+      title,
+      body,
+      seoTitle: seoTitle || title,
+      seoDescription,
+      isPublished: input.isPublished,
+    };
+    await tx
+      .update(sitePages)
+      .set({
+        title,
+        body,
+        seoTitle: seoTitle || title,
+        seoDescription,
+        isPublished: input.isPublished,
+        updatedAt: new Date(),
+      })
+      .where(eq(sitePages.id, row.id));
     await appendContentRevision(tx, actorId, "page", row.id, snapshot);
     await writeAudit(tx, {
       actorType: "admin",
@@ -942,17 +1403,29 @@ export async function applyPageUpdate(db: Database, actorId: string, input: Page
   });
 }
 
-async function assertCover(tx: Database, coverMediaId: string | null, deny: (message: string) => never): Promise<void> {
+async function assertCover(
+  tx: Database,
+  coverMediaId: string | null,
+  deny: (message: string) => never,
+): Promise<void> {
   if (!coverMediaId) return;
   const media = await lockLiveMediaAsset(tx, coverMediaId);
   if (!media) deny("جلد انتخاب‌شده در کتابخانه نیست.");
 }
 
-async function replaceRelated(tx: Database, articleId: string, productIds: string[], deny: (message: string) => never): Promise<void> {
+async function replaceRelated(
+  tx: Database,
+  articleId: string,
+  productIds: string[],
+  deny: (message: string) => never,
+): Promise<void> {
   const unique = [...new Set(productIds)];
   if (unique.length > 6) deny("حداکثر ۶ محصول مرتبط مجاز است.");
   if (unique.length) {
-    const found = await tx.select({ id: products.id }).from(products).where(isNull(products.deletedAt));
+    const found = await tx
+      .select({ id: products.id })
+      .from(products)
+      .where(isNull(products.deletedAt));
     const known = new Set(found.map((row) => row.id));
     if (unique.some((id) => !known.has(id))) deny("یکی از محصولات مرتبط پیدا نشد.");
   }
@@ -962,7 +1435,11 @@ async function replaceRelated(tx: Database, articleId: string, productIds: strin
   }
 }
 
-export async function applyArticleSave(db: Database, actorId: string, input: ArticleDraft): Promise<CmsResult> {
+export async function applyArticleSave(
+  db: Database,
+  actorId: string,
+  input: ArticleDraft,
+): Promise<CmsResult> {
   const slug = parseSlug(input.slug);
   const title = cleanInline(input.title, 2, 140);
   const excerpt = cleanBody(input.excerpt, 0, 400);
@@ -970,7 +1447,15 @@ export async function applyArticleSave(db: Database, actorId: string, input: Art
   const seoDescriptionInput = cleanInline(input.seoDescription, 0, 240);
   const content = cleanBody(input.content, 0, 20000);
   const authorName = cleanInline(input.authorName, 2, 80);
-  if (!slug || !title || !authorName || excerpt === null || seoTitleInput === null || seoDescriptionInput === null || content === null) {
+  if (
+    !slug ||
+    !title ||
+    !authorName ||
+    excerpt === null ||
+    seoTitleInput === null ||
+    seoDescriptionInput === null ||
+    content === null
+  ) {
     return { ok: false, message: "نامک، عنوان و نام نویسنده لازم است." };
   }
   const seoTitle = seoTitleInput || title;
@@ -978,12 +1463,16 @@ export async function applyArticleSave(db: Database, actorId: string, input: Art
   if (!Number.isInteger(input.readMinutes) || input.readMinutes < 1 || input.readMinutes > 60) {
     return { ok: false, message: "زمان مطالعه باید بین ۱ تا ۶۰ دقیقه باشد." };
   }
-  if (input.status !== "draft" && input.status !== "published") return { ok: false, message: "وضعیت مقاله معتبر نیست." };
+  if (input.status !== "draft" && input.status !== "published")
+    return { ok: false, message: "وضعیت مقاله معتبر نیست." };
   if (input.status === "published" && (excerpt.length < 2 || content.length < 2)) {
     return { ok: false, message: "مقاله منتشرشده به خلاصه و متن نیاز دارد." };
   }
   return transactionResult(db, async (tx, deny) => {
-    const [category] = await tx.select().from(articleCategories).where(eq(articleCategories.id, input.categoryId));
+    const [category] = await tx
+      .select()
+      .from(articleCategories)
+      .where(eq(articleCategories.id, input.categoryId));
     if (!category) deny("دسته مقاله پیدا نشد.");
     await assertCover(tx, input.coverMediaId, deny);
     if (!input.id) {
@@ -1005,8 +1494,17 @@ export async function applyArticleSave(db: Database, actorId: string, input: Art
       });
       await replaceRelated(tx, id, input.relatedProductIds, deny);
       await appendContentRevision(tx, actorId, "article", id, {
-        categoryId: category.id, slug, title, excerpt, content, authorName, readMinutes: input.readMinutes,
-        coverMediaId: input.coverMediaId, status: input.status, seoTitle, seoDescription,
+        categoryId: category.id,
+        slug,
+        title,
+        excerpt,
+        content,
+        authorName,
+        readMinutes: input.readMinutes,
+        coverMediaId: input.coverMediaId,
+        status: input.status,
+        seoTitle,
+        seoDescription,
         publishedAt: input.status === "published" ? new Date().toISOString() : null,
         relatedProductIds: [...new Set(input.relatedProductIds)],
       });
@@ -1020,7 +1518,11 @@ export async function applyArticleSave(db: Database, actorId: string, input: Art
       });
       return;
     }
-    const [row] = await tx.select().from(articles).where(and(eq(articles.id, input.id), isNull(articles.deletedAt))).for("update");
+    const [row] = await tx
+      .select()
+      .from(articles)
+      .where(and(eq(articles.id, input.id), isNull(articles.deletedAt)))
+      .for("update");
     if (!row) deny("مقاله پیدا نشد.");
     await tx
       .update(articles)
@@ -1036,15 +1538,28 @@ export async function applyArticleSave(db: Database, actorId: string, input: Art
         status: input.status,
         seoTitle,
         seoDescription,
-        publishedAt: input.status === "published" ? row.publishedAt ?? new Date() : row.publishedAt,
+        publishedAt:
+          input.status === "published" ? (row.publishedAt ?? new Date()) : row.publishedAt,
         updatedAt: new Date(),
       })
       .where(eq(articles.id, row.id));
     await replaceRelated(tx, row.id, input.relatedProductIds, deny);
     await appendContentRevision(tx, actorId, "article", row.id, {
-      categoryId: category.id, slug, title, excerpt, content, authorName, readMinutes: input.readMinutes,
-      coverMediaId: input.coverMediaId, status: input.status, seoTitle, seoDescription,
-      publishedAt: input.status === "published" ? (row.publishedAt ?? new Date()).toISOString() : row.publishedAt?.toISOString() ?? null,
+      categoryId: category.id,
+      slug,
+      title,
+      excerpt,
+      content,
+      authorName,
+      readMinutes: input.readMinutes,
+      coverMediaId: input.coverMediaId,
+      status: input.status,
+      seoTitle,
+      seoDescription,
+      publishedAt:
+        input.status === "published"
+          ? (row.publishedAt ?? new Date()).toISOString()
+          : (row.publishedAt?.toISOString() ?? null),
       relatedProductIds: [...new Set(input.relatedProductIds)],
     });
     await writeAudit(tx, {
@@ -1058,24 +1573,39 @@ export async function applyArticleSave(db: Database, actorId: string, input: Art
   });
 }
 
-export async function applyArticlePublication(db: Database, actorId: string, id: string, published: boolean): Promise<CmsResult> {
+export async function applyArticlePublication(
+  db: Database,
+  actorId: string,
+  id: string,
+  published: boolean,
+): Promise<CmsResult> {
   return transactionResult(db, async (tx, deny) => {
-    const [row] = await tx.select().from(articles)
+    const [row] = await tx
+      .select()
+      .from(articles)
       .where(and(eq(articles.id, id), isNull(articles.deletedAt)))
       .for("update");
     if (!row) deny("مقاله پیدا نشد.");
-    if (published && (cleanBody(row.excerpt, 2, 400) === null || cleanBody(row.content, 2, 20000) === null)) {
+    if (
+      published &&
+      (cleanBody(row.excerpt, 2, 400) === null || cleanBody(row.content, 2, 20000) === null)
+    ) {
       deny("برای انتشار مقاله، خلاصه و متن معتبر لازم است.");
     }
     if (row.status === (published ? "published" : "draft")) return;
-    const relatedRows = await tx.select({ productId: articleProducts.productId })
-      .from(articleProducts).where(eq(articleProducts.articleId, row.id));
-    const publishedAt = published ? row.publishedAt ?? new Date() : row.publishedAt;
-    await tx.update(articles).set({
-      status: published ? "published" : "draft",
-      publishedAt,
-      updatedAt: new Date(),
-    }).where(eq(articles.id, row.id));
+    const relatedRows = await tx
+      .select({ productId: articleProducts.productId })
+      .from(articleProducts)
+      .where(eq(articleProducts.articleId, row.id));
+    const publishedAt = published ? (row.publishedAt ?? new Date()) : row.publishedAt;
+    await tx
+      .update(articles)
+      .set({
+        status: published ? "published" : "draft",
+        publishedAt,
+        updatedAt: new Date(),
+      })
+      .where(eq(articles.id, row.id));
     await appendContentRevision(tx, actorId, "article", row.id, {
       categoryId: row.categoryId,
       slug: row.slug,
@@ -1102,20 +1632,45 @@ export async function applyArticlePublication(db: Database, actorId: string, id:
   });
 }
 
-export async function applyArticleRetire(db: Database, actorId: string, id: string): Promise<CmsResult> {
+export async function applyArticleRetire(
+  db: Database,
+  actorId: string,
+  id: string,
+): Promise<CmsResult> {
   return transactionResult(db, async (tx, deny) => {
-    const [row] = await tx.select().from(articles).where(and(eq(articles.id, id), isNull(articles.deletedAt))).for("update");
+    const [row] = await tx
+      .select()
+      .from(articles)
+      .where(and(eq(articles.id, id), isNull(articles.deletedAt)))
+      .for("update");
     if (!row) deny("مقاله پیدا نشد.");
-    await tx.update(articles).set({ status: "draft", deletedAt: new Date(), updatedAt: new Date() }).where(eq(articles.id, row.id));
-    await writeAudit(tx, { actorType: "admin", actorId, action: "content.article_retired", entityType: "article", entityId: row.id });
+    await tx
+      .update(articles)
+      .set({ status: "draft", deletedAt: new Date(), updatedAt: new Date() })
+      .where(eq(articles.id, row.id));
+    await writeAudit(tx, {
+      actorType: "admin",
+      actorId,
+      action: "content.article_retired",
+      entityType: "article",
+      entityId: row.id,
+    });
   });
 }
 
-export async function registerExternalMedia(db: Database, actorId: string, input: { url: string; alt: string }): Promise<CmsResult> {
+export async function registerExternalMedia(
+  db: Database,
+  actorId: string,
+  input: { url: string; alt: string },
+): Promise<CmsResult> {
   const url = parseExternalMediaUrl(input.url);
   const mime = url ? imageMimeFromUrl(url) : null;
   const alt = cleanInline(input.alt, 2, 120);
-  if (!url || !mime || !alt) return { ok: false, message: "فقط نشانی https یک تصویر، به همراه متن جایگزین، پذیرفته می‌شود." };
+  if (!url || !mime || !alt)
+    return {
+      ok: false,
+      message: "فقط نشانی https یک تصویر، به همراه متن جایگزین، پذیرفته می‌شود.",
+    };
   return transactionResult(db, async (tx, deny) => {
     const [existing] = await tx
       .select({ id: mediaAssets.id })
@@ -1134,7 +1689,13 @@ export async function registerExternalMedia(db: Database, actorId: string, input
       storageKey: `external:${createHash("sha256").update(url).digest("hex")}`,
       publicUrl: url,
     });
-    await writeAudit(tx, { actorType: "admin", actorId, action: "content.media_registered", entityType: "media_asset", entityId: id });
+    await writeAudit(tx, {
+      actorType: "admin",
+      actorId,
+      action: "content.media_registered",
+      entityType: "media_asset",
+      entityId: id,
+    });
   });
 }
 
@@ -1147,7 +1708,13 @@ export async function retireMedia(db: Database, actorId: string, id: string): Pr
     if (isOfficialBrandAsset(row.publicUrl)) deny("فایل رسمی برند حذف نمی‌شود.");
     if (await mediaInUse(tx, row.id)) deny("این رسانه هنوز به بنر، مقاله یا تصویر محصول وصل است.");
     await tx.update(mediaAssets).set({ deletedAt: new Date() }).where(eq(mediaAssets.id, row.id));
-    await writeAudit(tx, { actorType: "admin", actorId, action: "content.media_retired", entityType: "media_asset", entityId: row.id });
+    await writeAudit(tx, {
+      actorType: "admin",
+      actorId,
+      action: "content.media_retired",
+      entityType: "media_asset",
+      entityId: row.id,
+    });
     removeName = objectNameForStorageKey(row.storageKey);
     removeStorageKey = row.storageKey;
   });

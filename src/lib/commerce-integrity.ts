@@ -118,7 +118,8 @@ export type RefundSourceCandidate = {
   amountIrr: number | string;
 };
 
-export type RefundSourceChoice = { ok: true; paymentId: string } | { ok: false; reason: "none" | "ambiguous" | "amount" };
+export type RefundSourceChoice =
+  { ok: true; paymentId: string } | { ok: false; reason: "none" | "ambiguous" | "amount" };
 
 /**
  * Which payment a ledger refund points at (`refund_of_payment_id`).
@@ -128,7 +129,11 @@ export type RefundSourceChoice = { ok: true; paymentId: string } | { ok: false; 
  * More than one -> "ambiguous" (a single link cannot represent it; never guess).
  * Refund larger than the source payment -> "amount".
  */
-export function chooseRefundSourcePayment(orderId: string, refundIrr: number, rows: RefundSourceCandidate[]): RefundSourceChoice {
+export function chooseRefundSourcePayment(
+  orderId: string,
+  refundIrr: number,
+  rows: RefundSourceCandidate[],
+): RefundSourceChoice {
   const eligible = rows.filter(
     (row) =>
       row.orderId === orderId &&
