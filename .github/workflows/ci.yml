@@ -55,7 +55,7 @@ jobs:
           & $caddyPath version
           if ($LASTEXITCODE -ne 0) { throw "Caddy executable validation failed." }
           Add-Content -Path $env:GITHUB_PATH -Value $installDir
-      - name: Browser output guards and native loopback PNG smoke
+      - name: Guarded browser output and isolated commerce smoke
         shell: pwsh
         run: |
           node --test scripts/browser-output.test.mjs scripts/browser-smoke-verdict.test.mjs
@@ -63,6 +63,10 @@ jobs:
           node node_modules/playwright/cli.js install chromium --only-shell
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/browser-output.browser.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --test scripts/commerce-browser.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/commerce.browser.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - run: npm run build:windows
       - shell: powershell

@@ -2,6 +2,11 @@
 
 Newest first. Older entries describe their own date; current state is in [docs/STATUS.md](docs/STATUS.md).
 
+## 2026-12-12 — Isolated commerce and admin browser verification
+
+- Add a loopback-only, clean-environment browser campaign with synthetic in-memory data for customer/guest checkout, coupon limits, internal payment success/decline/retry, callback replay, inventory and media lifecycle.
+- Exercise actual admin login, order filtering and explicit stock confirmation; verify persisted financial/stock invariants and reject external HTTP/WebSocket traffic. Reuse the existing Windows CI browser runtime; application code and provider/Production settings are unchanged.
+
 ## 2026-12-12 — Bounded Oil Guide read transactions (#37)
 
 - Share bounded read-only access across knowledge, discovery and recommendation readers; enforce SQL and transaction deadlines and destroy uncertain connections instead of waiting on rollback.
