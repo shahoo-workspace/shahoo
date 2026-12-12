@@ -1,8 +1,10 @@
 #!/usr/bin/env node
-import { mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
-import { checkedOutputPath, checkedUrl } from "./browser-guard.mjs";
+import { checkedUrl } from "./browser-guard.mjs";
+import { browserOutputRoot, checkedArtifact, smokeOutputPaths } from "./browser-output.mjs";
 import { computeBrandWarnings } from "./brand-check.mjs";
 import {
   authInvariantWarnings,
@@ -13,7 +15,6 @@ import {
 import {
   baselineComparison,
   bodyTextPrefix,
-  derivedPaths,
   exitCodeFor,
   normalizeBodyText,
   normalizedBodyTextHash,
@@ -27,37 +28,23 @@ if (args.error) {
 }
 
 const url = checkedUrl(args.url);
-const outPng = checkedOutputPath(args.outPng, ["/workspace"]);
-const derived = derivedPaths(outPng);
-const mobilePng = checkedOutputPath(derived.mobilePng, ["/workspace"]);
-const outJson = checkedOutputPath(derived.verdictJson, ["/workspace"], "verdict JSON");
-
+let root, outputs;
+try {
+  root = browserOutputRoot(
+    process.env.BROWSER_SMOKE_OUTPUT_ROOT,
+    fileURLToPath(new URL("../", import.meta.url)),
+  );
+  outputs = smokeOutputPaths(args.outPng, args.baseline, root);
+} catch (error) {
+  console.error(JSON.stringify({ ok: false, error: error.message }));
+  process.exit(1);
+}
+const outPng = outputs.desktop;
+const mobilePng = outputs.mobile;
+const outJson = outputs.verdict;
+const baselinePath = outputs.baseline;
 const MAX_BASELINE_BYTES = 1024 * 1024;
 const baselineRequested = Boolean(args.baseline);
-let baselinePath = null;
-let baselineResolveError = null;
-if (baselineRequested) {
-  try {
-    baselinePath = checkedOutputPath(realpathSync(args.baseline), ["/workspace"], "baseline");
-  } catch (err) {
-    baselineResolveError = err?.code ?? "unresolvable path";
-  }
-  if (baselinePath === outJson) {
-    console.error(
-      JSON.stringify(
-        {
-          ok: false,
-          error:
-            `--baseline ${args.baseline} is this run's own verdict output; ` +
-            "pass a distinct output PNG (e.g. app-builder-built.png) so the baseline is not overwritten",
-        },
-        null,
-        2,
-      ),
-    );
-    process.exit(1);
-  }
-}
 
 const timeoutMs = Number(process.env.BROWSER_SMOKE_TIMEOUT_MS || 45000);
 
@@ -67,15 +54,17 @@ const VIEWPORTS = [
 ];
 
 mkdirSync(dirname(outPng), { recursive: true });
+checkedArtifact(outPng, root);
 
 function compareAgainstBaseline(verdict) {
   if (!baselinePath) {
     return {
       divergesFromBaseline: true,
-      reasons: [`baseline unreadable: ${baselineResolveError ?? "unresolvable path"}`],
+      reasons: ["baseline unreadable: unresolvable path"],
     };
   }
   try {
+    checkedArtifact(baselinePath, root);
     if (statSync(baselinePath).size > MAX_BASELINE_BYTES) {
       return { divergesFromBaseline: true, reasons: ["baseline unreadable: too large"] };
     }
@@ -121,6 +110,7 @@ try {
       const el = document.documentElement;
       return el.scrollWidth > el.clientWidth + 1;
     });
+    checkedArtifact(vp.screenshot, root);
     await page.screenshot({ path: vp.screenshot, fullPage: false });
     await page.close();
 
@@ -156,6 +146,7 @@ try {
     verdict.baselineReasons = reasons;
   }
 
+  checkedArtifact(outJson, root);
   writeFileSync(outJson, JSON.stringify(verdict, null, 2));
   console.log(JSON.stringify(verdict, null, 2));
   for (const w of [...brandWarnings, ...authWarnings]) console.error(w);
@@ -166,6 +157,7 @@ try {
 } catch (err) {
   const failure = { ok: false, url, error: String(err?.message || err) };
   try {
+    checkedArtifact(outJson, root);
     writeFileSync(outJson, JSON.stringify(failure, null, 2));
   } catch (writeErr) {
     failure.verdictWriteError = String(writeErr?.message || writeErr);
