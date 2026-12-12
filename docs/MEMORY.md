@@ -33,7 +33,7 @@ New agents add one row. A name or model label never grants permissions.
 | D-011 · 2026-12-06 | Consolidate documentation: delete useless/duplicated docs, merge overlapping guides, one comprehensive living report (`docs/STATUS.md`), and rules that do not make agents write the same report several times. Old rules that blocked progress were replaced (see AGENTS.md). | Done |
 | D-012 · 2026-12-07 | No CAPTCHA for OTP (T02) and no admin MFA (T10) for now; Issue #33 stays owner-closed; rotation/revocation is owner-reported, not independent provider confirmation or a complete historical exposure assessment. | Active, owner may change |
 | D-013 · 2026-12-07 | Guest checkout stays on; default guest stock hold 60 min, signed-in 24 h (T11, GH #31). | Active |
-| D-014 · 2026-12-11 | Prioritize the six-package local code/release roadmap; exclude VPS, real Sandbox and external API acceptance from this round's progress denominator. Keep actual release gates and required CI intact; reuse unchanged evidence and run focused checks during work. | Active for this round |
+| D-014 · 2026-12-11 | Prioritize the six-package local code/release roadmap; exclude VPS, real Sandbox and external API acceptance from this round's progress denominator. Keep actual release gates and required CI intact; reuse unchanged evidence and run focused checks during work. Owner cadence: one full local checkpoint after five merged PRs/five accepted Issues or before release; preserve required PR CI. | Active for this round |
 
 Superseded: D-005/D-006 (routine choices about this file's old format), replaced by D-011.
 
@@ -75,3 +75,5 @@ Superseded: D-005/D-006 (routine choices about this file's old format), replaced
 | W-040 · 2026-12-12 | O-OWNER → A-ORIGIN-73 | Continued T38/#37: shared bounded read-only transactions, failed-connection disposal and focused/disposable PostgreSQL verification; preserved mapping/safety gates and external acceptance. | #37; STATUS §2 |
 
 | W-041 · 2026-12-12 | O-OWNER → A-ORIGIN-73 | Continued T39 with a reusable isolated browser commerce/admin campaign, synthetic fixture boundaries; Linux Node 22/24 passed; Windows module-load failures led to a private cold-cache/explicit-vendor fixture correction in PR #110, with the zero-error gate retained; keep provider/VPS criteria separate. | STATUS §2; #20/#22/#16 |
+
+| W-042 · 2026-12-12 | O-OWNER → A-ORIGIN-73 | Continued T25/#37: synthetic JSON import through the shared importer body, generated views, real PostgreSQL view-only login, publication/provenance/safety gates and inventory-independent recommendations with actual storefront lookup; local focused checks passed; exact-head CI/merge pending, real dataset approval and external acceptance unchanged. | #37; STATUS §2 |
