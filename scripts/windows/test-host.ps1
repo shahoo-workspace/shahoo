@@ -33,6 +33,7 @@ if ($LASTEXITCODE) { throw "initdb failed" }
 & pg_ctl.exe -D $pgdata -l "$root\postgres.log" -o "-h 127.0.0.1 -p 5439" -w start
 if ($LASTEXITCODE) { throw "Local PostgreSQL startup failed" }
 try {
+    & "$PSScriptRoot\test-create-database.ps1" -PgData $pgdata
     & createdb.exe -h 127.0.0.1 -p 5439 -U shahoo_admin shahoo_ci
     if ($LASTEXITCODE) { throw "createdb failed" }
     $env:DATABASE_URL = "postgresql://shahoo_app:ci_only@127.0.0.1:5439/shahoo_ci"
