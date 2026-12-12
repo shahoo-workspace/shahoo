@@ -69,3 +69,5 @@ Superseded: D-005/D-006 (routine choices about this file's old format), replaced
 | W-036 · 2026-12-12 | O-OWNER → A-CODEX-HOST-VERIFY | Verified symlink creation in the elevated child; reported 1 pass / 10 Linux-fixture failures and Edge launch, without reclassifying the full suite. | #16 |
 | W-037 · 2026-12-12 | O-OWNER → A-CODEX-HOST-VERIFY | Reported private browser guest-checkout, inventory/media and Oil Guide flows; cleaned lab resources and returned four local doc edits; roadmap unchanged. | #16; STATUS host checkpoint |
 | W-038 · 2026-12-12 | O-OWNER → A-ORIGIN-73 | Reviewed the returned four-file VPS diff against #16; condensed duplicated results, preserved attribution/unverified limits and reusable procedures; no host test rerun. | #16; documentation PR |
+
+| W-039 · 2026-12-12 | O-OWNER → A-ORIGIN-73 | Continued T26/#94 with a portable private browser-output root and stronger path/collision guards; focused Linux checks and synthetic PNG/verdict smoke passed; native Windows verification runs in the same PR CI, no owner-VPS/provider action. | #94; STATUS §2 |

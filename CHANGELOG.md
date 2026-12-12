@@ -2,6 +2,11 @@
 
 Newest first. Older entries describe their own date; current state is in [docs/STATUS.md](docs/STATUS.md).
 
+## 2026-12-12 — Portable guarded browser artifacts (#94)
+
+- Replace the fixed `/workspace` output allowlist with a repository-contained default or an explicitly configured private lab root; reject traversal, symlink/junction paths, hard links and baseline collisions before capture.
+- Cover Windows path aliases and native loopback PNG/verdict generation in focused tests and the existing Windows CI job. Document the lab-only command; provider, Production and owner-host acceptance remain separate.
+
 ## 2026-12-12 — Windows VPS verification handoff
 
 - Reconcile the owner-provided Windows Server 2025 private-lab evidence on `b15f0a1`: database roles/migrations, independent browser commerce/media flows and synthetic scratch restore; keep full-suite failures and remaining acceptance explicit in STATUS and Issue #16.

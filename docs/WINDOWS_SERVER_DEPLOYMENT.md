@@ -32,7 +32,18 @@ Post sanitized results to the existing Issues #16/#23/#26/#27/#28 and #94 as app
 
   Inspect both loopback bindings first; never load `.env.admin` into the app or print environment values. Keep live providers disabled. Check liveness and readiness separately from another shell; HTTP200 pages do not establish browser interaction, order persistence or media lifecycle acceptance.
 - Guarded smoke requires its exact permitted loopback `shahoo_test` target and a test/operator connection for the TEMP-table probe. Do not broaden runtime privileges. A missing Docker environment blocks Docker-dependent harnesses, not independent Windows browser checks. Linux-only fixtures require their GNU/POSIX environment; preserve Windows fixture failures and do not force or silently skip them to claim a green suite.
-- Respect #94: independent browser DOM/console interactions are separate from the official guarded PNG/verdict smoke. Never bypass its output root with a junction or alternate path. Reuse unchanged evidence; after a privilege fix rerun only the affected subset unless a substantive reason requires a consolidated full run.
+- Independent browser DOM/console interactions remain separate from the guarded PNG/verdict smoke (#94). The default output root is `<checkout>/artifacts/browser-smoke`; optionally set `BROWSER_SMOKE_OUTPUT_ROOT` to an **existing absolute private lab directory**. Both outputs and any baseline must stay strictly inside that same root. Roots/ancestors/files containing symlinks or Windows junctions, hard-linked files, Windows UNC/device/ADS/ambiguous names, traversal outside the root, and baseline/output collisions are rejected. Do not share the directory with concurrent untrusted writers or bypass a denial with a junction.
+- To capture a running synthetic loopback app without changing system settings, use a non-admin shell with the project's locked Playwright browser installed:
+  ```powershell
+  # Optional: use an existing ACL-restricted directory owned by this lab.
+  $env:BROWSER_SMOKE_OUTPUT_ROOT = 'C:\ShahooLab\artifacts'
+  node scripts/browser-smoke.mjs http://127.0.0.1:3000/
+  # Outputs: preview.png, preview-mobile.png, preview.json inside that root.
+  node scripts/browser-smoke.mjs http://127.0.0.1:3000/ "$env:BROWSER_SMOKE_OUTPUT_ROOT\next.png" --baseline "$env:BROWSER_SMOKE_OUTPUT_ROOT\preview.json"
+  Remove-Item Env:BROWSER_SMOKE_OUTPUT_ROOT
+  ```
+  Inspect the verdict and PNGs; baseline divergence is reported independently from the process exit code. Use only synthetic accounts/data; screenshots and verdict text can contain rendered page data. Never capture live/customer/private pages or commit artifacts. A missing browser must be reported, not counted as a pass.
+- `node --test scripts/browser-output.test.mjs scripts/browser-smoke-verdict.test.mjs` verifies path guards without a browser. `node scripts/browser-output.browser.mjs` runs a self-cleaning synthetic HTTP/PNG/verdict fixture on an ephemeral loopback port, separate from the full application suite; the native Windows CI job runs both. This tests the output contract, not storefront acceptance or the owner's host. Reuse unchanged evidence and rerun only affected checks during work.
 - Before cleanup resolve every lab-owned path/PID and preserve required evidence. Never delete an unrelated workload or backup. Keep private config untracked and logs outside tracked source; verify listeners again at the time of the next campaign rather than assuming old cleanup results still hold.
 
 ## 1. Fast path — fresh VPS, in this order
