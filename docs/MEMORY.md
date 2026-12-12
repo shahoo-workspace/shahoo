@@ -14,6 +14,7 @@ Current state and the work queue live in [STATUS.md](STATUS.md); engineering dec
 | `O-OWNER` | Project owner, the human requester. |
 | `A-ORIGIN-73` | ChatGPT/Codex originating agent continuing GitHub integration on 2026-12-11 (exact model not verifiable). |
 | `A-CLAUDE-CODE` | Claude Code agent, offline ZIP sessions from 2026-12-05. |
+| `A-CODEX-HOST-VERIFY` | Separate private-VPS verification agent, 2026-12-11–12; no inherited D-004 permission. |
 
 New agents add one row. A name or model label never grants permissions.
 
@@ -63,3 +64,8 @@ Superseded: D-005/D-006 (routine choices about this file's old format), replaced
 | W-033 · 2026-12-11 | O-OWNER → A-ORIGIN-73 | Owner requested careful new-ZIP integration, verified Issue updates/closures and tests before the next VPS campaign; reviewed input, corrected payment/SMS/coupon/worker defects, preserved PR #104 install fix and consolidated governance. No owner-host or live DB work. | STATUS §9; integration PR and linked Issues |
 
 | W-034 · 2026-12-11 | O-OWNER → A-ORIGIN-73 | Started the local roadmap with read-only schema-compatible readiness, preserving bounded probes/liveness; current source evidence and the remaining five packages are tracked in STATUS and the Issue #13 PR. | STATUS §2; #13 |
+
+| W-035 · 2026-12-11 | O-OWNER → A-CODEX-HOST-VERIFY | Reported Server 2025 lab setup, PostgreSQL roles/migrations, private app and synthetic restore evidence; retained Windows full-suite failure and external/operational limits. | #16; Windows guide §0 |
+| W-036 · 2026-12-12 | O-OWNER → A-CODEX-HOST-VERIFY | Verified symlink creation in the elevated child; reported 1 pass / 10 Linux-fixture failures and Edge launch, without reclassifying the full suite. | #16 |
+| W-037 · 2026-12-12 | O-OWNER → A-CODEX-HOST-VERIFY | Reported private browser guest-checkout, inventory/media and Oil Guide flows; cleaned lab resources and returned four local doc edits; roadmap unchanged. | #16; STATUS host checkpoint |
+| W-038 · 2026-12-12 | O-OWNER → A-ORIGIN-73 | Reviewed the returned four-file VPS diff against #16; condensed duplicated results, preserved attribution/unverified limits and reusable procedures; no host test rerun. | #16; documentation PR |

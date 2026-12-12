@@ -2,7 +2,7 @@
 
 **Target:** dedicated Windows Server 2022/2025 (or Windows 10/11 Pro) VPS. **Supported path:** Node.js under NSSM behind Caddy, PostgreSQL 16 on the same host. Alternative: Docker/Linux ([VPS_DEPLOYMENT.md](VPS_DEPLOYMENT.md)). See also [architecture/env reference](SELF_HOSTING_ARCHITECTURE.md), [backup/restore](BACKUP_RESTORE_RUNBOOK.md), [go-live checklist](RELEASE_CHECKLIST.md).
 
-**Status:** the identity/service/task/recovery harness (`scripts/windows/test-host.ps1`) runs on disposable Windows CI. `create-database.ps1`, `migrate-db.ps1` and the worker key copy in `prepare-identities.ps1` have **not been executed on Windows yet**, and nothing here is verified on the owner's VPS ([section 11](#11-not-yet-verified-on-a-real-host)).
+**Status:** the separate VPS agent reports private Windows Server 2025 database, loopback app/browser and synthetic scratch-restore results on `b15f0a1`; see the attributed host checkpoint in [STATUS.md](STATUS.md) and [Issue #16](https://github.com/shahoo-workspace/shahoo/issues/16#issuecomment-7646203116). The originating agent reviewed the returned documentation, not the raw host logs. This is not Production or real service/task/reboot acceptance. `create-database.ps1` was not exercised; database creation used SQL, while `migrate-db.ps1` execution was reported. Remaining gates are in [section 11](#11-not-yet-verified-on-a-real-host).
 
 ## 0. Next owner-VPS campaign — private laboratory first
 
@@ -16,7 +16,24 @@ Use the merged integration commit from GitHub, not the old `7d8f419` lab checkou
 6. Build `npm run build:windows`, prepare the private runtime configuration with the DML role and all providers disabled, then start only on loopback. Verify readiness plus synthetic storefront/admin/checkout/media flows before considering domain access. Browser-output guard #94 must be respected. A health response alone is not functional acceptance.
 7. In a separate reviewed host phase, use unique lab-owned service/task names for ACL, worker heartbeat/deadline, upgrade/rollback and scratch restore checks. Review every side effect of `setup-server.ps1`; its default public firewall rules are unsuitable for a private lab. Native restore uses its separate isolated fixture, never an existing DB. Reboot needs a recovery path and a scheduled owner-confirmed window.
 
-Post sanitized results to the existing Issues #16/#23/#26/#27/#28 and #94 as applicable. Keep actual provider/Sandbox, operator alert receipt, WAF and Production acceptance separate. This guide is preparation; no owner-host procedure was executed by the integration agent.
+Post sanitized results to the existing Issues #16/#23/#26/#27/#28 and #94 as applicable. Keep actual provider/Sandbox, operator alert receipt, WAF and Production acceptance separate. Keep attributed host observations in STATUS and Issue #16; use this guide for procedures, not per-run transcripts.
+
+### Private-lab process boundaries
+
+- Check identity, elevation and execution policy inside the actual child doing the work. An authorized operator may use a separately elevated child for protected configuration/bootstrap; that does not elevate the regular command tool or runtime. Never change policy or use Bypass. UAC `RunAs` and redirected stdout/stderr are incompatible parameter sets; a reviewed child script may write sanitized metadata to a private lab log instead. Paths containing spaces must be quoted correctly.
+- Initialize/start a scratch PostgreSQL cluster under its intended non-admin owner; use a different verified operator context for protected setup. PostgreSQL's [initdb guide](https://www.postgresql.org/docs/16/app-initdb.html) explains ownership. Use a unique physical data directory, loopback binding and an owner-restricted temporary password file; remove only test-owned secrets after use and report any cleanup denial without bypassing policy.
+- Prefer the existing launcher over duplicating its runtime allowlist. In the non-elevated runtime shell, after privately configuring the DML-only `.env` and building:
+
+  ```powershell
+  $env:NITRO_HOST = '127.0.0.1'
+  $env:NITRO_PORT = '3000'
+  & .\scripts\windows\start-shahoo.ps1 -EnvFile .env -HostAddress 127.0.0.1 -Port 3000
+  ```
+
+  Inspect both loopback bindings first; never load `.env.admin` into the app or print environment values. Keep live providers disabled. Check liveness and readiness separately from another shell; HTTP200 pages do not establish browser interaction, order persistence or media lifecycle acceptance.
+- Guarded smoke requires its exact permitted loopback `shahoo_test` target and a test/operator connection for the TEMP-table probe. Do not broaden runtime privileges. A missing Docker environment blocks Docker-dependent harnesses, not independent Windows browser checks. Linux-only fixtures require their GNU/POSIX environment; preserve Windows fixture failures and do not force or silently skip them to claim a green suite.
+- Respect #94: independent browser DOM/console interactions are separate from the official guarded PNG/verdict smoke. Never bypass its output root with a junction or alternate path. Reuse unchanged evidence; after a privilege fix rerun only the affected subset unless a substantive reason requires a consolidated full run.
+- Before cleanup resolve every lab-owned path/PID and preserve required evidence. Never delete an unrelated workload or backup. Keep private config untracked and logs outside tracked source; verify listeners again at the time of the next campaign rather than assuming old cleanup results still hold.
 
 ## 1. Fast path — fresh VPS, in this order
 
@@ -151,7 +168,7 @@ powershell -File scripts\windows\restore-db.ps1 -ExpectedDatabase shahoo_db -Exp
 powershell -File scripts\windows\restore-media.ps1
 ```
 
-Dumps are validated with `pg_restore --list`. Database restore (snapshot → scratch → rename, never drops the original) needs a trusted archive, a maintenance window, matching `-Expected*` values and typing `RESTORE`. Afterwards re-tighten `audit_logs` grants (known gap) and run the post-restore checks: [runbook](BACKUP_RESTORE_RUNBOOK.md#4-windows-controlled-database-recovery).
+Dumps are validated with `pg_restore --list`. Database restore (snapshot → scratch → rename, never drops the original) needs a trusted archive, a maintenance window, matching `-Expected*` values and typing `RESTORE`. Afterwards verify `audit_logs` SELECT/INSERT and denial of UPDATE/DELETE/TRUNCATE (the restore code reapplies the restriction), and run the post-restore checks: [runbook](BACKUP_RESTORE_RUNBOOK.md#4-windows-controlled-database-recovery).
 
 ## 9. Upgrade and rollback
 
@@ -187,10 +204,10 @@ Installers stop the existing service, write and read back the NSSM values, then 
 
 ## 11. Not yet verified on a real host
 
-- Native execution of `create-database.ps1`, `migrate-db.ps1` and the worker provider-key copy in `prepare-identities.ps1`.
+- Native execution of `create-database.ps1` and the worker provider-key copy in `prepare-identities.ps1`. Migration-helper execution was reported only for the disposable lab; Production upgrade acceptance remains separate.
 - Owner-VPS installation: domain/local policy, ACLs, binary/ancestor integrity, a real reboot and service/task recovery after it.
 - Public DNS, HTTPS certificate issuance and renewal; IIS/ARR behaviour on a real IIS host.
-- Target-host database workload, an upgrade of real legacy data through `0024`/`0025`, and an independently validated backup/restore drill.
+- Real operational workload, legacy-data upgrade and independently accepted backup/media recovery. The reported synthetic scratch-restore fixture uses simulated service/task boundaries.
 - A successful and a failed upgrade/rollback on the owner host (CI uses synthetic releases only).
 - Real payment/SMS/shipping providers, Torob, provider reachability from the VPS and external alert delivery.
 
