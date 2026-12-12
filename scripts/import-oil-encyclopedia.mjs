@@ -860,6 +860,47 @@ async function seedGuideTaxonomy(client) {
   };
 }
 
+/** Shared import body; caller owns the transaction and validated target/source gates. */
+export async function importOilEncyclopediaTables(client, { ddl, dataDir, files }) {
+  await client.query(buildImportDdl(ddl));
+  const fileByTable = new Map(files.map((file) => [dataFileToTable(file), file]));
+  if (fileByTable.size !== files.length) {
+    throw new Error("Duplicate active JSON files resolve to the same SQL table name.");
+  }
+  const tableNames = [...fileByTable.keys()];
+  const dependencies = await getForeignKeyDependencies(client);
+  const importOrder = sortTablesByDependencies(tableNames, dependencies);
+  const imported = [];
+  for (const tableName of importOrder) {
+    const file = fileByTable.get(tableName);
+    const rawRows = JSON.parse(await readFile(join(dataDir, file), "utf8"));
+    if (!Array.isArray(rawRows)) throw new Error("Expected an array in " + file + ".");
+    const rows = normalizeTableRows(tableName, rawRows);
+    const metadata = await getTableMetadata(client, tableName);
+    await insertRows(client, tableName, rows, metadata);
+    imported.push({ tableName, rows, primaryKey: metadata.primaryKey[0] });
+    console.log("[oil-import] " + tableName + ": " + rows.length);
+  }
+  const recordSourceLinks = await populateRecordSources(client, imported);
+  const guideTaxonomy = await seedGuideTaxonomy(client);
+  const viewNames = [...extractViewNames(ddl), ...GUIDE_VIEW_NAMES];
+  const viewCounts = {};
+  for (const view of viewNames) {
+    const result = await client.query(
+      "SELECT count(*)::int AS count FROM " + SCHEMA + "." + quoteIdentifier(view),
+    );
+    viewCounts[view] = result.rows[0].count;
+  }
+  return {
+    schema: SCHEMA,
+    dataTables: imported.length,
+    recordSourceLinks,
+    guideTaxonomy,
+    publicViewCounts: viewCounts,
+    note: "Customer-facing views remain fail-closed; only signed-off records are returned.",
+  };
+}
+
 async function main() {
   const args = parseArgs(process.argv.slice(2));
   const targetBranch = args.get("targetBranch");
@@ -991,50 +1032,9 @@ async function main() {
 
     await client.query("BEGIN");
     try {
-      await client.query(buildImportDdl(ddl));
-      const fileByTable = new Map(files.map((file) => [dataFileToTable(file), file]));
-      if (fileByTable.size !== files.length) {
-        throw new Error("Duplicate active JSON files resolve to the same SQL table name.");
-      }
-      const tableNames = [...fileByTable.keys()];
-      const dependencies = await getForeignKeyDependencies(client);
-      const importOrder = sortTablesByDependencies(tableNames, dependencies);
-      const imported = [];
-      for (const tableName of importOrder) {
-        const file = fileByTable.get(tableName);
-        const rawRows = JSON.parse(await readFile(join(dataDir, file), "utf8"));
-        if (!Array.isArray(rawRows)) throw new Error("Expected an array in " + file + ".");
-        const rows = normalizeTableRows(tableName, rawRows);
-        const metadata = await getTableMetadata(client, tableName);
-        await insertRows(client, tableName, rows, metadata);
-        imported.push({ tableName, rows, primaryKey: metadata.primaryKey[0] });
-        console.log("[oil-import] " + tableName + ": " + rows.length);
-      }
-      const recordSourceLinks = await populateRecordSources(client, imported);
-      const guideTaxonomy = await seedGuideTaxonomy(client);
-      const viewNames = [...extractViewNames(ddl), ...GUIDE_VIEW_NAMES];
-      const viewCounts = {};
-      for (const view of viewNames) {
-        const result = await client.query(
-          "SELECT count(*)::int AS count FROM " + SCHEMA + "." + quoteIdentifier(view),
-        );
-        viewCounts[view] = result.rows[0].count;
-      }
+      const summary = await importOilEncyclopediaTables(client, { ddl, dataDir, files });
       await client.query("COMMIT");
-      console.log(
-        JSON.stringify(
-          {
-            schema: SCHEMA,
-            dataTables: imported.length,
-            recordSourceLinks,
-            guideTaxonomy,
-            publicViewCounts: viewCounts,
-            note: "Customer-facing views remain fail-closed; only signed-off records are returned.",
-          },
-          null,
-          2,
-        ),
-      );
+      console.log(JSON.stringify(summary, null, 2));
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;

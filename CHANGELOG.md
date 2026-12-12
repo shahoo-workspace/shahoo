@@ -2,6 +2,11 @@
 
 Newest first. Older entries describe their own date; current state is in [docs/STATUS.md](docs/STATUS.md).
 
+## 2026-12-12 — Oil Guide local integration verification
+
+- Exercise synthetic JSON ingestion, taxonomy/view generation, restricted PostgreSQL reads and the actual recommendation/commerce path together; preserve all source, safety and explicit-mapping gates.
+- Share the import body without changing CLI target/validator/transaction guards; add disposable PostgreSQL CI coverage and negative harness-target checks. No real dataset approval or live service change.
+
 ## 2026-12-12 — Isolated commerce and admin browser verification
 
 - Add a loopback-only, clean-environment browser campaign with synthetic in-memory data for customer/guest checkout, coupon limits, internal payment success/decline/retry, callback replay, inventory and media lifecycle.

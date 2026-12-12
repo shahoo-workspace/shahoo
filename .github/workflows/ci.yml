@@ -135,6 +135,8 @@ jobs:
         run: node --experimental-transform-types --import ./scripts/ts-alias-register.mjs scripts/test-postgres-pool-recovery.mjs
       - name: Verify bounded read-only Oil Guide queries
         run: node --experimental-transform-types --import ./scripts/ts-alias-register.mjs scripts/test-oil-reader-deadlines.mjs
+      - name: Verify synthetic Oil Guide import, reader and commerce integration
+        run: node --experimental-transform-types --import ./scripts/ts-alias-register.mjs scripts/test-oil-local-integration.mjs
       - name: Verify multi-connection contention and backup/restore
         run: node --experimental-transform-types --import ./scripts/ts-alias-register.mjs scripts/test-postgres-concurrency-backup.mjs
 
