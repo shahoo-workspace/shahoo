@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { commerceLabEnv, labRequestAllowed } from "./commerce.browser.mjs";
+import { commerceLabEnv, labRequestAllowed, browserFailureSummary } from "./commerce.browser.mjs";
 
 test("commerce lab strips inherited database/provider/cloud and agent settings", () => {
   const env = commerceLabEnv({
@@ -74,4 +74,15 @@ test("CLI refuses a Production parent rather than sanitizing it into a test", ()
   assert.equal(result.status, 1);
   assert.match(result.stderr, /refuses Production/);
   assert.equal(result.stdout, "");
+});
+
+test("browser failure metadata never repeats private messages or URL queries", () => {
+  const report = browserFailureSummary(
+    "Hydration failed in OrderView: private-fixture-value",
+    "at http://127.0.0.1:3000/src/components/site/order-view.tsx?private-fixture-value:42:3",
+  );
+  assert.equal(report.kind, "hydration");
+  assert.deepEqual(report.frames, [{ file: "components/site/order-view.tsx", line: 42 }]);
+  assert.deepEqual(report.components, ["OrderView"]);
+  assert.ok(!JSON.stringify(report).includes("private-fixture-value"));
 });

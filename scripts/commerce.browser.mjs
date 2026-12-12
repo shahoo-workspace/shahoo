@@ -52,6 +52,38 @@ export function labRequestAllowed(value, origin, websocket = false) {
   }
 }
 
+export function browserFailureSummary(message, stack = "") {
+  const kinds = [
+    ["invalid-html", /cannot be.*(?:child|descendant)|cannot contain a nested|validateDOMNesting/i],
+    ["hydration", /hydrat/i],
+    ["react-preamble", /preamble/i],
+    ["aborted", /abort/i],
+    ["dynamic-import", /dynamically imported|module script failed|failed to fetch/i],
+    ["render-loop", /maximum update|too many re-renders/i],
+    ["hook-order", /hooks|should have a queue/i],
+    ["undefined-property", /cannot read properties/i],
+    ["reference", /not defined|before initialization/i],
+    ["csp", /content security|unsafe-eval|nonce/i],
+    ["network", /net::ERR_|networkerror|load failed/i],
+  ];
+  const kind = kinds.find(([, pattern]) => pattern.test(message))?.[0] || "unclassified";
+  const frames = [...stack.matchAll(/\/src\/([A-Za-z0-9_.$/-]+\.[cm]?[jt]sx?)(?:\?[^: ]*)?:(\d+)/g)]
+    .slice(0, 3)
+    .map((m) => ({ file: m[1], line: Number(m[2]) }));
+  const components = [
+    "OrderView",
+    "OrdersView",
+    "InventoryView",
+    "MediaTab",
+    "ContentDesk",
+    "CheckoutView",
+    "ProductView",
+    "CartView",
+    "AdminShell",
+  ].filter((name) => message.includes(name));
+  return { kind, frames, components }; // Never includes the message, UI diff, URL query or private payload.
+}
+
 async function campaign() {
   const root = fileURLToPath(new URL("../", import.meta.url));
   assert.ok(
@@ -170,9 +202,12 @@ async function campaign() {
         }
       });
       ctx.on("page", (page) => {
-        page.on("pageerror", () => errors.push("pageerror"));
+        page.on("pageerror", (error) =>
+          errors.push({ phase, ...browserFailureSummary(error.message, error.stack) }),
+        );
         page.on("console", (message) => {
-          if (message.type() === "error") consoleErrors.push("console-error");
+          if (message.type() === "error")
+            consoleErrors.push({ phase, ...browserFailureSummary(message.text()) });
         });
         page.on("response", (response) => {
           if (response.status() >= 500) errors.push("http-5xx");
@@ -529,8 +564,8 @@ async function campaign() {
         operation,
         line,
         blocked,
-        pageErrors: errors.length,
-        consoleErrors: consoleErrors.length,
+        pageErrors: errors,
+        consoleErrors: consoleErrors,
       }),
     );
     console.error(
