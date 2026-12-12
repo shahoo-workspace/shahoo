@@ -1,4 +1,4 @@
-import { getOilEncyclopediaPool, isOilEncyclopediaEnabled } from "./client.ts";
+import { withOilEncyclopediaRead, isOilEncyclopediaEnabled } from "./client.ts";
 
 export type GuideSourceStatus = "ready" | "disabled" | "unavailable";
 
@@ -188,25 +188,11 @@ async function readGuide<T>(
 ): Promise<GuideResult<T>> {
   if (!isOilEncyclopediaEnabled()) return { status: "disabled", data: fallback };
 
-  let client: import("pg").PoolClient | undefined;
   try {
-    const pool = await getOilEncyclopediaPool();
-    client = await pool.connect();
-    await client.query("BEGIN READ ONLY");
-    const data = await query(client);
-    await client.query("COMMIT");
+    const data = await withOilEncyclopediaRead(query);
     return { status: "ready", data };
   } catch {
-    if (client) {
-      try {
-        await client.query("ROLLBACK");
-      } catch {
-        // Preserve fail-closed behavior without exposing database details.
-      }
-    }
     return { status: "unavailable", data: fallback };
-  } finally {
-    client?.release();
   }
 }
 

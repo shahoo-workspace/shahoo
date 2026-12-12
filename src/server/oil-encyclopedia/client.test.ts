@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { getApprovedOilKnowledge, isOilEncyclopediaEnabled } from "./client.ts";
+import {
+  getApprovedOilKnowledge,
+  getOilEncyclopediaPool,
+  isOilEncyclopediaEnabled,
+} from "./client.ts";
 
 test("oil encyclopedia remains disabled unless explicitly enabled", () => {
   assert.equal(isOilEncyclopediaEnabled({}), false);
@@ -28,5 +32,24 @@ test("enabled reader requires its own URL and never borrows the storefront URL",
     else process.env.OIL_ENCYCLOPEDIA_DATABASE_URL = oldReaderUrl;
     if (oldStorefrontUrl === undefined) delete process.env.DATABASE_URL;
     else process.env.DATABASE_URL = oldStorefrontUrl;
+  }
+});
+
+test("the isolated pool has bounded acquisition, server SQL and client transport waits", async () => {
+  const previous = process.env.OIL_ENCYCLOPEDIA_DATABASE_URL;
+  process.env.OIL_ENCYCLOPEDIA_DATABASE_URL = "postgresql://synthetic.invalid/unused";
+  const pool = await getOilEncyclopediaPool(); // Creating a pool does not connect.
+  try {
+    assert.equal(pool.options.max, 2);
+    assert.equal(pool.options.connectionTimeoutMillis, 5_000);
+    assert.equal(pool.options.statement_timeout, 5_000);
+    assert.equal(pool.options.query_timeout, 6_000);
+    assert.equal(pool.options.idle_in_transaction_session_timeout, 6_000);
+  } finally {
+    await pool.end();
+    delete (globalThis as typeof globalThis & { __shahooOilEncyclopediaPool__?: unknown })
+      .__shahooOilEncyclopediaPool__;
+    if (previous === undefined) delete process.env.OIL_ENCYCLOPEDIA_DATABASE_URL;
+    else process.env.OIL_ENCYCLOPEDIA_DATABASE_URL = previous;
   }
 });

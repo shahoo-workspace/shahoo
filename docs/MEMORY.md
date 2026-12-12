@@ -71,3 +71,5 @@ Superseded: D-005/D-006 (routine choices about this file's old format), replaced
 | W-038 · 2026-12-12 | O-OWNER → A-ORIGIN-73 | Reviewed the returned four-file VPS diff against #16; condensed duplicated results, preserved attribution/unverified limits and reusable procedures; no host test rerun. | #16; documentation PR |
 
 | W-039 · 2026-12-12 | O-OWNER → A-ORIGIN-73 | Continued T26/#94 with a portable private browser-output root and stronger path/collision guards; focused Linux checks and synthetic PNG/verdict smoke passed; native Windows verification runs in the same PR CI, no owner-VPS/provider action. | #94; STATUS §2 |
+
+| W-040 · 2026-12-12 | O-OWNER → A-ORIGIN-73 | Continued T38/#37: shared bounded read-only transactions, failed-connection disposal and focused/disposable PostgreSQL verification; preserved mapping/safety gates and external acceptance. | #37; STATUS §2 |

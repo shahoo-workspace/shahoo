@@ -129,6 +129,8 @@ jobs:
         run: node scripts/test-postgres-smoke.mjs
       - name: Verify idle PostgreSQL pool recovery
         run: node --experimental-transform-types --import ./scripts/ts-alias-register.mjs scripts/test-postgres-pool-recovery.mjs
+      - name: Verify bounded read-only Oil Guide queries
+        run: node --experimental-transform-types --import ./scripts/ts-alias-register.mjs scripts/test-oil-reader-deadlines.mjs
       - name: Verify multi-connection contention and backup/restore
         run: node --experimental-transform-types --import ./scripts/ts-alias-register.mjs scripts/test-postgres-concurrency-backup.mjs
 

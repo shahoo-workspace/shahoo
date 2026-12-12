@@ -2,6 +2,11 @@
 
 Newest first. Older entries describe their own date; current state is in [docs/STATUS.md](docs/STATUS.md).
 
+## 2026-12-12 — Bounded Oil Guide read transactions (#37)
+
+- Share bounded read-only access across knowledge, discovery and recommendation readers; enforce SQL and transaction deadlines and destroy uncertain connections instead of waiting on rollback.
+- Add lifecycle/privacy regressions and disposable PostgreSQL cancellation, saturation and recovery coverage to the existing CI job. Preserve feature gates, isolated credentials, approved views and unchanged recommendation rules.
+
 ## 2026-12-12 — Portable guarded browser artifacts (#94)
 
 - Replace the fixed `/workspace` output allowlist with a repository-contained default or an explicitly configured private lab root; reject traversal, symlink/junction paths, hard links and baseline collisions before capture.
