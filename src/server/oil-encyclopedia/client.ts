@@ -1,3 +1,4 @@
+import { OIL_READ_LIMITS, readOilTransaction } from "./read-only.ts";
 import type { OilRecommendationKnowledge } from "@/lib/store-types";
 
 type OilProfileRow = {
@@ -18,6 +19,9 @@ type SafetyWarningRow = {
   customer_text: string;
 };
 
+const MISSING_READER_URL =
+  "Oil encyclopedia is enabled but OIL_ENCYCLOPEDIA_DATABASE_URL is missing.";
+
 const globalRef = globalThis as typeof globalThis & {
   __shahooOilEncyclopediaPool__?: Promise<import("pg").Pool>;
 };
@@ -30,7 +34,7 @@ export function isOilEncyclopediaEnabled(env: NodeJS.ProcessEnv = process.env): 
 export async function getOilEncyclopediaPool(): Promise<import("pg").Pool> {
   const connectionString = process.env.OIL_ENCYCLOPEDIA_DATABASE_URL?.trim();
   if (!connectionString) {
-    throw new Error("Oil encyclopedia is enabled but OIL_ENCYCLOPEDIA_DATABASE_URL is missing.");
+    throw new Error(MISSING_READER_URL);
   }
 
   globalRef.__shahooOilEncyclopediaPool__ ??= (async () => {
@@ -38,7 +42,7 @@ export async function getOilEncyclopediaPool(): Promise<import("pg").Pool> {
     const pool = new Pool({
       connectionString,
       max: 2,
-      connectionTimeoutMillis: 5_000,
+      ...OIL_READ_LIMITS,
       idleTimeoutMillis: 30_000,
     });
     pool.on("error", () => {
@@ -65,15 +69,7 @@ export async function getApprovedOilKnowledge(
   const uniqueIds = [...new Set(oilIds.filter(Boolean))];
   if (!isOilEncyclopediaEnabled() || uniqueIds.length === 0) return new Map();
 
-  const pool = await getOilEncyclopediaPool();
-  let client: import("pg").PoolClient;
-  try {
-    client = await pool.connect();
-  } catch {
-    throw new Error("The configured oil knowledge source is unavailable.");
-  }
-  try {
-    await client.query("BEGIN READ ONLY");
+  return withOilEncyclopediaRead(async (client) => {
     const profiles = await client.query(
       `SELECT oil_id, name_fa, oil_kind, texture, use_face, use_body,
               use_massage, use_hair_shaft, use_scalp, safety_customer_status
@@ -87,7 +83,6 @@ export async function getApprovedOilKnowledge(
        WHERE oil_id = ANY($1::text[])`,
       [uniqueIds],
     );
-    await client.query("COMMIT");
 
     const warningsByOil = new Map<string, string[]>();
     for (const row of warnings.rows as SafetyWarningRow[]) {
@@ -115,16 +110,17 @@ export async function getApprovedOilKnowledge(
         },
       ]),
     );
-  } catch {
-    try {
-      await client.query("ROLLBACK");
-    } catch {
-      // Preserve the original read failure.
-    }
-    // Fail closed: if the configured knowledge source is unavailable, do not
-    // silently fall back to an unverified recommendation result.
+  });
+}
+
+/** Shared bounded transaction for all approved-view readers. */
+export async function withOilEncyclopediaRead<T>(
+  read: (client: import("pg").PoolClient) => Promise<T>,
+): Promise<T> {
+  try {
+    return await readOilTransaction(await getOilEncyclopediaPool(), read);
+  } catch (error) {
+    if (error instanceof Error && error.message === MISSING_READER_URL) throw error;
     throw new Error("The configured oil knowledge source is unavailable.");
-  } finally {
-    client.release();
   }
 }

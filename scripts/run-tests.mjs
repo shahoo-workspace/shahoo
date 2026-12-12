@@ -67,6 +67,7 @@ const applicationTests = [
   "src/server/db/migration-0501.test.ts",
   "src/server/env/runtime.test.ts",
   "src/server/oil-encyclopedia/client.test.ts",
+  "src/server/oil-encyclopedia/read-only.test.ts",
   "src/server/sms/payping-providers.test.ts",
   "src/server/sms/providers-multi.test.ts",
   "src/server/payments/gateways/gateways.test.ts",
