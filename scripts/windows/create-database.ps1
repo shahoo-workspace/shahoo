@@ -6,15 +6,16 @@
 .DESCRIPTION
   Reads RESTORE_DATABASE_URL from .env.admin (user, password, host, port, database),
   connects once as the installer's "postgres" superuser (password typed interactively,
-  never stored), and idempotently:
-    - creates/updates the administrator role from RESTORE_DATABASE_URL
+  never stored), and, after typed confirmation, on a fresh target only:
+    - creates the administrator role from RESTORE_DATABASE_URL
       (LOGIN SUPERUSER, matching the CI-tested design: it bootstraps the NOLOGIN
        migration owner and the least-privilege runtime role in bootstrap-db.ps1);
     - creates the database owned by that role.
+  Existing role/database names are refused; this is not a credential-rotation tool.
   Keep PostgreSQL bound to 127.0.0.1 and port 5432 closed in the firewall.
 
 .EXAMPLE
-  powershell -ExecutionPolicy Bypass -File scripts\windows\create-database.ps1
+  powershell -NoProfile -File scripts\windows\create-database.ps1
 #>
 [CmdletBinding()]
 param(
@@ -47,29 +48,61 @@ if (-not $PsqlPath) {
 }
 if (-not $PsqlPath -or -not (Test-Path $PsqlPath)) { throw "psql.exe not found. Install PostgreSQL 16 or pass -PsqlPath." }
 
-$secure = Read-Host "Password of the PostgreSQL '$SuperUser' superuser (set during PostgreSQL installation)" -AsSecureString
-$plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure))
-$env:PGPASSWORD = $plain
-$env:SHAHOO_ADMIN_ROLE = $adminUser
-$env:SHAHOO_ADMIN_ROLE_PASSWORD = $adminPassword
-$env:SHAHOO_DB_NAME = $dbName
-$sql = @'
+Write-Host ("Fresh local target: {0}:{1}/{2}; operator role: {3}." -f $uri.Host, $port, $dbName, $adminUser)
+$confirm = Read-Host "Type CREATE:$dbName to create this fresh local database and operator role"
+if ($confirm -cne "CREATE:$dbName") { throw "Database creation cancelled before credential prompt or database access." }
+$slots = @("PGPASSWORD", "SHAHOO_ADMIN_ROLE", "SHAHOO_ADMIN_ROLE_PASSWORD", "SHAHOO_DB_NAME")
+$previous = @{}
+foreach ($name in $slots) { $previous[$name] = [Environment]::GetEnvironmentVariable($name, "Process") }
+$pointer = [IntPtr]::Zero
+$secure = $null
+$plain = $null
+$toolOutput = $null
+try {
+    $secure = Read-Host "Password of the PostgreSQL '$SuperUser' superuser (set during PostgreSQL installation)" -AsSecureString
+    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+    $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
+    $env:PGPASSWORD = $plain
+    $env:SHAHOO_ADMIN_ROLE = $adminUser
+    $env:SHAHOO_ADMIN_ROLE_PASSWORD = $adminPassword
+    $env:SHAHOO_DB_NAME = $dbName
+    $sql = @'
 \getenv admin_role SHAHOO_ADMIN_ROLE
 \getenv admin_password SHAHOO_ADMIN_ROLE_PASSWORD
 \getenv db_name SHAHOO_DB_NAME
-SELECT format('CREATE ROLE %I LOGIN SUPERUSER', :'admin_role') WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'admin_role')
+SET log_min_error_statement = 'panic';
+SET log_statement = 'none';
+SELECT set_config('shahoo.create_admin_role', :'admin_role', false),
+       set_config('shahoo.create_database', :'db_name', false);
+DO $guard$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_setting('shahoo.create_admin_role'))
+     OR EXISTS (SELECT 1 FROM pg_database WHERE datname = current_setting('shahoo.create_database')) THEN
+    RAISE EXCEPTION 'Fresh target required: role or database already exists; no credential changes allowed.';
+  END IF;
+END
+$guard$;
+SELECT format('CREATE ROLE %I LOGIN SUPERUSER PASSWORD %L', :'admin_role', :'admin_password')
 \gexec
-SELECT format('ALTER ROLE %I WITH LOGIN SUPERUSER PASSWORD %L', :'admin_role', :'admin_password')
-\gexec
-SELECT format('CREATE DATABASE %I OWNER %I ENCODING ''UTF8'' TEMPLATE template0', :'db_name', :'admin_role') WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'db_name')
+SELECT format('CREATE DATABASE %I OWNER %I ENCODING ''UTF8'' TEMPLATE template0', :'db_name', :'admin_role')
 \gexec
 '@
-try {
-    $sql | & $PsqlPath -X -h $uri.Host -p $port -U $SuperUser -d postgres -v ON_ERROR_STOP=1
-    if ($LASTEXITCODE -ne 0) { throw "Database creation failed with exit code $LASTEXITCODE." }
-    Write-Host "Role '$adminUser' and database '$dbName' are ready. Next: bootstrap-db.ps1, then migrate-db.ps1." -ForegroundColor Green
+    try {
+        $toolOutput = @($sql | & $PsqlPath -X -w -h $uri.Host -p $port -U $SuperUser -d postgres -v ON_ERROR_STOP=1 2>&1)
+        $code = $LASTEXITCODE
+        if ($code -ne 0) { throw "Native command failed." }
+    } catch {
+        throw "Database creation failed; native diagnostics withheld. Stop and inspect the protected local target; a newly created role may remain if database creation failed. Never overwrite an existing role or database."
+    }
+    Write-Host "Fresh operator role and UTF8 database created. Next: bootstrap-db.ps1, then migrate-db.ps1." -ForegroundColor Green
 }
 finally {
-    foreach ($name in @("PGPASSWORD", "SHAHOO_ADMIN_ROLE", "SHAHOO_ADMIN_ROLE_PASSWORD", "SHAHOO_DB_NAME")) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+    if ($pointer -ne [IntPtr]::Zero) { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+    if ($null -ne $secure) { $secure.Dispose() }
+    foreach ($name in $slots) { [Environment]::SetEnvironmentVariable($name, $previous[$name], "Process") }
     $plain = $null
+    $adminPassword = $null
+    $values = $null
+    $toolOutput = $null
+    $previous = $null
 }

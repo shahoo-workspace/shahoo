@@ -2,6 +2,11 @@
 
 Newest first. Older entries describe their own date; current state is in [docs/STATUS.md](docs/STATUS.md).
 
+## 2026-12-12 — Fresh Windows database setup safeguards
+
+- Make the fresh-install helper require typed target confirmation and refuse existing role/database names instead of resetting operator credentials.
+- Free its temporary BSTR, restore inherited process credential slots and redact native-tool failures; remove the Bypass example. Add real helper coverage to the existing disposable Windows host fixture; owner-VPS acceptance remains separate.
+
 ## 2026-12-12 — Checkout feedback and final local interface checks
 
 - Show exhausted signed-in account coupon usage during quoting and announce coupon feedback; keep locked placement checks authoritative for account/mobile identities and races.
