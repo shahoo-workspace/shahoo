@@ -43,6 +43,7 @@ Post sanitized results to the existing Issues #16/#23/#26/#27/#28 and #94 as app
   Remove-Item Env:BROWSER_SMOKE_OUTPUT_ROOT
   ```
   Inspect the verdict and PNGs; baseline divergence is reported independently from the process exit code. Use only synthetic accounts/data; screenshots and verdict text can contain rendered page data. Never capture live/customer/private pages or commit artifacts. A missing browser must be reported, not counted as a pass.
+- آزمایش end-to-end مستقل خرید و مدیریت: [بخش ۴.۱ راهنمای پرداخت](PAYMENT_AND_SMS_INTEGRATION.md#isolated-commerce-browser). این fixture بدون دسترسی Administrator و بدون DB/سرویس واقعی اجرا می‌شود؛ نتیجهٔ Windows CI را با پذیرش عملیاتی میزبان یکی نگیرید.
 - `node --test scripts/browser-output.test.mjs scripts/browser-smoke-verdict.test.mjs` verifies path guards without a browser. `node scripts/browser-output.browser.mjs` runs a self-cleaning synthetic HTTP/PNG/verdict fixture on an ephemeral loopback port, separate from the full application suite; the native Windows CI job runs both. This tests the output contract, not storefront acceptance or the owner's host. Reuse unchanged evidence and rerun only affected checks during work.
 - Before cleanup resolve every lab-owned path/PID and preserve required evidence. Never delete an unrelated workload or backup. Keep private config untracked and logs outside tracked source; verify listeners again at the time of the next campaign rather than assuming old cleanup results still hold.
 
