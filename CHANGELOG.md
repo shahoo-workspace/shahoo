@@ -2,6 +2,11 @@
 
 Newest first. Older entries describe their own date; current state is in [docs/STATUS.md](docs/STATUS.md).
 
+## 2026-12-12 — Checkout feedback and final local interface checks
+
+- Show exhausted signed-in account coupon usage during quoting and announce coupon feedback; keep locked placement checks authoritative for account/mobile identities and races.
+- Verify keyboard navigation, mobile receipts and real PNG/XLSX invoice downloads against persisted server totals. Reuse the private cold-cache/hydration fixture for Oil Guide mobile QA and run it in existing Windows CI; no provider or deployment configuration change.
+
 ## 2026-12-12 — Oil Guide local integration verification
 
 - Exercise synthetic JSON ingestion, taxonomy/view generation, restricted PostgreSQL reads and the actual recommendation/commerce path together; preserve all source, safety and explicit-mapping gates.

@@ -84,6 +84,47 @@ export function browserFailureSummary(message, stack = "") {
   return { kind, frames, components }; // Never includes the message, UI diff, URL query or private payload.
 }
 
+export function browserLabViteOptions(root, lab) {
+  return {
+    root,
+    logLevel: "silent",
+    cacheDir: join(lab, "vite-cache"),
+    // Fixed-source test: finish explicit client dependency optimization before
+    // traffic; cold-cache background rediscovery can invalidate module URLs.
+    optimizeDeps: {
+      noDiscovery: true,
+      // React/TanStack are managed by their existing Vite plugins; do not
+      // prebundle excluded framework entrypoints or create a second React.
+      include: ["@radix-ui/react-dialog", "lucide-react", "zod", "zustand", "zustand/middleware"],
+    },
+    server: {
+      host: "127.0.0.1",
+      port: 0,
+      strictPort: true,
+      open: false,
+      fs: { allow: [root, lab, realpathSync(new URL("../node_modules", import.meta.url))] },
+    },
+  };
+}
+
+export async function hydrated(control, handler) {
+  const end = Date.now() + 15000;
+  while (Date.now() < end) {
+    if (
+      await control.evaluate(
+        (el, name) =>
+          Object.keys(el).some(
+            (key) => key.startsWith("__reactProps$") && typeof el[key]?.[name] === "function",
+          ),
+        handler,
+      )
+    )
+      return;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  assert.fail("UI event handler did not hydrate");
+}
+
 async function campaign() {
   const root = fileURLToPath(new URL("../", import.meta.url));
   assert.ok(
@@ -147,26 +188,7 @@ async function campaign() {
   try {
     const { createServer } = await import("vite");
     const { chromium } = await import("playwright");
-    server = await createServer({
-      root,
-      logLevel: "silent",
-      cacheDir: join(lab, "vite-cache"),
-      // Fixed-source test: finish explicit client dependency optimization before
-      // traffic; cold-cache background rediscovery can invalidate module URLs.
-      optimizeDeps: {
-        noDiscovery: true,
-        // React/TanStack are managed by their existing Vite plugins; do not
-        // prebundle excluded framework entrypoints or create a second React.
-        include: ["@radix-ui/react-dialog", "lucide-react", "zod", "zustand", "zustand/middleware"],
-      },
-      server: {
-        host: "127.0.0.1",
-        port: 0,
-        strictPort: true,
-        open: false,
-        fs: { allow: [root, lab, realpathSync(new URL("../node_modules", import.meta.url))] },
-      },
-    });
+    server = await createServer(browserLabViteOptions(root, lab));
     db = await (await server.ssrLoadModule("/src/lib/db.ts")).getPglite();
     const token = randomBytes(32).toString("base64url");
     await db.exec(`
@@ -251,23 +273,6 @@ async function campaign() {
     async function one(sql, args = []) {
       return (await db.query(sql, args)).rows[0];
     }
-    async function hydrated(control, handler) {
-      const end = Date.now() + 15000;
-      while (Date.now() < end) {
-        if (
-          await control.evaluate(
-            (el, name) =>
-              Object.keys(el).some(
-                (key) => key.startsWith("__reactProps$") && typeof el[key]?.[name] === "function",
-              ),
-            handler,
-          )
-        )
-          return;
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-      assert.fail("UI event handler did not hydrate");
-    }
     async function loginAdmin() {
       await admin.goto(origin + "/admin");
       await admin.locator("form").waitFor();
@@ -311,7 +316,23 @@ async function campaign() {
       await target.locator('[name="street-address"]').fill("نشانی مصنوعی آزمایش محلی");
       await target.locator('[name="postal-code"]').fill("1111111111");
       await target.getByLabel("ارسال دستی آزمایشی", { exact: false }).check();
-      if (coupon) await target.getByLabel("کد تخفیف", { exact: true }).fill(coupon);
+      if (coupon) {
+        const couponInput = target.getByLabel("کد تخفیف", { exact: true });
+        await couponInput.fill(coupon);
+        // Stay inside the document: tabbing beyond its final control reaches
+        // browser chrome and correctly triggers the separate identity fence.
+        await couponInput.press("Shift+Tab");
+        await target.keyboard.press("Tab");
+        assert.ok(
+          await couponInput.evaluate((el) => el === document.activeElement),
+          "Coupon keyboard focus must return normally",
+        );
+        if (exhausted)
+          await target
+            .getByRole("status")
+            .filter({ hasText: "سهم استفادهٔ شما از این کد تخفیف تمام شده است." })
+            .waitFor();
+      }
       if (online) await target.getByLabel(/پرداخت آنلاین با/).check();
       else assert.equal(await target.getByLabel(/پرداخت آنلاین با/).count(), 0);
       const submit = target.getByRole("button", {
@@ -410,6 +431,62 @@ async function campaign() {
     const stock = await one("SELECT * FROM inventory WHERE variant_id='lab-variant'");
     assert.equal(stock.on_hand, 9);
     assert.equal(stock.reserved, 0);
+    phase = "customer invoice downloads";
+    await page.goto(origin + "/order/" + order.public_code);
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+      "Mobile receipt must not overflow horizontally",
+    );
+    async function invoiceDownload(label, suffix) {
+      const button = page.getByRole("button", { name: label, exact: true });
+      await hydrated(button, "onClick");
+      const pending = page.waitForEvent("download");
+      await button.click();
+      const download = await pending;
+      assert.ok(download.suggestedFilename().endsWith(suffix));
+      assert.equal(await download.failure(), null);
+      const stream = await download.createReadStream();
+      assert.ok(stream);
+      const chunks = [];
+      let size = 0;
+      for await (const chunk of stream) {
+        size += chunk.length;
+        assert.ok(size <= 2_000_000, "Synthetic invoice download must stay bounded");
+        chunks.push(chunk);
+      }
+      const bytes = Buffer.concat(chunks);
+      await download.delete();
+      return bytes;
+    }
+    const png = await invoiceDownload("خروجی PNG", ".png");
+    assert.deepEqual([...png.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10]);
+    assert.ok(png.readUInt32BE(16) > 0 && png.readUInt32BE(20) > 0);
+    const xlsx = await invoiceDownload("خروجی Excel (XLSX)", ".xlsx");
+    let sheet = null;
+    for (let offset = 0; offset + 30 <= xlsx.length && xlsx.readUInt32LE(offset) === 0x04034b50;) {
+      assert.equal(
+        xlsx.readUInt16LE(offset + 8),
+        0,
+        "Existing invoice exporter uses stored ZIP members",
+      );
+      const size = xlsx.readUInt32LE(offset + 18);
+      const nameSize = xlsx.readUInt16LE(offset + 26),
+        extraSize = xlsx.readUInt16LE(offset + 28);
+      const name = xlsx.subarray(offset + 30, offset + 30 + nameSize).toString("utf8");
+      const start = offset + 30 + nameSize + extraSize;
+      assert.ok(start + size <= xlsx.length);
+      if (name === "xl/worksheets/sheet1.xml")
+        sheet = xlsx.subarray(start, start + size).toString("utf8");
+      offset = start + size;
+    }
+    assert.ok(sheet?.includes(order.public_code) && sheet.includes("LAB-V"));
+    assert.ok(
+      sheet
+        .split("</row>")
+        .find((row) => row.includes("مبلغ قابل پرداخت (ریال)"))
+        ?.includes(`<v>${Number(order.total_irr)}</v>`),
+      "Downloaded worksheet must contain the persisted server total",
+    );
     phase = "admin order-list filter";
     await admin.goto(origin + "/admin/orders");
     await admin.getByLabel("جستجوی سفارش").fill(order.public_code);
@@ -576,7 +653,7 @@ async function campaign() {
     await customer.close();
     await staff.close();
     console.log(
-      "PASS: local mobile cart/customer/guest checkout, coupon rejection, sandbox success/decline/retry, callback replay, admin filters/inventory and media; no browser errors or external requests",
+      "PASS: local mobile cart/customer/guest checkout, accessible coupon preview/rejection and keyboard focus, PNG/XLSX invoices, sandbox success/decline/retry, callback replay, admin filters/inventory and media; no browser errors or external requests",
     );
   } catch (error) {
     const line = error?.stack?.match(/commerce\.browser\.mjs:(\d+)/)?.[1] || "unknown";
@@ -586,6 +663,8 @@ async function campaign() {
         phase,
         operation,
         line,
+        failure: browserFailureSummary(error?.message || "", error?.stack || ""),
+        timedOut: error?.name === "TimeoutError",
         blocked,
         pageErrors: errors,
         consoleErrors: consoleErrors,

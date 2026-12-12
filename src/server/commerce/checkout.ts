@@ -132,7 +132,7 @@ export async function quoteCheckout(
   let couponMessage: string | null = null;
   if (code === null) couponMessage = "شکل کد تخفیف درست نیست.";
   else if (code) {
-    const decision = await priceCoupon(db, code, snapshot.subtotalIrr);
+    const decision = await priceCoupon(db, code, snapshot.subtotalIrr, cart?.customerId ?? null);
     if (decision.ok) {
       discount = decision.discountIrr;
       couponApplied = true;
@@ -658,10 +658,11 @@ async function listMethods(db: AppDatabase): Promise<ShippingChoice[]> {
     }));
 }
 
-async function priceCoupon(
+export async function priceCoupon(
   db: AppDatabase,
   code: string,
   subtotalIrr: number,
+  customerId: string | null = null,
 ): Promise<
   { ok: true; discountIrr: number; description: string } | { ok: false; message: string }
 > {
@@ -669,6 +670,23 @@ async function priceCoupon(
   if (!coupon) return { ok: false, message: "این کد تخفیف پیدا نشد." };
   const decision = evaluateCoupon(subtotalIrr, toRule(coupon), Date.now());
   if (!decision.ok) return decision;
+  // Advisory account preview only: use the authenticated cart owner, never a
+  // client-supplied identity. The locked claim still checks account OR delivery
+  // mobile atomically at placement, including guests and concurrent changes.
+  if (customerId && coupon.perCustomerLimit !== null) {
+    const [used] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.couponId, coupon.id),
+          eq(orders.customerId, customerId),
+          sql`not (${orders.paymentStatus} = 'unpaid' and ${orders.status} in ('expired', 'cancelled'))`,
+        ),
+      );
+    if (Number(used?.n ?? 0) >= coupon.perCustomerLimit)
+      return { ok: false, message: "سهم استفادهٔ شما از این کد تخفیف تمام شده است." };
+  }
   return {
     ok: true,
     discountIrr: decision.discountIrr,

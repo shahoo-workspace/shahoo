@@ -76,6 +76,23 @@ test("CLI refuses a Production parent rather than sanitizing it into a test", ()
   assert.equal(result.stdout, "");
 });
 
+test("Oil Guide browser CLI shares Production refusal and rejects arbitrary URL arguments", () => {
+  const script = fileURLToPath(new URL("./oil-guide-mobile.browser.mjs", import.meta.url));
+  for (const [args, env, message] of [
+    [[], { NODE_ENV: "production" }, /refuses Production/],
+    [["https://example.invalid/"], {}, /No hosted URL or arbitrary argument/],
+  ]) {
+    const result = spawnSync(process.execPath, [script, ...args], {
+      env,
+      encoding: "utf8",
+      timeout: 10000,
+    });
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, message);
+  }
+});
+
 test("browser failure metadata never repeats private messages or URL queries", () => {
   const report = browserFailureSummary(
     "Hydration failed in OrderView: private-fixture-value",

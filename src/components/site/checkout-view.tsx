@@ -896,11 +896,14 @@ export function CheckoutView({ initial }: { initial: CheckoutContext }) {
             dir="ltr"
             className={`${fieldClass} mt-2 text-left`}
             placeholder="SHAHOO10"
+            aria-describedby="checkout-coupon-status"
           />
         </label>
-        {currentQuote?.couponMessage ? (
-          <p className="mt-2 text-xs leading-6 text-muted">{currentQuote.couponMessage}</p>
-        ) : null}
+        <div id="checkout-coupon-status" role="status" aria-atomic="true">
+          {currentQuote?.couponMessage ? (
+            <p className="mt-2 text-xs leading-6 text-muted">{currentQuote.couponMessage}</p>
+          ) : null}
+        </div>
         <dl className="mt-4 space-y-2 text-sm">
           <Row
             label="کالا"
