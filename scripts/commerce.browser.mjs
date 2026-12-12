@@ -150,12 +150,21 @@ async function campaign() {
     server = await createServer({
       root,
       logLevel: "silent",
+      cacheDir: join(lab, "vite-cache"),
+      // Fixed-source test: finish explicit client dependency optimization before
+      // traffic; cold-cache background rediscovery can invalidate module URLs.
+      optimizeDeps: {
+        noDiscovery: true,
+        // React/TanStack are managed by their existing Vite plugins; do not
+        // prebundle excluded framework entrypoints or create a second React.
+        include: ["@radix-ui/react-dialog", "lucide-react", "zod", "zustand", "zustand/middleware"],
+      },
       server: {
         host: "127.0.0.1",
         port: 0,
         strictPort: true,
         open: false,
-        fs: { allow: [root, realpathSync(new URL("../node_modules", import.meta.url))] },
+        fs: { allow: [root, lab, realpathSync(new URL("../node_modules", import.meta.url))] },
       },
     });
     db = await (await server.ssrLoadModule("/src/lib/db.ts")).getPglite();
@@ -210,7 +219,21 @@ async function campaign() {
             consoleErrors.push({ phase, ...browserFailureSummary(message.text()) });
         });
         page.on("response", (response) => {
-          if (response.status() >= 500) errors.push("http-5xx");
+          if (response.status() >= 500) {
+            const path = new URL(response.url()).pathname;
+            errors.push({
+              phase,
+              kind: "http-5xx",
+              status: response.status(),
+              resource: path.includes("/deps/")
+                ? "optimized-dependency"
+                : path.startsWith("/src/")
+                  ? "source-module"
+                  : path.startsWith("/_serverFn/")
+                    ? "server-function"
+                    : "other",
+            });
+          }
         });
       });
       if (customer)
