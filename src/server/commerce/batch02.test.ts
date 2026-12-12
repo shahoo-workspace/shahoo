@@ -23,7 +23,7 @@ import { LocalDiskStorage } from "../media/disk.ts";
 import { replaceProductMediaLink } from "../media/storage.ts";
 import { captureVerifiedPayment, type PaymentProvider } from "../payments/service.ts";
 import { adoptLinesIntoCart, mergeCartInto, mutateCartLine } from "./cart.ts";
-import { commitCheckout } from "./checkout.ts";
+import { commitCheckout, priceCoupon } from "./checkout.ts";
 import { moveOrderStatus, recordRefund } from "./fulfillment.ts";
 import { READ_SWEEP_INTERVAL_MS, releaseExpiredHolds, releaseExpiredHoldsOnRead } from "./holds.ts";
 import { ReservationConflict, recordReservationConflict } from "./release-hold.ts";
@@ -476,6 +476,43 @@ function couponOrder(id: string, extra: Partial<typeof orders.$inferInsert> = {}
     ...extra,
   } satisfies typeof orders.$inferInsert;
 }
+
+test("T40: coupon preview rejects exhausted authenticated accounts without consuming usage", async (t) => {
+  const { pg, db } = await open();
+  t.after(() => pg.close());
+  await db.insert(schema.coupons).values({
+    id: "coupon-pc",
+    code: "ONEEACH",
+    amountOffIrr: 10000,
+    usedCount: 1,
+    perCustomerLimit: 1,
+  });
+  await db.insert(orders).values(couponOrder("ord-preview", { customerId: "cust-a" }));
+  assert.deepEqual(await priceCoupon(db, "ONEEACH", 100000, "cust-a"), {
+    ok: false,
+    message: "سهم استفادهٔ شما از این کد تخفیف تمام شده است.",
+  });
+  assert.equal((await priceCoupon(db, "ONEEACH", 100000, "unrelated-account")).ok, true);
+  assert.equal(
+    (await priceCoupon(db, "ONEEACH", 100000)).ok,
+    true,
+    "Guest/mobile and race-sensitive limits remain authoritative at placement",
+  );
+  for (const status of ["expired", "cancelled"] as const) {
+    await db
+      .update(orders)
+      .set({ status, paymentStatus: "unpaid", stockState: "released" })
+      .where(eq(orders.id, "ord-preview"));
+    assert.equal((await priceCoupon(db, "ONEEACH", 100000, "cust-a")).ok, true);
+  }
+  await db.update(orders).set({ paymentStatus: "verified" }).where(eq(orders.id, "ord-preview"));
+  assert.equal(
+    (await priceCoupon(db, "ONEEACH", 100000, "cust-a")).ok,
+    false,
+    "A paid cancelled order still counts until an authoritative business transition releases it",
+  );
+  assert.equal((await db.select().from(schema.coupons))[0]?.usedCount, 1);
+});
 
 test("T03: per-customer coupon limit counts by account and mobile and ignores released holds", async () => {
   const { db } = await open();

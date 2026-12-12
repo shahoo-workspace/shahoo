@@ -1,4 +1,11 @@
 import assert from "node:assert/strict";
+import {
+  commerceLabEnv,
+  browserLabViteOptions,
+  hydrated,
+  labRequestAllowed,
+  browserFailureSummary,
+} from "./commerce.browser.mjs";
 
 // Invoked by an isolated loopback app fixture; no provider credentials or mutations.
 export async function verifyOilGuideMobile(page, origin) {
@@ -14,7 +21,9 @@ export async function verifyOilGuideMobile(page, origin) {
     await page.goto(`${url.origin}/oil-guide`, { waitUntil: "networkidle" });
     const categories = page.getByTestId("oil-category-choices");
     const choices = categories.getByRole("button");
+    await categories.waitFor();
     assert.equal(await choices.count(), 5);
+    await hydrated(choices.first(), "onClick");
     // Real touch/click coordinates, not force-clicks: expose the persistent Next anchor bug.
     for (const index of [0, 1]) {
       await choices.nth(index).scrollIntoViewIfNeeded();
@@ -110,59 +119,55 @@ if (
 ) {
   const { fileURLToPath } = await import("node:url");
   const script = fileURLToPath(import.meta.url);
+  assert.ok(
+    process.argv.slice(2).every((arg) => arg === "--isolated-child"),
+    "No hosted URL or arbitrary argument accepted",
+  );
   if (!process.argv.includes("--isolated-child")) {
     const { spawnSync } = await import("node:child_process");
-    const env = Object.fromEntries(
-      [
-        "PATH",
-        "HOME",
-        "USERPROFILE",
-        "SYSTEMROOT",
-        "TEMP",
-        "TMP",
-        "TMPDIR",
-        "LANG",
-        "CHROMIUM_EXECUTABLE_PATH",
-      ]
-        .filter((key) => process.env[key])
-        .map((key) => [key, process.env[key]]),
-    );
-    Object.assign(env, {
-      NODE_ENV: "development",
-      VITE_AUTH_ENABLED: "false",
-      SEED_DEMO: "0",
-      ECHO_OTP: "0",
-      SMS_ENABLED: "0",
-    });
+    const env = commerceLabEnv(process.env);
     const child = spawnSync(process.execPath, [script, "--isolated-child"], {
       env,
       stdio: "inherit",
+      timeout: 300000,
     });
     process.exitCode = child.status ?? 1;
   } else {
     assert.equal(process.env.NODE_ENV, "development");
     assert.ok(!process.env.DATABASE_URL && !process.env.OIL_ENCYCLOPEDIA_DATABASE_URL);
+    const clean = commerceLabEnv(process.env);
+    for (const key of Object.keys(process.env)) delete process.env[key];
+    Object.assign(process.env, clean);
     const { createServer } = await import("vite");
     const { chromium } = await import("playwright");
-    const { realpathSync } = await import("node:fs");
+    const { readdirSync, mkdtempSync, rmSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
     const root = fileURLToPath(new URL("../", import.meta.url));
-    let server, browser, db;
+    assert.ok(
+      !readdirSync(root).some((name) => name.startsWith(".env") && !name.endsWith(".example")),
+      "Oil Guide lab refuses local env files",
+    );
+    const lab = mkdtempSync(join(tmpdir(), "shahoo-oil-mobile-"));
+    let server, browser, db, origin;
+    let blocked = 0;
+    const errors = [];
+    const nativeFetch = globalThis.fetch;
+    globalThis.fetch = (input, options) => {
+      const url = typeof input === "string" || input instanceof URL ? input : input.url;
+      if (!labRequestAllowed(url, origin)) {
+        blocked++;
+        throw new Error("Oil Guide lab blocked external fetch");
+      }
+      return nativeFetch(input, options);
+    };
     try {
-      server = await createServer({
-        root,
-        logLevel: "error",
-        server: {
-          host: "127.0.0.1",
-          port: 0,
-          strictPort: true,
-          open: false,
-          fs: { allow: [root, realpathSync(new URL("../node_modules", import.meta.url))] },
-        },
-      });
+      server = await createServer(browserLabViteOptions(root, lab));
       db = await (await server.ssrLoadModule("/src/lib/db.ts")).getPglite();
       await server.listen();
       const address = server.httpServer.address();
       assert.equal(address.address, "127.0.0.1");
+      origin = `http://127.0.0.1:${address.port}`;
       browser = await chromium.launch({
         executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined,
         args: process.getuid?.() === 0 ? ["--no-sandbox"] : [],
@@ -174,15 +179,35 @@ if (
       ]) {
         const context = await browser.newContext({
           viewport,
+          serviceWorkers: "block",
           isMobile: viewport.width < 500,
           hasTouch: viewport.width < 500,
         });
         try {
-          await context.route("**/*", (route) =>
-            new URL(route.request().url()).hostname === "127.0.0.1"
-              ? route.continue()
-              : route.abort(),
-          );
+          await context.route("**/*", (route) => {
+            if (labRequestAllowed(route.request().url(), origin)) return route.continue();
+            blocked++;
+            return route.abort();
+          });
+          await context.routeWebSocket("**", (socket) => {
+            if (labRequestAllowed(socket.url(), origin, true)) socket.connectToServer();
+            else {
+              blocked++;
+              socket.close();
+            }
+          });
+          context.on("page", (page) => {
+            page.on("pageerror", (error) =>
+              errors.push(browserFailureSummary(error.message, error.stack)),
+            );
+            page.on("console", (message) => {
+              if (message.type() === "error") errors.push(browserFailureSummary(message.text()));
+            });
+            page.on("response", (response) => {
+              if (response.status() >= 500)
+                errors.push({ kind: "http-5xx", status: response.status() });
+            });
+          });
           console.log(
             JSON.stringify({
               viewport,
@@ -196,10 +221,14 @@ if (
           await context.close();
         }
       }
+      assert.equal(blocked, 0, "No external browser/server requests");
+      assert.deepEqual(errors, [], "No page/console/server errors");
     } finally {
+      globalThis.fetch = nativeFetch;
       await browser?.close();
       await server?.close();
       await db?.close();
+      rmSync(lab, { recursive: true, force: true });
     }
   }
 }
