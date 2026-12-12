@@ -2,6 +2,12 @@
 
 Newest first. Older entries describe their own date; current state is in [docs/STATUS.md](docs/STATUS.md).
 
+## 2026-12-12 — Windows VPS verification handoff
+
+- Reconcile the owner-provided Windows Server 2025 private-lab evidence on `b15f0a1`: database roles/migrations, independent browser commerce/media flows and synthetic scratch restore; keep full-suite failures and remaining acceptance explicit in STATUS and Issue #16.
+- Document reusable process-token, cluster-owner and loopback-launch procedures; preserve unverified service/task/reboot, provider and #94 screenshot boundaries.
+- Keep the separate six-package code roadmap at 1/6. Documentation only; no application, test, migration or service-setting change.
+
 ## 2026-12-11 — Schema-compatible release readiness
 
 - Readiness now requires the bundled root migration inventory to match the selected database and validates required coupon/SMS/alert columns with no customer-row reads. Missing schema, incompatible ledger or insufficient SELECT permission returns the existing generic 503; liveness remains independent.
